@@ -28,7 +28,37 @@ export interface VehicleCustomConfig {
   spotlights: boolean;
   bullbar: boolean;
   liftKit: boolean;
+  turboBoost: boolean;
 }
+
+export const UPGRADE_PRICES: Record<
+  'liftKit' | 'rooftopTent' | 'sideAwning' | 'spotlights' | 'bullbar' | 'turboBoost',
+  number
+> = {
+  liftKit: 450,
+  rooftopTent: 850,
+  sideAwning: 400,
+  spotlights: 350,
+  bullbar: 500,
+  turboBoost: 900,
+};
+
+export interface TripMissionDef {
+  id: string;
+  title: string;
+  reward: number;
+  hint: string;
+}
+
+export const TRIP_MISSIONS: TripMissionDef[] = [
+  { id: 'pack_gear', title: 'เก็บสัมภาระขึ้นรถ 4 ชิ้น', reward: 300, hint: 'หยิบของในบ้าน [E] วางท้ายรถ' },
+  { id: 'visit_market', title: 'ชิมของอร่อยตลาดสด กม.2', reward: 250, hint: 'ขับออกจากเมืองไปแวะซื้อของตลาดสด' },
+  { id: 'photo_temple', title: 'ถ่ายรูปวัดผาสนธรรมาราม [P]', reward: 400, hint: 'กด [P] แถววัดหรือองค์พระใหญ่' },
+  { id: 'visit_mountain', title: 'พิชิตจุดชมวิวผาสน', reward: 500, hint: 'ไต่เขาป่าสนขึ้นเช็กอิน [E]' },
+  { id: 'catch_fish', title: 'ตกปลาทะเลที่ท่าเรือไม้', reward: 350, hint: 'เดินไปปลายท่าเรือ กม.14.5 กด [E]' },
+  { id: 'photo_lighthouse', title: 'ถ่ายรูปแหลมประภาคาร [P]', reward: 600, hint: 'กด [P] ใกล้ประภาคารหาดทางไกล' },
+  { id: 'visit_bay', title: 'สุดทางแหลมชมตะวัน อ่าวใต้', reward: 1000, hint: 'ขับครบ 3.4 กม. ถึงปลายทาง' },
+];
 
 export interface PolaroidPhoto {
   id: number;
@@ -297,6 +327,7 @@ const DEFAULT_CUSTOM: VehicleCustomConfig = {
   spotlights: false,
   bullbar: false,
   liftKit: false,
+  turboBoost: false,
 };
 
 function loadSavedSettings(): GameSettings {
@@ -331,6 +362,8 @@ function loadSavedProgress(): Partial<GameState> {
       custom: { ...DEFAULT_CUSTOM, ...(parsed.custom ?? {}) },
       inventory: Array.isArray(parsed.inventory) ? parsed.inventory : undefined,
       visitedLandmarks: Array.isArray(parsed.visitedLandmarks) ? parsed.visitedLandmarks : [],
+      completedMissions: Array.isArray(parsed.completedMissions) ? parsed.completedMissions : [],
+      ownedParts: Array.isArray(parsed.ownedParts) ? parsed.ownedParts : [],
       fuel: typeof parsed.fuel === 'number' ? Math.max(30, parsed.fuel) : 78,
       odometerKm: typeof parsed.odometerKm === 'number' ? parsed.odometerKm : 1248.6,
     };
@@ -383,6 +416,8 @@ export interface GameState {
   items: PackableItemDef[];
   leftCityObjectiveDone: boolean;
   visitedLandmarks: string[];
+  completedMissions: string[];
+  ownedParts: string[];
 
   journalOpen: boolean;
   interactionPrompt: InteractionPrompt | null;
@@ -394,6 +429,11 @@ export interface GameState {
   cycleCameraMode: () => void;
   setSelectedVehicle: (id: VehicleId) => void;
   updateCustom: (patch: Partial<VehicleCustomConfig>) => void;
+  buyOrTogglePart: (
+    part: 'liftKit' | 'rooftopTent' | 'sideAwning' | 'spotlights' | 'bullbar' | 'turboBoost'
+  ) => boolean;
+  completeMission: (missionId: string) => boolean;
+  grantBonus: (amount: number, title: string, sub?: string) => void;
   setCampPitched: (v: boolean) => void;
   addPhoto: (dataUrl: string, zone: string, timeText: string) => void;
   cookMeal: (recipe: 'bbq' | 'noodle') => void;
@@ -466,6 +506,8 @@ function persistProgress(s: GameState): void {
         custom: s.custom,
         inventory: s.inventory,
         visitedLandmarks: s.visitedLandmarks,
+        completedMissions: s.completedMissions,
+        ownedParts: s.ownedParts,
         fuel: Math.round(s.fuel),
         odometerKm: Number(s.odometerKm.toFixed(1)),
       })
@@ -523,6 +565,8 @@ export const gameStore = createStore<GameState>((set, get) => ({
   items: INITIAL_ITEMS.map((i) => ({ ...i })),
   leftCityObjectiveDone: false,
   visitedLandmarks: saved.visitedLandmarks ?? [],
+  completedMissions: saved.completedMissions ?? [],
+  ownedParts: saved.ownedParts ?? [],
 
   journalOpen: false,
   interactionPrompt: null,
@@ -557,11 +601,58 @@ export const gameStore = createStore<GameState>((set, get) => ({
     set((s) => ({ custom: { ...s.custom, ...patch } }));
     persistProgress(get());
   },
+  buyOrTogglePart: (part) => {
+    const s = get();
+    const owned = s.ownedParts.includes(part);
+    if (owned) {
+      set({ custom: { ...s.custom, [part]: !s.custom[part] } });
+      persistProgress(get());
+      return true;
+    }
+    const price = UPGRADE_PRICES[part];
+    if (s.money < price) {
+      s.showToast('เงินไม่พอซื้อของแต่ง', `ต้องการ ฿${price} — ไปส่งของ/ตกปลา/ทำภารกิจหาเงินได้เลย!`);
+      return false;
+    }
+    set({
+      money: s.money - price,
+      ownedParts: [...s.ownedParts, part],
+      custom: { ...s.custom, [part]: true },
+    });
+    persistProgress(get());
+    s.showToast('ซื้อและติดตั้งของแต่งสำเร็จ!', `ชำระ ฿${price} · สลับเปิด/ปิดได้ฟรีตลอด`);
+    return true;
+  },
+  completeMission: (missionId) => {
+    const s = get();
+    if (s.completedMissions.includes(missionId)) return false;
+    const m = TRIP_MISSIONS.find((x) => x.id === missionId);
+    if (!m) return false;
+    set({
+      completedMissions: [...s.completedMissions, missionId],
+      money: s.money + m.reward,
+    });
+    persistProgress(get());
+    s.showToast(`สำเร็จภารกิจ: ${m.title}`, `รับรางวัล +฿${m.reward} เข้ากระเป๋า!`);
+    return true;
+  },
+  grantBonus: (amount, title, sub) => {
+    set((s) => ({ money: s.money + amount }));
+    persistProgress(get());
+    get().showToast(title, sub);
+  },
   setCampPitched: (campPitched) => set({ campPitched }),
-  addPhoto: (dataUrl, zone, timeText) =>
-    set((s) => ({
+  addPhoto: (dataUrl, zone, timeText) => {
+    const s = get();
+    set({
       photos: [{ id: ++photoCounter, dataUrl, zone, timeText }, ...s.photos].slice(0, 12),
-    })),
+    });
+    if (Math.abs(s.playerZ - 555) < 65) {
+      s.completeMission('photo_temple');
+    } else if (Math.abs(s.playerZ - 1560) < 75) {
+      s.completeMission('photo_lighthouse');
+    }
+  },
   cookMeal: (recipe) => {
     const s = get();
     const needId = recipe === 'bbq' ? 'bbq_set' : 'cup_noodle';
@@ -686,6 +777,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
       set({ money: s.money + pick.val, fishCaughtCount: s.fishCaughtCount + 1, energy: Math.max(0, s.energy - 4) });
       persistProgress(get());
       s.showToast(`ตกได้ "${pick.name}"!`, `ขายให้ชาวบ้านที่ท่าเรือได้ +฿${pick.val}`);
+      s.completeMission('catch_fish');
     } else {
       set({ energy: Math.max(0, s.energy - 3) });
       s.showToast(`ตกได้ ${pick.name}`, 'ลองเหวี่ยงเบ็ดใหม่อีกรอบนะ!');
@@ -703,11 +795,15 @@ export const gameStore = createStore<GameState>((set, get) => ({
     s.setDialogue({ name: 'เซียมซี วัดผาสนธรรมาราม', role: 'เสี่ยงทายประจำวัน', text: f });
   },
   setHeldItem: (heldItemId) => set({ heldItemId }),
-  markItemPacked: (id) =>
+  markItemPacked: (id) => {
     set((s) => ({
       heldItemId: s.heldItemId === id ? null : s.heldItemId,
       items: s.items.map((item) => (item.id === id ? { ...item, packed: true } : item)),
-    })),
+    }));
+    if (get().items.every((i) => i.packed)) {
+      get().completeMission('pack_gear');
+    }
+  },
   buyItems: (cart) => {
     const s = get();
     let total = 0;
@@ -735,8 +831,11 @@ export const gameStore = createStore<GameState>((set, get) => ({
     }
 
     set({ money: s.money - total, inventory: nextInv, activeModal: 'none' });
+    const completedMarket = s.activeModal === 'market' ? get().completeMission('visit_market') : false;
     persistProgress(get());
-    s.showToast(`ชำระเงิน ฿${total}`, `เก็บสินค้า ${totalUnits} ชิ้นลงกระเป๋าแล้ว`);
+    if (!completedMarket) {
+      s.showToast(`ชำระเงิน ฿${total}`, `เก็บสินค้า ${totalUnits} ชิ้นลงกระเป๋าแล้ว`);
+    }
     return true;
   },
   useInventoryItem: (itemId) => {
@@ -801,6 +900,8 @@ export const gameStore = createStore<GameState>((set, get) => ({
     set({ visitedLandmarks: [...s.visitedLandmarks, landmarkId] });
     persistProgress(get());
     s.showToast(`เช็กอินสำเร็จ: ${title}`, 'ประทับตราลงสมุดเดินทางแล้ว · กด [P] ถ่ายรูปได้!');
+    if (landmarkId === 'mountain_overlook') s.completeMission('visit_mountain');
+    if (landmarkId === 'sunset_bay') s.completeMission('visit_bay');
   },
   setInteractionPrompt: (interactionPrompt) => set({ interactionPrompt }),
   toggleJournal: () => set((s) => ({ journalOpen: !s.journalOpen })),

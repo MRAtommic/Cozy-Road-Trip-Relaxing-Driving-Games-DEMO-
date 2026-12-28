@@ -212,6 +212,24 @@ export class NPCManager {
     car.angryRig.root.visible = false;
   }
 
+  /**
+   * Fun world reaction when the player honks their Car Horn [H]!
+   */
+  public reactToHorn(playerPos: THREE.Vector3): { who: string; reply: string } | null {
+    for (const p of this.pedestrians) {
+      if (Math.hypot(p.currentPos.x - playerPos.x, p.currentPos.z - playerPos.z) < 16) {
+        p.rig.root.lookAt(playerPos.x, p.currentPos.y, playerPos.z);
+        return { who: p.name, reply: 'ปี๊น ๆ! ขับรถปลอดภัยนะหลาน / เที่ยวให้สนุกจ้า!' };
+      }
+    }
+    for (const c of this.cars) {
+      if (Math.hypot(c.x - playerPos.x, c.z - playerPos.z) < 22) {
+        return { who: c.driverName, reply: 'ปี๊น ๆ! ทักทายกันกลางทางครับ เดินทางปลอดภัย!' };
+      }
+    }
+    return null;
+  }
+
   private spawnTrafficCars(): void {
     const carConfigs: Array<{ z: number; dir: 1 | -1; color: number; suv: boolean; speed: number }> = [
       { z: 65, dir: 1, color: 0xd9d5cc, suv: false, speed: 12.5 },

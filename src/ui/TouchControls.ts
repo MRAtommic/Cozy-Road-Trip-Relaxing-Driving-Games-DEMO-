@@ -70,7 +70,10 @@ export class TouchControls {
           <button class="t-steer-btn" id="t-right" aria-label="เลี้ยวขวา">▶</button>
         </div>
         <div class="touch-pedals-col">
-          <button class="t-exit-btn" id="t-exit">ลงรถ</button>
+          <div style="display:flex; gap:8px;">
+            <button class="t-exit-btn" id="t-horn" style="background:rgba(200,90,50,0.85); border-color:#f4d37e;">แตร</button>
+            <button class="t-exit-btn" id="t-exit">ลงรถ</button>
+          </div>
           <div class="touch-pedals">
             <button class="t-pedal brake" id="t-brake">เบรก</button>
             <button class="t-pedal gas" id="t-gas">เร่ง</button>
@@ -202,6 +205,7 @@ export class TouchControls {
     tap('#t-interact', () => this.input.triggerKey('KeyE'));
     tap('#t-enter', () => this.input.triggerKey('KeyF'));
     tap('#t-exit', () => this.input.triggerKey('KeyF'));
+    tap('#t-horn', () => this.input.triggerKey('KeyH'));
 
     tap('#t-view', () => {
       // Triggers V on foot (1st/3rd) OR C while driving (chase/cockpit)

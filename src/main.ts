@@ -121,8 +121,9 @@ gameStore.subscribe((s) => {
   }
 });
 
-// 3D GPS Waypoint Beacon (subtle glowing amber guide pillar hovering above pinned destination!)
-const waypointBeacon = new THREE.Mesh(
+// 3D GPS Waypoint Beacon + Glowing Ground Ring so destinations are unmistakable!
+const waypointBeacon = new THREE.Group();
+const beaconBeam = new THREE.Mesh(
   new THREE.CylinderGeometry(0.45, 0.45, 38, 12, 1, true),
   new THREE.MeshBasicMaterial({
     color: 0x3ba6cc,
@@ -132,6 +133,20 @@ const waypointBeacon = new THREE.Mesh(
     depthWrite: false,
   })
 );
+beaconBeam.position.y = 19;
+const beaconRing = new THREE.Mesh(
+  new THREE.RingGeometry(2.6, 3.6, 28),
+  new THREE.MeshBasicMaterial({
+    color: 0xf4d37e,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  })
+);
+beaconRing.rotation.x = -Math.PI / 2;
+beaconRing.position.y = 0.25;
+waypointBeacon.add(beaconBeam, beaconRing);
 waypointBeacon.visible = false;
 scene.add(waypointBeacon);
 
@@ -292,10 +307,13 @@ input.onKeyDown((code) => {
     const h = Math.floor(s.timeHours) % 24;
     const m = Math.floor((s.timeHours - Math.floor(s.timeHours)) * 60);
     const tStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    const prevMissions = s.completedMissions.length;
     s.addPhoto(url, s.zoneName, tStr);
     hud.flashCamera();
     audio.playChime(760);
-    s.showToast('ถ่ายรูปโพลารอยด์แล้ว!', 'เปิดดูอัลบั้มภาพได้ที่กระเป๋า [I]');
+    if (gameStore.getState().completedMissions.length === prevMissions) {
+      s.showToast('ถ่ายรูปโพลารอยด์แล้ว!', 'เปิดดูอัลบั้มภาพได้ที่กระเป๋า [I]');
+    }
     return;
   }
 
@@ -367,6 +385,15 @@ input.onKeyDown((code) => {
   if (code === 'KeyL') {
     s.toggleHeadlights();
     s.showToast(gameStore.getState().headlights ? 'เปิดไฟหน้าและไฟเสริม' : 'ปิดไฟหน้ารถ');
+    return;
+  }
+
+  if (code === 'KeyH' && s.controlMode === 'driving') {
+    audio.playHorn();
+    const reply = npcManager.reactToHorn(vehicle.root.position);
+    if (reply) {
+      s.showToast(`${reply.who}: "${reply.reply}"`);
+    }
     return;
   }
 
@@ -458,6 +485,8 @@ let hudAccum = 0;
 let fpsFrames = 0;
 let fpsTimer = 0;
 let liveFps = 60;
+let lastBonusOdoKm = gameStore.getState().odometerKm;
+let lastMoneyTrack = gameStore.getState().money;
 
 function animate(): void {
   requestAnimationFrame(animate);
@@ -549,6 +578,19 @@ function animate(): void {
     const focusPos = isDriving || inGarage ? vehicle.root.position : player.position;
     gameStore.getState().completeDeliveryIfAtDest(focusPos.x, focusPos.z);
 
+    // Reward chime whenever player earns Baht (missions, delivery, fishing, clean driving!)
+    const curStateNow = gameStore.getState();
+    if (curStateNow.money > lastMoneyTrack) {
+      audio.playReward();
+    }
+    lastMoneyTrack = curStateNow.money;
+
+    // Clean-Driving Scenic Bonus: +฿120 every 0.5 km driven smoothly!
+    if (isDriving && curStateNow.odometerKm - lastBonusOdoKm >= 0.5) {
+      lastBonusOdoKm = curStateNow.odometerKm;
+      curStateNow.grantBonus(120, 'โบนัสขับรถดี 0.5 กม. (+฿120)', 'ประหยัดน้ำมันและปลอดภัยตลอดทาง!');
+    }
+
     // Zone Distance Culling -> slashes active draw calls by >60% for smooth PC & Mobile FPS!
     starterHome.decorGroup.visible = focusPos.z < 115;
     cityZone.group.visible = focusPos.z < 340;
@@ -582,7 +624,9 @@ function animate(): void {
         waypointBeacon.visible = false;
       } else {
         const gy = Math.max(0, getTerrainHeight(pin.x, pin.z));
-        waypointBeacon.position.set(pin.x, gy + 19, pin.z);
+        waypointBeacon.position.set(pin.x, gy, pin.z);
+        const pulse = 1 + Math.sin(elapsed * 4) * 0.14;
+        beaconRing.scale.set(pulse, pulse, 1);
         waypointBeacon.visible = true;
       }
     } else {

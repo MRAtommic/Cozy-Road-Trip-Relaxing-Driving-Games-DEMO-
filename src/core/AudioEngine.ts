@@ -257,6 +257,58 @@ export class AudioEngine {
   }
 
   /**
+   * Dual-tone authentic Thai pickup/sedan car horn!
+   */
+  public playHorn(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    for (const freq of [415, 523]) {
+      const osc = this.ctx.createOscillator();
+      const flt = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now);
+      flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(1600, now);
+
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.11 * this.masterVol, now + 0.02);
+      g.gain.setValueAtTime(0.10 * this.masterVol, now + 0.24);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.34);
+    }
+  }
+
+  /**
+   * Uplifting 3-note warm chime when completing a mission or earning Baht!
+   */
+  public playReward(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    [523.25, 659.25, 783.99].forEach((freq, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + i * 0.085);
+      g.gain.setValueAtTime(0.001, now + i * 0.085);
+      g.gain.linearRampToValueAtTime(0.10 * this.masterVol, now + i * 0.085 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.085 + 0.35);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now + i * 0.085);
+      osc.stop(now + i * 0.085 + 0.38);
+    });
+  }
+
+  /**
    * Crunchy metallic thud + scrape audio when crashing into an NPC car or solid roadside prop!
    */
   public playCrash(intensity = 1.0): void {

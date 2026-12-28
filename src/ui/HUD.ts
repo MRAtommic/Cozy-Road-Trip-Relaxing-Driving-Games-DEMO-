@@ -8,6 +8,8 @@ import {
   PaintFinish,
   RIM_SWATCHES,
   SHOP_CATALOG,
+  TRIP_MISSIONS,
+  UPGRADE_PRICES,
   VEHICLE_CATALOG,
   VehicleId,
 } from '../state/gameStore';
@@ -930,7 +932,8 @@ export class GameHUD {
         `<button class="swatch-dot ${c.rimHex === sw.hex ? 'active' : ''}" data-rim="${sw.hex}" title="${sw.name}" style="background:${sw.hex}"></button>`
     ).join('');
 
-    const accList: Array<[keyof typeof c, string]> = [
+    const accList: Array<[keyof typeof UPGRADE_PRICES, string]> = [
+      ['turboBoost', 'เทอร์โบจูนเนอร์ (+24% ความเร็ว)'],
       ['liftKit', 'ยกสูงช่วงล่าง (Lift Kit)'],
       ['rooftopTent', 'เต็นท์พับบนหลังคา'],
       ['sideAwning', 'กันสาดข้างรถแคมป์ปิ้ง'],
@@ -962,16 +965,18 @@ export class GameHUD {
       ${
         s.selectedVehicleId !== 'moto'
           ? `<div class="g-sec">
-              <div class="g-label">ของแต่งแคมป์ปิ้ง 3D</div>
+              <div class="g-label">อัปเกรดและของแต่ง 3D (เงินคงเหลือ ฿${s.money.toLocaleString()})</div>
               <div class="acc-toggle-list">
                 ${accList
-                  .map(
-                    ([k, lbl]) =>
-                      `<button class="acc-toggle ${c[k] ? 'on' : ''}" data-acc="${k}">
+                  .map(([k, lbl]) => {
+                    const owned = s.ownedParts.includes(k);
+                    const on = !!c[k];
+                    const badge = owned ? (on ? 'ติดตั้งแล้ว' : 'มีแล้ว · กดใส่') : `ซื้อ ฿${UPGRADE_PRICES[k]}`;
+                    return `<button class="acc-toggle ${on ? 'on' : ''}" data-acc="${k}">
                         <span>${lbl}</span>
-                        <span>${c[k] ? 'ติดตั้งแล้ว' : 'เพิ่ม'}</span>
-                      </button>`
-                  )
+                        <span>${badge}</span>
+                      </button>`;
+                  })
                   .join('')}
               </div>
             </div>`
@@ -995,9 +1000,8 @@ export class GameHUD {
     });
     this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-acc]').forEach((b) => {
       b.addEventListener('click', () => {
-        const k = b.dataset.acc as 'liftKit' | 'rooftopTent' | 'sideAwning' | 'spotlights' | 'bullbar';
-        const cur = gameStore.getState().custom[k];
-        gameStore.getState().updateCustom({ [k]: !cur });
+        const k = b.dataset.acc as keyof typeof UPGRADE_PRICES;
+        gameStore.getState().buyOrTogglePart(k);
       });
     });
   }
@@ -1073,40 +1077,29 @@ export class GameHUD {
     this.drowsyEl.classList.toggle('active', s.energy < 28 && s.activeModal === 'none');
 
     // 1-line compact goal pill + expandable [Tab] memo
-    const packedCount = s.items.filter((i) => i.packed).length;
+    // 1-line compact mission pill showing next uncompleted reward + expandable [Tab] full 7-Mission Passport!
+    const nextMission = TRIP_MISSIONS.find((m) => !s.completedMissions.includes(m.id));
     this.journalPillText.textContent = s.deliveryJob
       ? `ส่งของ: ${s.deliveryJob.destLabel} (+฿${s.deliveryJob.reward})`
-      : packedCount < s.items.length
-      ? `เก็บของขึ้นรถ ${packedCount}/${s.items.length}`
-      : !s.leftCityObjectiveDone
-      ? 'ขับออกสู่ตลาดสด กม.2'
-      : `แลนด์มาร์ค ${s.visitedLandmarks.length}/4`;
+      : nextMission
+      ? `${nextMission.title} · +฿${nextMission.reward}`
+      : `ครบภารกิจ 7/7 · นักเดินทางมือโปร!`;
     this.journalWrap.classList.toggle('collapsed', !s.journalOpen);
     const sig =
-      s.items.map((i) => (i.packed ? '1' : '0')).join('') + (s.leftCityObjectiveDone ? '1' : '0');
+      s.completedMissions.join(',') + '|' + s.items.map((i) => (i.packed ? '1' : '0')).join('');
     if (sig !== this.lastChecklistSignature) {
       this.lastChecklistSignature = sig;
-      const rows = s.items
-        .map(
-          (i) => `
-          <li class="check-row ${i.packed ? 'done' : ''}">
-            <span class="check-box">${i.packed ? ICON_CHECK : ''}</span>
+      this.checklistEl.innerHTML = TRIP_MISSIONS.map((m) => {
+        const done = s.completedMissions.includes(m.id);
+        return `
+          <li class="check-row ${done ? 'done' : ''}">
+            <span class="check-box">${done ? ICON_CHECK : ''}</span>
             <span class="check-text">
-              <span class="check-name">${i.name}</span>
-              <span class="check-detail">${i.packed ? 'จัดเก็บขึ้นท้ายกระบะแล้ว' : i.detail}</span>
+              <span class="check-name">${m.title} <b style="color:#1e563b;">+฿${m.reward}</b></span>
+              <span class="check-detail">${done ? 'รับรางวัลแล้ว' : m.hint}</span>
             </span>
-          </li>`
-        )
-        .join('');
-      const exitRow = `
-        <li class="check-row ${s.leftCityObjectiveDone ? 'done' : ''}">
-          <span class="check-box">${s.leftCityObjectiveDone ? ICON_CHECK : ''}</span>
-          <span class="check-text">
-            <span class="check-name">ขับรถออกจากเมืองสู่ทางหลวง 104</span>
-            <span class="check-detail">${s.leftCityObjectiveDone ? 'ออกสู่เส้นทางธรรมชาติแล้ว' : 'ขับตรงไปทางทิศเหนือผ่านป้ายทางหลวง'}</span>
-          </span>
-        </li>`;
-      this.checklistEl.innerHTML = rows + exitRow;
+          </li>`;
+      }).join('');
     }
 
     // Held item badge
@@ -1232,7 +1225,8 @@ export class GameHUD {
       '|' +
       s.photos.length;
 
-    const garageSig = s.selectedVehicleId + '|' + JSON.stringify(s.custom);
+    const garageSig =
+      s.selectedVehicleId + '|' + s.money + '|' + s.ownedParts.join(',') + '|' + JSON.stringify(s.custom);
 
     if ((s.activeModal === 'shop' || s.activeModal === 'market') && this.lastModalState !== s.activeModal) {
       this.shopCart = {};

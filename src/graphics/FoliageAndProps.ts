@@ -421,44 +421,50 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
   pampasInst.instanceMatrix.needsUpdate = true;
   group.add(pampasInst);
 
-  // Thai Golden Shower & Bougainvillea Blossom Clusters (ดอกคูณ / เฟื่องฟ้า) near town & temple!
-  const blossomGeo = new THREE.DodecahedronGeometry(0.45, 0);
-  const goldBlossom = new THREE.InstancedMesh(
-    blossomGeo,
-    makeWindMat(0xf0c22e, 0.78),
-    42
-  );
-  const pinkBlossom = new THREE.InstancedMesh(
-    blossomGeo,
-    makeWindMat(0xc9426f, 0.78),
-    36
-  );
-  for (let i = 0; i < 42; i++) {
-    const nearTemple = i >= 22;
-    const z = nearTemple ? 525 + ((i * 4.1) % 62) : -24 + ((i * 10.5) % 210);
+  // Grounded Thai Flowering Shrubs (Bougainvillea & Golden Marigold tucked solidly onto leafy dark-green bases — ZERO floating gems!)
+  const shrubBaseGeo = new THREE.SphereGeometry(0.68, 8, 6);
+  shrubBaseGeo.scale(1.25, 0.58, 1.15);
+  const flowerDotGeo = new THREE.SphereGeometry(0.16, 6, 5);
+  const shrubBaseMat = makeWindMat(0x2e4d26, 0.92);
+  const goldFlowerMat = makeWindMat(0xe6b432, 0.82);
+  const pinkFlowerMat = makeWindMat(0xc4486b, 0.82);
+
+  const fCount = 34;
+  const fBaseInst = new THREE.InstancedMesh(shrubBaseGeo, shrubBaseMat, fCount);
+  const goldFlInst = new THREE.InstancedMesh(flowerDotGeo, goldFlowerMat, fCount * 2);
+  const pinkFlInst = new THREE.InstancedMesh(flowerDotGeo, pinkFlowerMat, fCount * 2);
+
+  for (let i = 0; i < fCount; i++) {
+    const nearTemple = i >= 18;
+    const z = nearTemple ? 524 + ((i * 3.8) % 62) : -24 + ((i * 12.2) % 218);
     const side = nearTemple ? 1 : i % 2 === 0 ? -1 : 1;
     const rx = getRoadCenterX(z);
-    const x = rx + side * (nearTemple ? 12 + (i % 5) * 2.2 : 10.5 + (i % 4) * 1.4);
+    const x = rx + side * (nearTemple ? 11.4 + (i % 4) * 1.8 : 9.8 + (i % 3) * 1.4);
     const y = getTerrainHeight(x, z);
-    dummy.position.set(x, y + 1.1 + (i % 3) * 0.4, z);
-    dummy.rotation.set(0, i * 0.8, 0);
-    dummy.scale.setScalar(0.8 + (i % 4) * 0.25);
-    dummy.updateMatrix();
-    goldBlossom.setMatrixAt(i, dummy.matrix);
-  }
-  for (let i = 0; i < 36; i++) {
-    const z = -18 + ((i * 6.8) % 220);
-    const side = i % 2 === 0 ? 1 : -1;
-    const x = side * (9.2 + (i % 3) * 1.2);
-    dummy.position.set(x, 0.65 + (i % 2) * 0.35, z);
+
+    dummy.position.set(x, y + 0.22, z);
     dummy.rotation.set(0, i * 1.1, 0);
-    dummy.scale.setScalar(0.7 + (i % 3) * 0.22);
+    dummy.scale.setScalar(0.85 + (i % 3) * 0.18);
     dummy.updateMatrix();
-    pinkBlossom.setMatrixAt(i, dummy.matrix);
+    fBaseInst.setMatrixAt(i, dummy.matrix);
+
+    // Tuck small flower tufts directly INTO the leafy bush crown
+    for (let k = 0; k < 2; k++) {
+      const ang = i * 1.7 + k * 2.6;
+      dummy.position.set(x + Math.cos(ang) * 0.36, y + 0.44 + k * 0.06, z + Math.sin(ang) * 0.34);
+      dummy.scale.setScalar(0.85 + k * 0.25);
+      dummy.updateMatrix();
+      goldFlInst.setMatrixAt(i * 2 + k, dummy.matrix);
+
+      dummy.position.set(x - Math.cos(ang) * 0.34, y + 0.42 + (1 - k) * 0.08, z - Math.sin(ang) * 0.32);
+      dummy.updateMatrix();
+      pinkFlInst.setMatrixAt(i * 2 + k, dummy.matrix);
+    }
   }
-  goldBlossom.instanceMatrix.needsUpdate = true;
-  pinkBlossom.instanceMatrix.needsUpdate = true;
-  group.add(goldBlossom, pinkBlossom);
+  fBaseInst.instanceMatrix.needsUpdate = true;
+  goldFlInst.instanceMatrix.needsUpdate = true;
+  pinkFlInst.instanceMatrix.needsUpdate = true;
+  group.add(fBaseInst, goldFlInst, pinkFlInst);
 
   // Tropical Roadside Bushes / Ferns
   const bushCount = isMobile ? 90 : 180;

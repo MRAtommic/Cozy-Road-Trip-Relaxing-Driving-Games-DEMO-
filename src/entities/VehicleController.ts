@@ -626,15 +626,19 @@ export class VehicleController {
     let longAccel = 0;
     let isBrakingVisual = false;
 
+    const hasTurbo = !!state.custom.turboBoost;
+    const effMaxSpeed = spec.maxSpeedMs * (hasTurbo ? 1.24 : 1.0);
+    const effAccel = spec.accelForce * (hasTurbo ? 1.32 : 1.0);
+
     if (throttle > 0 && hasFuel) {
       if (vForward < -0.6) {
         longAccel = spec.brakeForce;
         isBrakingVisual = true;
       } else {
         const shiftFactor = this.shiftTimer > 0 ? 0.25 : 1.0;
-        const speedRatio = Math.max(0, vForward / spec.maxSpeedMs);
+        const speedRatio = Math.max(0, vForward / effMaxSpeed);
         const topSpeedTaper = Math.max(0, 1 - Math.pow(speedRatio, 2.2));
-        longAccel = spec.accelForce * GEAR_TORQUE_MULT[this.currentGear] * shiftFactor * topSpeedTaper;
+        longAccel = effAccel * GEAR_TORQUE_MULT[this.currentGear] * shiftFactor * topSpeedTaper;
       }
     } else if (brakeInput > 0) {
       if (vForward > 0.5) {
@@ -661,7 +665,7 @@ export class VehicleController {
       else vForward -= Math.sign(vForward) * hb;
     }
 
-    vForward = THREE.MathUtils.clamp(vForward, -8.5, spec.maxSpeedMs);
+    vForward = THREE.MathUtils.clamp(vForward, -8.5, effMaxSpeed);
 
     // 3. Speed-Sensitive Steering + Return-to-Center Spring
     const speedFactor = THREE.MathUtils.clamp(Math.abs(vForward) / spec.maxSpeedMs, 0, 1);
