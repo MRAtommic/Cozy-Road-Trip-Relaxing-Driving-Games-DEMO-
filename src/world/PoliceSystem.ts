@@ -264,6 +264,11 @@ export class ThaiPoliceSystem {
   constructor(scene: THREE.Scene) {
     scene.add(this.group);
 
+    // 3 Iconic Thai Highway Police Checkpoints:
+    // #1 Right at City Exit (Z=212 -> encounter within ~15s of leaving home!)
+    // #2 Mountain Pass Ascent (Z=690)
+    // #3 Southern Coast Entry (Z=1950)
+    this.buildCheckpoint('cp_city_exit', 'ด่านตรวจทางหลวง กม.1 (ทางออกชานเมือง)', 212);
     this.buildCheckpoint('cp_mountain', 'ด่านตรวจทางหลวง กม.4 (ทางขึ้นดอยผาสน)', 690);
     this.buildCheckpoint('cp_coast', 'ด่านตรวจทางหลวง กม.19 (ทางเข้าอ่าวใต้)', 1950);
 
@@ -301,6 +306,21 @@ export class ThaiPoliceSystem {
     );
     table.position.set(tentX + 0.4, cy + 0.39, z);
     g.add(table);
+
+    // 1b. Unmistakable Overhead Thai Highway Police Arch Gantry spanning the road (visible from 180m+ away!)
+    for (const sx of [-6.8, 6.8]) {
+      const gPost = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 5.8, 8), poleMat);
+      gPost.position.set(cx + sx, cy + 2.9, z);
+      g.add(gPost);
+    }
+    const gBeam = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.36, 0.36), redTent);
+    gBeam.position.set(cx, cy + 5.7, z);
+    g.add(gBeam);
+    const overheadBoard = makeThaiPoliceSign('ด่านตรวจตำรวจทางหลวง', 'ชะลอรถ · จอดตรวจในวงกลมสีเขียว');
+    overheadBoard.scale.set(2.1, 1.05, 1.0);
+    overheadBoard.position.set(cx, cy + 3.9, z);
+    overheadBoard.rotation.y = Math.PI;
+    g.add(overheadBoard);
 
     // 2. Reflective Thai "หยุดตรวจ · ตำรวจทางหลวง" Signboards before & at checkpoint
     const advanceSign = makeThaiPoliceSign('ด่านตรวจข้างหน้า', 'โปรดชะลอความเร็ว · 50 ม.');
@@ -359,16 +379,16 @@ export class ThaiPoliceSystem {
     parkedCar.group.rotation.y = 0.26;
     g.add(parkedCar.group);
 
-    // 6. Glowing Green Stop Zone Circle directly on the inspection lane!
-    const stopPos = new THREE.Vector3(cx - 1.4, cy + 0.1, z);
+    // 6. Glowing Green Stop Zone Circle directly on the inspection lane (lifted cleanly above asphalt -> zero Z-fighting!)
+    const stopPos = new THREE.Vector3(cx - 1.4, cy + 0.16, z);
     const greenRingMat = new THREE.MeshBasicMaterial({
       color: 0x22c55e,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.92,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const greenRing = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.6, 32), greenRingMat);
+    const greenRing = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.8, 32), greenRingMat);
     greenRing.rotation.x = -Math.PI / 2;
     greenRing.position.copy(stopPos);
     const greenDisk = new THREE.Mesh(
@@ -376,7 +396,7 @@ export class ThaiPoliceSystem {
       new THREE.MeshBasicMaterial({
         color: 0x22c55e,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.34,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
