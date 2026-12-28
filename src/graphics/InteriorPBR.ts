@@ -108,28 +108,40 @@ export interface InteriorPBRSet {
   carbonTrim: THREE.MeshPhysicalMaterial;
   alcantaraPillar: THREE.MeshStandardMaterial;
   clusterGaugeMat: THREE.MeshBasicMaterial;
+  clusterCanvas: HTMLCanvasElement;
+  clusterTex: THREE.CanvasTexture;
   titaniumBezel: THREE.MeshStandardMaterial;
 }
 
 let cachedSet: InteriorPBRSet | null = null;
 
-function createInstrumentClusterTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 192;
-  const ctx = c.getContext('2d')!;
-
-  // Deep recessed OLED cluster panel
+/**
+ * Redraws the live OLED 3D Instrument Cluster behind the steering wheel with real Speed, RPM, Gear & Fuel!
+ */
+export function drawInstrumentCluster(
+  canvas: HTMLCanvasElement,
+  speedKmh: number,
+  rpm: number,
+  gear: string,
+  fuelPct: number
+): void {
+  const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = '#0c0f13';
   ctx.fillRect(0, 0, 512, 192);
 
-  // Subtle brushed bezel inner frame
   ctx.strokeStyle = '#2c343d';
   ctx.lineWidth = 4;
   ctx.strokeRect(4, 4, 504, 184);
 
-  // Draw Left (Tachometer) & Right (Speedometer) Crisp Analog-Digital Dials
-  const drawDial = (cx: number, cy: number, r: number, label: string, maxTick: number, accent: string) => {
+  const drawDial = (
+    cx: number,
+    cy: number,
+    r: number,
+    label: string,
+    maxTick: number,
+    normVal: number,
+    accent: string
+  ) => {
     ctx.strokeStyle = '#334047';
     ctx.lineWidth = 6;
     ctx.beginPath();
@@ -147,18 +159,16 @@ function createInstrumentClusterTexture(): THREE.CanvasTexture {
       ctx.stroke();
     }
 
-    // Dial label
     ctx.fillStyle = '#8e9ca3';
-    ctx.font = 'bold 14px "JetBrains Mono", monospace';
+    ctx.font = 'bold 13px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.fillText(label, cx, cy + 36);
 
-    // Subtle crisp needle
+    const na = Math.PI * 0.78 + Math.max(0, Math.min(1, normVal)) * (Math.PI * 1.44);
     ctx.strokeStyle = accent;
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    const na = accent === '#e6a23c' ? Math.PI * 1.18 : Math.PI * 1.05;
     ctx.lineTo(cx + Math.cos(na) * (r - 18), cy + Math.sin(na) * (r - 18));
     ctx.stroke();
 
@@ -168,29 +178,38 @@ function createInstrumentClusterTexture(): THREE.CanvasTexture {
     ctx.fill();
   };
 
-  drawDial(128, 102, 68, 'RPM ×1000', 8, '#e6a23c');
-  drawDial(384, 102, 68, 'KM / H', 10, '#c85a32');
+  drawDial(128, 102, 68, 'RPM ×1000', 8, rpm / 6000, '#e6a23c');
+  drawDial(384, 102, 68, `${Math.round(speedKmh)} KM/H`, 10, speedKmh / 140, '#c85a32');
 
   // Center Multi-Info LCD Display
   ctx.fillStyle = '#141a1e';
-  ctx.fillRect(216, 48, 80, 96);
+  ctx.fillRect(216, 42, 80, 108);
   ctx.strokeStyle = '#2e3f3a';
   ctx.lineWidth = 2;
-  ctx.strokeRect(216, 48, 80, 96);
+  ctx.strokeRect(216, 42, 80, 108);
   ctx.fillStyle = '#73d6a2';
-  ctx.font = 'bold 26px "JetBrains Mono", monospace';
+  ctx.font = 'bold 28px "JetBrains Mono", monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('D', 256, 86);
+  ctx.fillText(gear, 256, 82);
   ctx.fillStyle = '#e8e2d5';
   ctx.font = 'bold 14px "JetBrains Mono", monospace';
-  ctx.fillText('24°C', 256, 114);
-  ctx.fillStyle = '#e6a23c';
-  ctx.fillRect(230, 128, 52, 6);
+  ctx.fillText('24°C', 256, 108);
+  // Fuel bar
+  ctx.fillStyle = '#262d33';
+  ctx.fillRect(226, 126, 60, 8);
+  ctx.fillStyle = fuelPct < 20 ? '#d94d2f' : '#e6a23c';
+  ctx.fillRect(226, 126, Math.max(2, (fuelPct / 100) * 60), 8);
+}
 
-  const tex = new THREE.CanvasTexture(c);
+function createInstrumentClusterCanvas(): { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture } {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 192;
+  drawInstrumentCluster(canvas, 0, 820, 'P', 78);
+  const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  return tex;
+  return { canvas, tex };
 }
 
 /**
@@ -356,6 +375,7 @@ export function getInteriorPBRSet(): InteriorPBRSet {
   );
   const alcNorm = heightToNormalTexture(alcH, 128, 1.2, 4, 8);
 
+  const cluster = createInstrumentClusterCanvas();
   cachedSet = {
     dashboardVinyl: new THREE.MeshPhysicalMaterial({
       map: dashDiff,
@@ -406,8 +426,10 @@ export function getInteriorPBRSet(): InteriorPBRSet {
       metalness: 0.0,
     }),
     clusterGaugeMat: new THREE.MeshBasicMaterial({
-      map: createInstrumentClusterTexture(),
+      map: cluster.tex,
     }),
+    clusterCanvas: cluster.canvas,
+    clusterTex: cluster.tex,
     titaniumBezel: new THREE.MeshStandardMaterial({
       color: 0x3b4048,
       metalness: 0.92,

@@ -43,17 +43,24 @@ export function createWaterShaderMaterial(opts: {
       varying vec3 vWorldPos;
       varying float vWaveH;
       varying float vFogDepth;
+      varying vec3 vWaveNormal;
 
       void main() {
         vec4 worldPos = modelMatrix * vec4(position, 1.0);
-        float w1 = sin(worldPos.x * 0.16 + uTime * 1.35) * cos(worldPos.z * 0.11 + uTime * 0.9);
-        float w2 = sin(worldPos.x * 0.34 - worldPos.z * 0.28 + uTime * 2.1) * 0.45;
-        float w3 = cos(worldPos.z * 0.55 + worldPos.x * 0.18 + uTime * 2.8) * 0.22;
-        float h = (w1 + w2 + w3) * uWaveAmp;
-        worldPos.y += h;
+        // 4-Directional Gerstner-inspired wave displacement + analytical normal slopes
+        float p1 = worldPos.x * 0.14 + worldPos.z * 0.06 + uTime * 1.45;
+        float p2 = worldPos.x * 0.27 - worldPos.z * 0.21 + uTime * 2.15;
+        float p3 = -worldPos.x * 0.18 + worldPos.z * 0.42 + uTime * 2.65;
+        float p4 = worldPos.x * 0.48 + worldPos.z * 0.36 + uTime * 3.1;
 
+        float h = (sin(p1) * 0.48 + sin(p2) * 0.26 + cos(p3) * 0.16 + sin(p4) * 0.10) * uWaveAmp;
+        float dhx = (cos(p1) * 0.14 * 0.48 + cos(p2) * 0.27 * 0.26 + sin(p3) * 0.18 * 0.16 + cos(p4) * 0.48 * 0.10) * uWaveAmp;
+        float dhz = (cos(p1) * 0.06 * 0.48 - cos(p2) * 0.21 * 0.26 - sin(p3) * 0.42 * 0.16 + cos(p4) * 0.36 * 0.10) * uWaveAmp;
+
+        worldPos.y += h;
         vWorldPos = worldPos.xyz;
         vWaveH = h;
+        vWaveNormal = normalize(vec3(-dhx * 1.8, 1.0, -dhz * 1.8));
         vec4 mvPosition = viewMatrix * worldPos;
         vFogDepth = -mvPosition.z;
         gl_Position = projectionMatrix * mvPosition;
@@ -74,6 +81,7 @@ export function createWaterShaderMaterial(opts: {
       varying vec3 vWorldPos;
       varying float vWaveH;
       varying float vFogDepth;
+      varying vec3 vWaveNormal;
 
       // Fast procedural ripple normal perturbation
       vec2 waveGrad(vec2 p, float t) {
@@ -82,10 +90,17 @@ export function createWaterShaderMaterial(opts: {
         return vec2(gx, gz);
       }
 
+      // Shallow underwater caustics shimmer pattern
+      float causticsPattern(vec2 p, float t) {
+        float c1 = sin(p.x * 1.15 + t * 1.4 + cos(p.y * 0.9 - t * 1.1));
+        float c2 = cos(p.y * 1.35 - t * 1.2 + sin(p.x * 0.8 + t * 1.5));
+        return pow(clamp(0.5 + 0.5 * c1 * c2, 0.0, 1.0), 4.0);
+      }
+
       void main() {
         vec2 g1 = waveGrad(vWorldPos.xz, uTime);
-        vec2 g2 = waveGrad(vWorldPos.xz * 2.3 + vec2(4.2, -3.1), -uTime * 1.25);
-        vec3 N = normalize(vec3(-(g1.x + g2.x * 0.55) * 0.28, 1.0, -(g1.y + g2.y * 0.55) * 0.28));
+        vec2 g2 = waveGrad(vWorldPos.xz * 2.4 + vec2(4.2, -3.1), -uTime * 1.25);
+        vec3 N = normalize(vWaveNormal + vec3(-(g1.x + g2.x * 0.55) * 0.22, 0.0, -(g1.y + g2.y * 0.55) * 0.22));
         vec3 V = normalize(cameraPosition - vWorldPos);
         vec3 L = normalize(uSunDir);
 
@@ -95,30 +110,34 @@ export function createWaterShaderMaterial(opts: {
 
         // Depth absorption gradient (turquoise shallows near beach -> deep indigo sea)
         float shoreDist = uIsPond > 0.5
-          ? clamp(0.35 + sin(vWorldPos.x * 0.2) * 0.15, 0.0, 1.0)
+          ? clamp(0.32 + sin(vWorldPos.x * 0.2) * 0.14, 0.0, 1.0)
           : clamp((vWorldPos.x - uFoamEdgeX) / 110.0, 0.0, 1.0);
         vec3 waterBody = mix(uShallowColor, uDeepColor, shoreDist);
 
+        // Animated underwater caustics glint in shallow water!
+        float caust = causticsPattern(vWorldPos.xz * 0.65, uTime) * (1.0 - shoreDist);
+        waterBody += vec3(0.14, 0.26, 0.24) * caust * 0.85;
+
         // Subtle wave crest brightening
-        waterBody += vec3(0.06, 0.11, 0.12) * clamp(vWaveH * 2.2, 0.0, 1.0);
+        waterBody += vec3(0.06, 0.12, 0.13) * clamp(vWaveH * 2.2, 0.0, 1.0);
 
         vec3 color = mix(waterBody, uSkyColor, fresnel);
 
         // Crisp sun specular sparkle glints
         vec3 H = normalize(L + V);
-        float spec = pow(max(dot(N, H), 0.0), 110.0);
-        float specBroad = pow(max(dot(N, H), 0.0), 18.0) * 0.18;
-        color += uSunColor * (spec * 1.85 + specBroad);
+        float spec = pow(max(dot(N, H), 0.0), 120.0);
+        float specBroad = pow(max(dot(N, H), 0.0), 18.0) * 0.20;
+        color += uSunColor * (spec * 1.95 + specBroad);
 
-        // Animated shoreline foam ribbons (ocean mode) or subtle lily-edge ripple (pond mode)
+        // Animated shoreline foam ribbons + gentle crest whitecaps
         float foam = 0.0;
         if (uIsPond < 0.5) {
           float shoreBand = 1.0 - smoothstep(0.0, 26.0, abs(vWorldPos.x - uFoamEdgeX));
           float waveLap = smoothstep(0.42, 0.86, sin(vWorldPos.x * 0.55 - uTime * 2.2 + sin(vWorldPos.z * 0.12) * 2.2) * 0.5 + 0.5);
-          float crestFoam = smoothstep(0.18, 0.34, vWaveH) * 0.45;
-          foam = clamp(shoreBand * waveLap * 0.8 + crestFoam, 0.0, 0.85);
+          float crestFoam = smoothstep(0.16, 0.30, vWaveH) * 0.48;
+          foam = clamp(shoreBand * waveLap * 0.82 + crestFoam, 0.0, 0.88);
         } else {
-          foam = smoothstep(0.08, 0.18, vWaveH) * 0.18;
+          foam = smoothstep(0.05, 0.12, vWaveH) * 0.16;
         }
         color = mix(color, vec3(0.95, 0.98, 1.0), foam);
 
@@ -126,7 +145,7 @@ export function createWaterShaderMaterial(opts: {
         float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
         color = mix(color, uFogColor, clamp(fogFactor, 0.0, 1.0));
 
-        float alpha = uIsPond > 0.5 ? 0.86 : mix(0.78, 0.96, shoreDist);
+        float alpha = uIsPond > 0.5 ? 0.86 : mix(0.76, 0.96, shoreDist);
         gl_FragColor = vec4(color, alpha);
       }
     `,

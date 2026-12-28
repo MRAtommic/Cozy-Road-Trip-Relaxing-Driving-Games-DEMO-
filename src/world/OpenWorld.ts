@@ -4,6 +4,7 @@ import { spawnModel } from './ModelLibrary';
 import { buildInstancedTrees } from './Trees';
 import { buildThaiTempleComplex, buildTraditionalThaiHouse } from './ThaiLandmarks';
 import { createWaterShaderMaterial } from '../graphics/WaterShader';
+import { displaceRockGeometry } from '../graphics/Noise';
 import {
   getRoadCenterX,
   getRoadElevation,
@@ -217,13 +218,16 @@ function buildSculptedTerrain(): THREE.Mesh {
     const distRoad = Math.abs(wx - roadX);
 
     if (wz > 1185 && wx > roadX + 7) {
-      // Golden sandy beach on the east ocean side!
+      // Golden dry beach sand + darker wet sand band near the water line!
       const sandBlend = THREE.MathUtils.smoothstep(wx - roadX, 8, 18);
-      tmp.copy(valleyGrass).lerp(beachSand, sandBlend);
+      const wetBand = THREE.MathUtils.smoothstep(wx - roadX, 24, 34);
+      tmp.copy(valleyGrass).lerp(beachSand, sandBlend).lerp(new THREE.Color(0xa6916b), wetBand * 0.72);
     } else if (distRoad < 9.2) {
       tmp.copy(shoulderGravel);
     } else if (h > 14) {
-      const rockT = THREE.MathUtils.clamp((h - 14) / 28, 0, 1);
+      // Slope-aware cliff & mossy ridge tinting
+      const slopeCheck = Math.abs(getTerrainHeight(wx + 2.5, wz) - h) + Math.abs(getTerrainHeight(wx, wz + 2.5) - h);
+      const rockT = THREE.MathUtils.clamp((h - 14) / 28 + slopeCheck * 0.22, 0, 1);
       tmp.copy(mountainPine).lerp(mountainRock, rockT);
     } else {
       const mt = THREE.MathUtils.smoothstep(wz, 480, 740);
@@ -468,6 +472,20 @@ function buildCoastalLighthouseAndOcean(
   const oceanMesh = new THREE.Mesh(oceanGeo, oceanShader.material);
   oceanMesh.position.set(390, -0.35, 1600);
   g.add(oceanMesh);
+
+  // Noise-Displaced Limestone Sea Stacks rising dramatically out of the ocean!
+  const seaStackMat = new THREE.MeshStandardMaterial({ color: 0x626058, roughness: 0.94 });
+  for (const [sx, sz, sScale, seed] of [
+    [138, 1340, 14, 2.3],
+    [172, 1520, 18, 5.1],
+    [118, 1660, 11, 8.7],
+  ]) {
+    const stackGeo = displaceRockGeometry(new THREE.IcosahedronGeometry(1.0, 2), seed, 0.36, true);
+    const stack = new THREE.Mesh(stackGeo, seaStackMat);
+    stack.position.set(sx, sScale * 0.35, sz);
+    stack.scale.set(sScale * 0.85, sScale * 1.45, sScale * 0.9);
+    g.add(stack);
+  }
 
   // Also add a scenic Countryside Reflective Lotus Pond (Zone 2, west of highway at Z = 335)!
   const pondShader = createWaterShaderMaterial({

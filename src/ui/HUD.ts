@@ -1,4 +1,5 @@
 import {
+  ColorPreset,
   gameStore,
   GameState,
   GraphicsQuality,
@@ -207,6 +208,7 @@ export class GameHUD {
 
   private settingsScrim!: HTMLElement;
   private qualityBtns!: NodeListOf<HTMLButtonElement>;
+  private colorPresetBtns!: NodeListOf<HTMLButtonElement>;
   private masterRange!: HTMLInputElement;
   private engineRange!: HTMLInputElement;
   private masterValEl!: HTMLElement;
@@ -497,6 +499,17 @@ export class GameHUD {
 
           <div class="setting-group">
             <div class="setting-label">
+              <span>โทนสีภาพ (Color Grading)</span>
+            </div>
+            <div class="quality-seg">
+              <button class="q-btn c-btn" data-cp="natural">ธรรมชาติ</button>
+              <button class="q-btn c-btn" data-cp="warm_film">ฟิล์มโกดัก</button>
+              <button class="q-btn c-btn" data-cp="cinematic_dusk">ภาพยนตร์</button>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="setting-label">
               <span>เสียงหลัก</span>
               <span class="setting-val" id="val-master">75%</span>
             </div>
@@ -641,7 +654,8 @@ export class GameHUD {
     });
 
     this.settingsScrim = document.getElementById('settings-scrim')!;
-    this.qualityBtns = this.root.querySelectorAll<HTMLButtonElement>('.q-btn');
+    this.qualityBtns = this.root.querySelectorAll<HTMLButtonElement>('[data-q]');
+    this.colorPresetBtns = this.root.querySelectorAll<HTMLButtonElement>('[data-cp]');
     this.masterRange = document.getElementById('range-master') as HTMLInputElement;
     this.engineRange = document.getElementById('range-engine') as HTMLInputElement;
     this.masterValEl = document.getElementById('val-master')!;
@@ -692,6 +706,12 @@ export class GameHUD {
       btn.addEventListener('click', () => {
         const q = btn.dataset.q as GraphicsQuality;
         gameStore.getState().updateSettings({ graphics: q });
+      });
+    });
+    this.colorPresetBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cp = btn.dataset.cp as ColorPreset;
+        gameStore.getState().updateSettings({ colorPreset: cp });
       });
     });
     this.masterRange.addEventListener('input', () => {
@@ -960,6 +980,9 @@ export class GameHUD {
     if (s.activeModal === 'settings') {
       this.qualityBtns.forEach((b) =>
         b.classList.toggle('active', b.dataset.q === s.settings.graphics)
+      );
+      this.colorPresetBtns.forEach((b) =>
+        b.classList.toggle('active', b.dataset.cp === s.settings.colorPreset)
       );
       const qLabel =
         s.settings.graphics === 'low' ? 'ต่ำ' : s.settings.graphics === 'medium' ? 'กลาง' : 'สูง';

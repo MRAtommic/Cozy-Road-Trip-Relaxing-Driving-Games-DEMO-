@@ -59,6 +59,15 @@ export class WorldParticles {
   private sprayBaseX: number;
   private sprayCount = 48;
 
+  private petalPoints: THREE.Points;
+  private petalBase: Float32Array;
+  private petalCount = 44;
+
+  private campSmokePoints: THREE.Points;
+  private campSmokeCount = 26;
+
+  private seagulls: THREE.Group[] = [];
+
   private dustSpawnTimer = 0;
   private emberSpawnTimer = 0;
 
@@ -187,6 +196,70 @@ export class WorldParticles {
     );
     this.group.add(this.sprayPoints);
 
+    // 6. Floating Blossom Petals drifting gently near town & Thai temple!
+    const pArr = new Float32Array(this.petalCount * 3);
+    this.petalBase = new Float32Array(this.petalCount * 3);
+    for (let i = 0; i < this.petalCount; i++) {
+      const px = (Math.random() - 0.5) * 44;
+      const py = 1.0 + Math.random() * 9.0;
+      const pz = (Math.random() - 0.5) * 44;
+      pArr[i * 3] = px;
+      pArr[i * 3 + 1] = py;
+      pArr[i * 3 + 2] = pz;
+      this.petalBase[i * 3] = px;
+      this.petalBase[i * 3 + 1] = py;
+      this.petalBase[i * 3 + 2] = pz;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pArr, 3));
+    this.petalPoints = new THREE.Points(
+      pGeo,
+      new THREE.PointsMaterial({
+        size: 0.34,
+        map: glowTex,
+        color: 0xf7b2c8,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+      })
+    );
+    this.petalPoints.frustumCulled = false;
+    this.group.add(this.petalPoints);
+
+    // 7. Rising Campfire Smoke Plume
+    const csArr = new Float32Array(this.campSmokeCount * 3);
+    const csGeo = new THREE.BufferGeometry();
+    csGeo.setAttribute('position', new THREE.BufferAttribute(csArr, 3));
+    this.campSmokePoints = new THREE.Points(
+      csGeo,
+      new THREE.PointsMaterial({
+        size: 1.5,
+        map: smokeTex,
+        color: 0xd9d4ca,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+      })
+    );
+    this.campSmokePoints.visible = false;
+    this.group.add(this.campSmokePoints);
+
+    // 8. Circling Coastal Seagulls soaring gracefully above Zone 4 Lighthouse!
+    const wingMat = new THREE.MeshBasicMaterial({ color: 0xf6f3ec, side: THREE.DoubleSide });
+    for (let i = 0; i < 6; i++) {
+      const bird = new THREE.Group();
+      const lWing = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.28), wingMat);
+      lWing.position.x = -0.55;
+      lWing.rotation.x = Math.PI / 2;
+      const rWing = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.28), wingMat);
+      rWing.position.x = 0.55;
+      rWing.rotation.x = Math.PI / 2;
+      bird.add(lWing, rWing);
+      bird.position.set(this.sprayBaseX + 18, 22 + i * 2.5, 1520);
+      this.group.add(bird);
+      this.seagulls.push(bird);
+    }
+
     scene.add(this.group);
   }
 
@@ -215,8 +288,8 @@ export class WorldParticles {
     }
     aPos.needsUpdate = true;
     this.ambientMat.color.setHex(isNight ? 0xffd564 : 0xfff3c8);
-    this.ambientMat.size = isNight ? 0.62 : 0.38;
-    this.ambientMat.opacity = isNight ? 0.85 : 0.42;
+    this.ambientMat.size = isNight ? 0.58 + Math.sin(elapsed * 3.8) * 0.14 : 0.38;
+    this.ambientMat.opacity = isNight ? 0.65 + Math.sin(elapsed * 2.4) * 0.25 : 0.42;
 
     // 2. Tire Road Dust Puff when driving > 16 km/h
     this.dustSpawnTimer += dt;
@@ -294,7 +367,7 @@ export class WorldParticles {
       iAttr.needsUpdate = true;
     }
 
-    // 5. Coastal Sea-Spray Mist gentle drift when near ocean
+    // 5. Coastal Sea-Spray Mist gentle drift + Circling Seagulls when near ocean
     if (focusPos.z > 980) {
       const sAttr = this.sprayPoints.geometry.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < this.sprayCount; i++) {
@@ -304,6 +377,57 @@ export class WorldParticles {
         sAttr.setY(i, sy);
       }
       sAttr.needsUpdate = true;
+
+      this.seagulls.forEach((b, i) => {
+        const a = elapsed * (0.35 + i * 0.04) + i * 1.1;
+        const r = 24 + i * 5;
+        b.position.set(
+          this.sprayBaseX + 20 + Math.cos(a) * r,
+          20 + i * 2.4 + Math.sin(elapsed * 1.4 + i) * 1.2,
+          1545 + Math.sin(a) * r
+        );
+        b.rotation.y = -a;
+        const flap = Math.sin(elapsed * 6.5 + i * 1.7) * 0.42;
+        b.children[0].rotation.y = flap;
+        b.children[1].rotation.y = -flap;
+      });
+    }
+
+    // 6. Floating Blossom Petals in Town & Temple Zones
+    const nearBlossoms = focusPos.z < 240 || (focusPos.z > 500 && focusPos.z < 610);
+    this.petalPoints.visible = nearBlossoms && !isNight;
+    if (this.petalPoints.visible) {
+      this.petalPoints.position.set(focusPos.x, focusPos.y, focusPos.z);
+      const pAttr = this.petalPoints.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < this.petalCount; i++) {
+        const bx = this.petalBase[i * 3];
+        const by = this.petalBase[i * 3 + 1];
+        const bz = this.petalBase[i * 3 + 2];
+        const fallY = ((by - elapsed * 0.55) % 9.0 + 9.0) % 9.0 + 0.5;
+        pAttr.setXYZ(
+          i,
+          bx + Math.sin(elapsed * 0.9 + i) * 2.2,
+          fallY,
+          bz + Math.cos(elapsed * 0.7 + i * 1.3) * 1.8
+        );
+      }
+      pAttr.needsUpdate = true;
+    }
+
+    // 7. Rising Campfire Smoke Plume when camp is pitched
+    this.campSmokePoints.visible = !!campFirePos;
+    if (campFirePos) {
+      const cAttr = this.campSmokePoints.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < this.campSmokeCount; i++) {
+        const phase = ((elapsed * 0.35 + i / this.campSmokeCount) % 1.0);
+        cAttr.setXYZ(
+          i,
+          campFirePos.x + Math.sin(elapsed * 1.4 + phase * 6.0 + i) * phase * 0.95,
+          campFirePos.y + 0.35 + phase * 5.2,
+          campFirePos.z + Math.cos(elapsed * 1.2 + i) * phase * 0.75
+        );
+      }
+      cAttr.needsUpdate = true;
     }
   }
 }

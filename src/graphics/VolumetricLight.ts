@@ -62,6 +62,7 @@ export function buildVolumetricEffects(
 ): VolumetricSystem {
   const group = new THREE.Group();
   const rayMats: THREE.ShaderMaterial[] = [];
+  const sunShaftMeshes: THREE.Mesh[] = [];
 
   const addSunShaft = (pos: THREE.Vector3, rTop: number, rBot: number, len: number, opacity: number) => {
     const geo = new THREE.CylinderGeometry(rTop, rBot, len, 18, 1, true);
@@ -72,6 +73,7 @@ export function buildVolumetricEffects(
     mesh.rotation.z = 0.28;
     mesh.rotation.x = -0.18;
     group.add(mesh);
+    sunShaftMeshes.push(mesh);
     return mesh;
   };
 
@@ -82,6 +84,37 @@ export function buildVolumetricEffects(
   // Mountain Pine Forest morning sunbeams over the Overlook deck
   addSunShaft(mountainPos, 2.8, 13.0, 48, 0.11);
   addSunShaft(mountainPos.clone().add(new THREE.Vector3(6, 0, -14)), 2.2, 10.0, 44, 0.09);
+
+  // Low Drifting Mountain Valley Mist Banks (Zone 3 — ethereal morning/dusk haze!)
+  const mistCanvas = document.createElement('canvas');
+  mistCanvas.width = 256;
+  mistCanvas.height = 128;
+  const mctx = mistCanvas.getContext('2d')!;
+  const mg = mctx.createRadialGradient(128, 64, 10, 128, 64, 120);
+  mg.addColorStop(0, 'rgba(232,240,245,0.45)');
+  mg.addColorStop(1, 'rgba(232,240,245,0.0)');
+  mctx.fillStyle = mg;
+  mctx.fillRect(0, 0, 256, 128);
+  const mistTex = new THREE.CanvasTexture(mistCanvas);
+  const mistMat = new THREE.MeshBasicMaterial({
+    map: mistTex,
+    transparent: true,
+    opacity: 0.35,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const mistBanks: THREE.Mesh[] = [];
+  for (let i = 0; i < 6; i++) {
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(140, 28), mistMat);
+    plane.position.set(
+      mountainPos.x + (i % 2 === 0 ? -48 : 54),
+      mountainPos.y + 4 + (i % 3) * 3.5,
+      680 + i * 78
+    );
+    plane.rotation.y = (i % 2 === 0 ? 0.3 : -0.3);
+    group.add(plane);
+    mistBanks.push(plane);
+  }
 
   // Sweeping Coastal Lighthouse Rotating Volumetric Dual Beam!
   const lighthouseBeam = new THREE.Group();
@@ -98,6 +131,12 @@ export function buildVolumetricEffects(
 
   const update = (elapsed: number, daylight: number, golden: number, sunDir: THREE.Vector3) => {
     const shaftStrength = Math.max(0.0, daylight * 0.65 + golden * 1.15);
+    const tiltZ = THREE.MathUtils.clamp(-sunDir.x * 0.55, -0.45, 0.45);
+    const tiltX = THREE.MathUtils.clamp(sunDir.z * 0.35, -0.35, 0.35);
+    for (const s of sunShaftMeshes) {
+      s.rotation.z = tiltZ;
+      s.rotation.x = tiltX;
+    }
     for (const m of rayMats) {
       m.uniforms.uOpacity.value = 0.11 * shaftStrength;
       m.uniforms.uColor.value.setRGB(
@@ -106,10 +145,14 @@ export function buildVolumetricEffects(
         0.58 - golden * 0.18
       );
     }
+    // Mountain mist glows softest during early morning & golden hour!
+    mistMat.opacity = 0.12 + golden * 0.36;
+    mistBanks.forEach((b, i) => {
+      b.position.x += Math.sin(elapsed * 0.18 + i) * 0.02;
+    });
     // Slowly rotate the lighthouse beam continuously (brighter at dusk/night!)
     lighthouseBeam.rotation.y = elapsed * 0.65;
     beamMat.uniforms.uOpacity.value = 0.14 + (1 - daylight) * 0.36;
-    // Slight shimmer sync with sun elevation
     if (sunDir.y < 0.02) {
       for (const m of rayMats) m.uniforms.uOpacity.value *= 0.25;
     }

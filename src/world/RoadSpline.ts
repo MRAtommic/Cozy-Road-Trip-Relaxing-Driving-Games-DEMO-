@@ -127,14 +127,16 @@ export function getTerrainHeight(x: number, z: number): number {
     }
   }
 
-  // Zone 2 & 3 Rolling Valley & Pine Mountain Hills with Multi-Octave FBM + Ridged Noise Displacement!
+  // Zone 2 & 3 Rolling Valley & Pine Mountain Hills with Domain-Warped FBM + Ridged Noise Displacement!
   const mountainEnv = THREE.MathUtils.smoothstep(z, 460, 740);
-  const fbm = fbm2D(x * 0.011 + 3.2, z * 0.011 - 1.7, 4);
-  const ridge = ridgedNoise2D(x * 0.0085 - 2.1, z * 0.009 + 4.3, 3);
-  const hillAmp = THREE.MathUtils.lerp(11, 52, mountainEnv);
+  const warpX = fbm2D(x * 0.006 + 1.4, z * 0.006 - 2.3, 2) * 32.0;
+  const warpZ = fbm2D(x * 0.006 - 4.1, z * 0.006 + 1.9, 2) * 32.0;
+  const fbm = fbm2D((x + warpX) * 0.011 + 3.2, (z + warpZ) * 0.011 - 1.7, 4);
+  const ridge = ridgedNoise2D((x + warpX * 0.7) * 0.0085 - 2.1, (z + warpZ * 0.7) * 0.009 + 4.3, 3);
+  const hillAmp = THREE.MathUtils.lerp(12, 58, mountainEnv);
   // Higher ridges on outer sides of the mountain pass
-  const sideRise = THREE.MathUtils.smoothstep(distFromRoad, 14, 120) * (10 + mountainEnv * 34);
-  const detail = fbm * hillAmp * 0.52 + (ridge - 0.35) * hillAmp * 0.42;
+  const sideRise = THREE.MathUtils.smoothstep(distFromRoad, 14, 120) * (11 + mountainEnv * 36);
+  const detail = fbm * hillAmp * 0.52 + (ridge - 0.34) * hillAmp * 0.48;
   const naturalH = roadY + blend * (sideRise + detail);
 
   return Math.max(-1.0, naturalH);

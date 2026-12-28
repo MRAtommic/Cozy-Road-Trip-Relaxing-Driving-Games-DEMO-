@@ -198,6 +198,143 @@ function buildThaiUtilityPolesAndWires(): THREE.Group {
   return g;
 }
 
+/**
+ * Procedural Traditional Thai Long-Tail Wooden Boat (เรือหางยาวไทย) bobbing gently beside the pier!
+ */
+function buildThaiLongTailBoat(x: number, z: number): THREE.Group {
+  const g = new THREE.Group();
+  const hullMat = new THREE.MeshStandardMaterial({ color: 0x4a2d18, roughness: 0.72 });
+  const trimRed = new THREE.MeshStandardMaterial({ color: 0xb83526, roughness: 0.5 });
+  const trimGold = new THREE.MeshStandardMaterial({ color: 0xe6b43a, metalness: 0.6, roughness: 0.35 });
+  const canopyMat = new THREE.MeshStandardMaterial({ color: 0x265c73, roughness: 0.8 });
+
+  // Tapered elongated wooden hull
+  const hullGeo = new THREE.CylinderGeometry(0.45, 0.85, 8.6, 8);
+  hullGeo.rotateX(Math.PI / 2);
+  hullGeo.scale(1.0, 0.55, 1.0);
+  const hull = new THREE.Mesh(hullGeo, hullMat);
+  hull.position.y = 0.25;
+  hull.castShadow = true;
+  g.add(hull);
+
+  // Curved iconic Thai upturned bow post (หัวเรือ) with bright cloth ribbons
+  const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 2.3, 8), trimRed);
+  bow.position.set(0, 1.15, 4.4);
+  bow.rotation.x = 0.36;
+  g.add(bow);
+
+  const garland = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.04, 6, 12), trimGold);
+  garland.position.set(0, 1.85, 4.65);
+  g.add(garland);
+
+  // Sun canopy frame + teal canvas awning
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 3.6), canopyMat);
+  canopy.position.set(0, 1.48, -0.2);
+  g.add(canopy);
+  for (const px of [-0.66, 0.66]) {
+    for (const pz of [-1.7, 1.3]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.15, 6), hullMat);
+      pole.position.set(px, 0.9, pz);
+      g.add(pole);
+    }
+  }
+
+  // Long-tail propeller shaft extending out stern
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 3.2, 6), new THREE.MeshStandardMaterial({ color: 0x30343a, metalness: 0.8, roughness: 0.3 }));
+  shaft.rotation.x = Math.PI / 2 - 0.28;
+  shaft.position.set(0, 0.25, -5.2);
+  g.add(shaft);
+
+  g.position.set(x, -0.28, z);
+  return g;
+}
+
+/**
+ * Green Thai Highway Overhead/Roadside Distance Signboard
+ */
+function makeDistanceSign(z: number, lines: string[]): THREE.Group {
+  const g = new THREE.Group();
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#1e563b';
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.strokeStyle = '#f2ece0';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(14, 14, 484, 228);
+  ctx.fillStyle = '#f6f2e9';
+  ctx.font = 'bold 34px "IBM Plex Sans Thai", sans-serif';
+  ctx.textAlign = 'left';
+  lines.forEach((ln, i) => {
+    ctx.fillText(ln, 44, 84 + i * 62);
+  });
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 });
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x454a50, metalness: 0.7, roughness: 0.4 });
+  const board = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.9, 0.12), mat);
+  board.position.y = 3.2;
+  for (const sx of [-1.2, 1.2]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 3.0, 6), poleMat);
+    p.position.set(sx, 1.5, 0);
+    g.add(p);
+  }
+  g.add(board);
+
+  const rx = getRoadCenterX(z);
+  const ry = getRoadElevation(z);
+  g.position.set(rx - ROAD_HALF_WIDTH - 2.6, ry, z);
+  return g;
+}
+
+/**
+ * Helper: Builds a true 3-plane Cross-Quad Grass Tuft geometry (rich volume from every angle!)
+ */
+function createCrossQuadGrassGeo(): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const planes = 3;
+  const w = 0.56;
+  const h = 0.78;
+  for (let i = 0; i < planes; i++) {
+    const a = (Math.PI * i) / planes;
+    const dx = Math.cos(a) * w * 0.5;
+    const dz = Math.sin(a) * w * 0.5;
+    const base = i * 4;
+    positions.push(
+      -dx, 0, -dz,
+       dx, 0,  dz,
+      -dx * 0.45, h, -dz * 0.45,
+       dx * 0.45, h,  dz * 0.45
+    );
+    uvs.push(0, 0, 1, 0, 0, 1, 1, 1);
+    indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function makeLightPoolTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 60);
+  grad.addColorStop(0, 'rgba(255, 214, 130, 0.85)');
+  grad.addColorStop(0.45, 'rgba(255, 190, 95, 0.30)');
+  grad.addColorStop(1, 'rgba(255, 170, 60, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+
 export interface WorldEnhancementsHandle {
   group: THREE.Group;
   update: (elapsed: number, isNight: boolean) => void;
@@ -234,10 +371,9 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
     return mat;
   };
 
-  // --- 1. INSTANCED FOLIAGE: Wind-Swaying Grass Tufts & Roadside Shrubs (Zones 1-3) ---
-  const grassCount = isMobile ? 220 : 520;
-  const grassGeo = new THREE.ConeGeometry(0.28, 0.72, 4);
-  grassGeo.translate(0, 0.36, 0);
+  // --- 1. INSTANCED FOLIAGE: Cross-Quad Wind-Swaying Grass Cards, Golden Pampas & Thai Blossoms ---
+  const grassCount = isMobile ? 240 : 580;
+  const grassGeo = createCrossQuadGrassGeo();
   const grassMat = makeWindMat(0x527337, 0.94);
   const grassInst = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
   const dummy = new THREE.Object3D();
@@ -250,14 +386,77 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
     const x = rx + side * off;
     const y = getTerrainHeight(x, z);
     const s = 0.75 + ((i * 13) % 10) * 0.11;
-    dummy.position.set(x, y - 0.05, z);
+    dummy.position.set(x, y - 0.04, z);
     dummy.rotation.set(0, (i * 1.3) % (Math.PI * 2), 0);
-    dummy.scale.set(s * 1.3, s, s * 1.3);
+    dummy.scale.set(s * 1.25, s * 1.05, s * 1.25);
     dummy.updateMatrix();
     grassInst.setMatrixAt(i, dummy.matrix);
   }
   grassInst.instanceMatrix.needsUpdate = true;
   group.add(grassInst);
+
+  // Golden Mountain Pampas Grass (ทุ่งหญ้าคาสีทองตามไหล่เขาโซน 3)
+  const pampasCount = isMobile ? 90 : 210;
+  const pampasInst = new THREE.InstancedMesh(
+    grassGeo,
+    makeWindMat(0xc9b26a, 0.88),
+    pampasCount
+  );
+  for (let i = 0; i < pampasCount; i++) {
+    const z = 590 + ((i * 17.6) % 540);
+    const side = i % 2 === 0 ? -1 : 1;
+    const rx = getRoadCenterX(z);
+    const off = 11.2 + ((i * 9.1) % 26);
+    const x = rx + side * off;
+    const y = getTerrainHeight(x, z);
+    const s = 1.05 + ((i * 3) % 5) * 0.18;
+    dummy.position.set(x, y - 0.05, z);
+    dummy.rotation.set(0, i * 0.9, 0);
+    dummy.scale.set(s * 1.1, s * 1.45, s * 1.1);
+    dummy.updateMatrix();
+    pampasInst.setMatrixAt(i, dummy.matrix);
+  }
+  pampasInst.instanceMatrix.needsUpdate = true;
+  group.add(pampasInst);
+
+  // Thai Golden Shower & Bougainvillea Blossom Clusters (ดอกคูณ / เฟื่องฟ้า) near town & temple!
+  const blossomGeo = new THREE.DodecahedronGeometry(0.45, 0);
+  const goldBlossom = new THREE.InstancedMesh(
+    blossomGeo,
+    makeWindMat(0xf0c22e, 0.78),
+    42
+  );
+  const pinkBlossom = new THREE.InstancedMesh(
+    blossomGeo,
+    makeWindMat(0xc9426f, 0.78),
+    36
+  );
+  for (let i = 0; i < 42; i++) {
+    const nearTemple = i >= 22;
+    const z = nearTemple ? 525 + ((i * 4.1) % 62) : -24 + ((i * 10.5) % 210);
+    const side = nearTemple ? 1 : i % 2 === 0 ? -1 : 1;
+    const rx = getRoadCenterX(z);
+    const x = rx + side * (nearTemple ? 12 + (i % 5) * 2.2 : 10.5 + (i % 4) * 1.4);
+    const y = getTerrainHeight(x, z);
+    dummy.position.set(x, y + 1.1 + (i % 3) * 0.4, z);
+    dummy.rotation.set(0, i * 0.8, 0);
+    dummy.scale.setScalar(0.8 + (i % 4) * 0.25);
+    dummy.updateMatrix();
+    goldBlossom.setMatrixAt(i, dummy.matrix);
+  }
+  for (let i = 0; i < 36; i++) {
+    const z = -18 + ((i * 6.8) % 220);
+    const side = i % 2 === 0 ? 1 : -1;
+    const x = side * (9.2 + (i % 3) * 1.2);
+    dummy.position.set(x, 0.65 + (i % 2) * 0.35, z);
+    dummy.rotation.set(0, i * 1.1, 0);
+    dummy.scale.setScalar(0.7 + (i % 3) * 0.22);
+    dummy.updateMatrix();
+    pinkBlossom.setMatrixAt(i, dummy.matrix);
+  }
+  goldBlossom.instanceMatrix.needsUpdate = true;
+  pinkBlossom.instanceMatrix.needsUpdate = true;
+  group.add(goldBlossom, pinkBlossom);
 
   // Tropical Roadside Bushes / Ferns
   const bushCount = isMobile ? 90 : 180;
@@ -397,8 +596,69 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
   group.add(buildThaiRoadsideSala(getRoadCenterX(360) - 12.5, 360, Math.PI / 2, mats));
   group.add(buildThaiRoadsideSala(getRoadCenterX(1380) + 12.5, 1380, -Math.PI / 2, mats));
 
-  // Procedural Wooden Coastal Pier extending over the animated Water Shader Ocean!
+  // Procedural Wooden Coastal Pier extending over the animated Water Shader Ocean + Thai Long-Tail Boat!
   group.add(buildCoastalWoodenPier(1450, mats));
+  const boat = buildThaiLongTailBoat(getRoadCenterX(1450) + 46, 1460);
+  group.add(boat);
+
+  // Floating Lotus Pads & Pink Lotus Blossoms on the Zone 2 Pond (Z = 335)
+  const pondX = getRoadCenterX(335) - 24;
+  const pondY = getTerrainHeight(pondX, 335) + 0.18;
+  const padMat = new THREE.MeshStandardMaterial({ color: 0x2f6b36, roughness: 0.78 });
+  const lotusMat = new THREE.MeshStandardMaterial({ color: 0xe68fb0, roughness: 0.6 });
+  for (let i = 0; i < 14; i++) {
+    const ang = (Math.PI * 2 * i) / 14 + (i % 3) * 0.2;
+    const r = 2.6 + (i % 4) * 1.8;
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.04, 12), padMat);
+    pad.position.set(pondX + Math.cos(ang) * r, pondY, 335 + Math.sin(ang) * r);
+    group.add(pad);
+    if (i % 3 === 0) {
+      const fl = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.34, 7), lotusMat);
+      fl.rotation.x = Math.PI;
+      fl.position.set(pad.position.x, pondY + 0.16, pad.position.z);
+      group.add(fl);
+    }
+  }
+
+  // Green Thai Highway Distance Signboards
+  group.add(makeDistanceSign(260, ['↑ วัดผาสนธรรมาราม   0.3 กม.', '↑ จุดชมวิวผาสน       0.6 กม.', '↑ หาดทางไกล         1.3 กม.']));
+  group.add(makeDistanceSign(700, ['↑ จุดชมวิวผาสน       0.2 กม.', '↑ แหลมประภาคาร      0.9 กม.']));
+
+  // Continuous W-Beam Steel Mountain Guardrail Rails along Zone 3 S-Curves (Z = 600..1130)
+  const wBeamMat = new THREE.MeshStandardMaterial({ color: 0x9aa2a8, metalness: 0.68, roughness: 0.42 });
+  const railPtsL: THREE.Vector3[] = [];
+  const railPtsR: THREE.Vector3[] = [];
+  for (let z = 600; z <= 1130; z += 10) {
+    const rx = getRoadCenterX(z);
+    const ry = getRoadElevation(z) + 0.68;
+    railPtsL.push(new THREE.Vector3(rx - (ROAD_HALF_WIDTH + 0.56), ry, z));
+    railPtsR.push(new THREE.Vector3(rx + (ROAD_HALF_WIDTH + 0.56), ry, z));
+  }
+  for (const pts of [railPtsL, railPtsR]) {
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const railMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.11, 5, false), wBeamMat);
+    group.add(railMesh);
+  }
+
+  // Warm Additive Ground Light Pools beneath CityZone Street Lamps (zero PointLight lag!)
+  const poolTex = makeLightPoolTexture();
+  const poolMat = new THREE.MeshBasicMaterial({
+    map: poolTex,
+    transparent: true,
+    opacity: 0.0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const poolGeo = new THREE.PlaneGeometry(14, 14);
+  poolGeo.rotateX(-Math.PI / 2);
+  for (let z = -28; z <= 192; z += 44) {
+    for (const side of [-1, 1]) {
+      if (side === 1 && z > -10 && z < 16) continue;
+      const pool = new THREE.Mesh(poolGeo, poolMat);
+      pool.position.set(side * 6.2, 0.08, z);
+      group.add(pool);
+    }
+  }
 
   // --- 5. EMISSIVE LIGHTING: Glowing Highway Road Cat-Eyes (ตาแมวสะท้อนแสง) along entire 1.5km curve! ---
   const catEyePositions: number[] = [];
@@ -450,6 +710,11 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
     catEyeMat.emissiveIntensity = isNight ? 3.2 : 0.45;
     lanternMat.emissiveIntensity = isNight ? 3.6 : 1.0;
     chevMat.emissiveIntensity = isNight ? 1.8 : 0.2;
+    poolMat.opacity = isNight ? 0.52 : 0.0;
+    // Gentle ocean bobbing on the Thai Long-Tail Boat!
+    boat.position.y = -0.28 + Math.sin(elapsed * 1.4) * 0.14;
+    boat.rotation.z = Math.sin(elapsed * 1.1) * 0.045;
+    boat.rotation.x = Math.cos(elapsed * 0.9) * 0.025;
   };
 
   return { group, update };

@@ -7,10 +7,12 @@ export type VehicleCameraMode = 'chase' | 'chase_far' | 'hood';
 export type VehicleId = 'pickup' | 'campervan' | 'sedan' | 'van' | 'moto';
 export type ActiveModal = 'none' | 'shop' | 'inventory' | 'phone' | 'settings' | 'garage' | 'cook';
 export type GraphicsQuality = 'low' | 'medium' | 'high';
+export type ColorPreset = 'natural' | 'warm_film' | 'cinematic_dusk';
 export type PaintFinish = 'gloss' | 'metallic' | 'matte';
 
 export interface GameSettings {
   graphics: GraphicsQuality;
+  colorPreset: ColorPreset;
   masterVolume: number;
   engineVolume: number;
   muted: boolean;
@@ -277,6 +279,7 @@ function loadSavedSettings(): GameSettings {
     (window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)').matches);
   const defaults: GameSettings = {
     graphics: isMobile ? 'low' : 'medium',
+    colorPreset: 'warm_film',
     masterVolume: 75,
     engineVolume: 75,
     muted: false,

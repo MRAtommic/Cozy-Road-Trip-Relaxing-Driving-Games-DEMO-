@@ -430,7 +430,12 @@ function animate(): void {
   worldProps.update(elapsed, isNight);
   volumetric.update(elapsed, environment.daylight, environment.golden, environment.sunPos);
   camp.update(elapsed);
-  gameRenderer.updateColorGrading(environment.golden, environment.daylight);
+  gameRenderer.updateColorGrading(
+    environment.golden,
+    environment.daylight,
+    state.settings.colorPreset,
+    state.speedKmh
+  );
 
   if (state.gameMode === 'title') {
     player.setVisible(false);
@@ -490,7 +495,7 @@ function animate(): void {
     openWorld.farGroup.visible = focusPos.z > 95;
 
     npcManager.update(dt, focusPos, isNight);
-    environment.update(gameStore.getState().timeHours, focusPos);
+    environment.update(gameStore.getState().timeHours, focusPos, isDriving);
     particles.update(
       dt,
       elapsed,

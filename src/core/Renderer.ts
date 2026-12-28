@@ -4,7 +4,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { GraphicsQuality } from '../state/gameStore';
+import { ColorPreset, GraphicsQuality } from '../state/gameStore';
 
 /**
  * Custom Time-of-Day Color Grading ShaderPass:
@@ -125,14 +125,25 @@ export class GameRenderer {
     this.gradePass = grade;
   }
 
-  public updateColorGrading(golden: number, daylight: number): void {
+  public updateColorGrading(
+    golden: number,
+    daylight: number,
+    preset: ColorPreset = 'warm_film',
+    speedKmh = 0
+  ): void {
     if (!this.gradePass || !this.bloomPass) return;
-    this.gradePass.uniforms.uWarmth.value = 0.025 + golden * 0.075;
+    const presetSat = preset === 'warm_film' ? 1.12 : preset === 'cinematic_dusk' ? 0.96 : 1.02;
+    const presetContrast = preset === 'cinematic_dusk' ? 1.12 : preset === 'warm_film' ? 1.07 : 1.02;
+    const presetWarm = preset === 'warm_film' ? 0.055 : preset === 'cinematic_dusk' ? -0.025 : 0.0;
+    const speedVig = Math.max(0, Math.min(1, (speedKmh - 85) / 80)) * 0.14;
+
+    this.gradePass.uniforms.uWarmth.value = presetWarm + golden * 0.075;
     this.gradePass.uniforms.uNightAmount.value = 1.0 - daylight;
-    this.gradePass.uniforms.uSaturation.value = 1.04 + golden * 0.12 - (1 - daylight) * 0.12;
-    this.gradePass.uniforms.uContrast.value = 1.05 + (1 - daylight) * 0.08;
+    this.gradePass.uniforms.uSaturation.value = presetSat + golden * 0.10 - (1 - daylight) * 0.10;
+    this.gradePass.uniforms.uContrast.value = presetContrast + (1 - daylight) * 0.06;
+    this.gradePass.uniforms.uVignette.value = 0.20 + speedVig;
     // Let bloom shine slightly brighter at dusk/night for emissive street lamps, headlights & fireflies!
-    this.bloomPass.strength = 0.20 + golden * 0.10 + (1 - daylight) * 0.20;
+    this.bloomPass.strength = 0.20 + golden * 0.10 + (1 - daylight) * 0.22;
   }
 
   public applyQuality(quality: GraphicsQuality, sunLight?: THREE.DirectionalLight): void {

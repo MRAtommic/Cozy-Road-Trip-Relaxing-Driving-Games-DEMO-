@@ -13,6 +13,7 @@ import {
   CockpitRig,
 } from '../world/VehicleModels';
 import { createVolumetricConeMaterial } from '../graphics/VolumetricLight';
+import { drawInstrumentCluster, getInteriorPBRSet } from '../graphics/InteriorPBR';
 
 const GEAR_SPEED_THRESHOLDS = [0, 7.2, 13.8, 21.5, 30.5, 50.0]; // m/s per gear 1..5
 const GEAR_TORQUE_MULT = [0, 1.55, 1.18, 0.94, 0.76, 0.62];
@@ -75,6 +76,8 @@ export class VehicleController {
   private mirrorCenterRT: THREE.WebGLRenderTarget;
   private mirrorCam = new THREE.PerspectiveCamera(58, 1.5, 0.25, 220);
   private mirrorFrameIdx = 0;
+  private clusterUpdateAccum = 0;
+  private contactShadowMesh!: THREE.Mesh;
 
   constructor(scene: THREE.Scene) {
     // Park cleanly under the sunlit carport facing the main road (-X)
@@ -82,6 +85,29 @@ export class VehicleController {
     this.root.rotation.y = -Math.PI / 2;
     this.root.add(this.chassisGroup);
     scene.add(this.root);
+
+    // Soft Blob Contact Shadow directly underneath the vehicle -> grounded realism even in Low graphics mode!
+    const sc = document.createElement('canvas');
+    sc.width = 128;
+    sc.height = 128;
+    const sctx = sc.getContext('2d')!;
+    const sg = sctx.createRadialGradient(64, 64, 16, 64, 64, 60);
+    sg.addColorStop(0, 'rgba(0,0,0,0.62)');
+    sg.addColorStop(0.65, 'rgba(0,0,0,0.32)');
+    sg.addColorStop(1, 'rgba(0,0,0,0.0)');
+    sctx.fillStyle = sg;
+    sctx.fillRect(0, 0, 128, 128);
+    this.contactShadowMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.8, 5.6),
+      new THREE.MeshBasicMaterial({
+        map: new THREE.CanvasTexture(sc),
+        transparent: true,
+        depthWrite: false,
+      })
+    );
+    this.contactShadowMesh.rotation.x = -Math.PI / 2;
+    this.contactShadowMesh.position.y = 0.055;
+    this.root.add(this.contactShadowMesh);
 
     this.mirrorLeftRT = new THREE.WebGLRenderTarget(192, 128, { depthBuffer: true });
     this.mirrorRightRT = new THREE.WebGLRenderTarget(192, 128, { depthBuffer: true });
@@ -369,7 +395,8 @@ export class VehicleController {
     this.taillightMaterials = [];
     this.windshieldMeshes = [];
 
-    // Update SpotLight & Volumetric Cone mounts to match this vehicle's headlights
+    // Update SpotLight & Volumetric Cone mounts + Contact Shadow scale to match this vehicle
+    this.contactShadowMesh.scale.set(spec.isMoto ? 0.45 : 1.0, spec.isMoto ? 0.48 : 1.0, 1.0);
     this.spotLights.forEach((s, idx) => {
       const sx = spec.isMoto ? 0 : idx === 0 ? -0.65 : 0.65;
       s.position.set(sx, spec.headlightY, spec.headlightZ);
@@ -744,6 +771,15 @@ export class VehicleController {
         zoneSub: zone.sub,
         leftCityObjectiveDone: leftCity,
       });
+
+      // Live Dynamic 3D OLED Instrument Cluster update behind the steering wheel!
+      this.clusterUpdateAccum += dt;
+      if (state.cameraMode === 'hood' && !spec.isMoto && this.clusterUpdateAccum >= 0.08) {
+        this.clusterUpdateAccum = 0;
+        const pbr = getInteriorPBRSet();
+        drawInstrumentCluster(pbr.clusterCanvas, speedKmh, this.smoothRpm, gearLabel, state.fuel);
+        pbr.clusterTex.needsUpdate = true;
+      }
 
       this.updateCamera(dt, input, camera, state.cameraMode);
     } else {

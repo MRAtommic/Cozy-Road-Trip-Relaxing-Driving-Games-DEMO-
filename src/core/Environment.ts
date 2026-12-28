@@ -101,7 +101,19 @@ export class WorldEnvironment {
     });
   }
 
-  public update(timeHours: number, focusPos: THREE.Vector3): void {
+  private activeShadowD = 56;
+
+  public update(timeHours: number, focusPos: THREE.Vector3, isDriving = true): void {
+    // Tight dynamic shadow frustum: crisp close shadows on foot (d=28), wider vista while driving (d=58)!
+    const wantD = isDriving ? 58 : 28;
+    if (Math.abs(this.activeShadowD - wantD) > 2) {
+      this.activeShadowD = wantD;
+      this.sunLight.shadow.camera.left = -wantD;
+      this.sunLight.shadow.camera.right = wantD;
+      this.sunLight.shadow.camera.top = wantD;
+      this.sunLight.shadow.camera.bottom = -wantD;
+      this.sunLight.shadow.camera.updateProjectionMatrix();
+    }
     const sunAngle = ((timeHours - 6) / 12) * Math.PI;
     const elevationDeg = Math.sin(sunAngle) * 56;
     const azimuthDeg = 224 - ((timeHours - 6) / 12) * 140;
