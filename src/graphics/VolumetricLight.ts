@@ -1,0 +1,119 @@
+import * as THREE from 'three';
+
+/**
+ * Custom GLSL Additive Volumetric Light Cone Material
+ * Soft Fresnel edge fade + smooth axial distance falloff -> cinematic god-rays, headlight cones & lighthouse beam!
+ */
+export function createVolumetricConeMaterial(colorHex: number, baseOpacity = 0.22): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uColor: { value: new THREE.Color(colorHex) },
+      uOpacity: { value: baseOpacity },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mvPos.xyz;
+        vNormalView = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
+      void main() {
+        // Axial fade from bright apex (vUv.y = 1) to soft zero tail (vUv.y = 0)
+        float axial = smoothstep(0.0, 0.72, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
+        // Edge softness using view-normal grazing fade (no hard cone silhouette!)
+        vec3 V = normalize(vViewPos);
+        float edge = pow(abs(dot(normalize(vNormalView), V)), 1.65);
+        float alpha = axial * edge * uOpacity;
+        gl_FragColor = vec4(uColor * alpha, alpha);
+      }
+    `,
+  });
+}
+
+export interface VolumetricSystem {
+  group: THREE.Group;
+  lighthouseBeam: THREE.Group;
+  update: (elapsed: number, daylight: number, golden: number, sunDir: THREE.Vector3) => void;
+}
+
+/**
+ * Places cinematic Volumetric Sun Shafts (God Rays) at the Golden Buddha Temple,
+ * Mountain Overlook, plus a sweeping Coastal Lighthouse Volumetric Beacon Beam!
+ */
+export function buildVolumetricEffects(
+  templePos: THREE.Vector3,
+  mountainPos: THREE.Vector3,
+  lighthouseBeaconPos: THREE.Vector3
+): VolumetricSystem {
+  const group = new THREE.Group();
+  const rayMats: THREE.ShaderMaterial[] = [];
+
+  const addSunShaft = (pos: THREE.Vector3, rTop: number, rBot: number, len: number, opacity: number) => {
+    const geo = new THREE.CylinderGeometry(rTop, rBot, len, 18, 1, true);
+    const mat = createVolumetricConeMaterial(0xffe0a3, opacity);
+    rayMats.push(mat);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(pos.x, pos.y + len * 0.42, pos.z);
+    mesh.rotation.z = 0.28;
+    mesh.rotation.x = -0.18;
+    group.add(mesh);
+    return mesh;
+  };
+
+  // Golden God Rays blessing the Giant Golden Buddha & Ubosot!
+  addSunShaft(templePos, 2.2, 10.5, 42, 0.13);
+  addSunShaft(templePos.clone().add(new THREE.Vector3(-4.5, 0, 5)), 1.4, 7.0, 36, 0.09);
+
+  // Mountain Pine Forest morning sunbeams over the Overlook deck
+  addSunShaft(mountainPos, 2.8, 13.0, 48, 0.11);
+  addSunShaft(mountainPos.clone().add(new THREE.Vector3(6, 0, -14)), 2.2, 10.0, 44, 0.09);
+
+  // Sweeping Coastal Lighthouse Rotating Volumetric Dual Beam!
+  const lighthouseBeam = new THREE.Group();
+  lighthouseBeam.position.copy(lighthouseBeaconPos);
+  const beamMat = createVolumetricConeMaterial(0xffe6a6, 0.34);
+  const beamGeo = new THREE.CylinderGeometry(0.45, 7.5, 68, 16, 1, true);
+  beamGeo.rotateZ(Math.PI / 2);
+  beamGeo.translate(34, 0, 0);
+  const beamA = new THREE.Mesh(beamGeo, beamMat);
+  const beamB = new THREE.Mesh(beamGeo, beamMat);
+  beamB.rotation.y = Math.PI;
+  lighthouseBeam.add(beamA, beamB);
+  group.add(lighthouseBeam);
+
+  const update = (elapsed: number, daylight: number, golden: number, sunDir: THREE.Vector3) => {
+    const shaftStrength = Math.max(0.0, daylight * 0.65 + golden * 1.15);
+    for (const m of rayMats) {
+      m.uniforms.uOpacity.value = 0.11 * shaftStrength;
+      m.uniforms.uColor.value.setRGB(
+        1.0,
+        0.84 - golden * 0.12,
+        0.58 - golden * 0.18
+      );
+    }
+    // Slowly rotate the lighthouse beam continuously (brighter at dusk/night!)
+    lighthouseBeam.rotation.y = elapsed * 0.65;
+    beamMat.uniforms.uOpacity.value = 0.14 + (1 - daylight) * 0.36;
+    // Slight shimmer sync with sun elevation
+    if (sunDir.y < 0.02) {
+      for (const m of rayMats) m.uniforms.uOpacity.value *= 0.25;
+    }
+  };
+
+  return { group, lighthouseBeam, update };
+}

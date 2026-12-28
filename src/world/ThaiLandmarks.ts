@@ -226,9 +226,11 @@ export function buildTraditionalThaiHouse(
 function createGoldenBuddhaStatue(): THREE.Group {
   const g = new THREE.Group();
   const goldMat = new THREE.MeshStandardMaterial({
-    color: 0xe6b53c,
-    metalness: 0.86,
-    roughness: 0.22,
+    color: 0xeeb93c,
+    metalness: 0.90,
+    roughness: 0.18,
+    emissive: 0x5c3c08,
+    emissiveIntensity: 0.25,
   });
   const baseMat = new THREE.MeshStandardMaterial({ color: 0xf4eee0, roughness: 0.65 });
 

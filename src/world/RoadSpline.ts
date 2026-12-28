@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fbm2D, ridgedNoise2D } from '../graphics/Noise';
 
 /**
  * Shared deterministic mathematical spine for our 1.75 km continuous 4-Zone Road Trip Highway!
@@ -126,14 +127,15 @@ export function getTerrainHeight(x: number, z: number): number {
     }
   }
 
-  // Zone 2 & 3 Rolling Valley & Pine Mountain Hills
+  // Zone 2 & 3 Rolling Valley & Pine Mountain Hills with Multi-Octave FBM + Ridged Noise Displacement!
   const mountainEnv = THREE.MathUtils.smoothstep(z, 460, 740);
-  const n1 = Math.sin(x * 0.014 + 0.5) * Math.cos(z * 0.013 - 0.4);
-  const n2 = Math.sin(x * 0.032 - z * 0.026) * 0.45;
-  const hillAmp = THREE.MathUtils.lerp(9, 44, mountainEnv);
+  const fbm = fbm2D(x * 0.011 + 3.2, z * 0.011 - 1.7, 4);
+  const ridge = ridgedNoise2D(x * 0.0085 - 2.1, z * 0.009 + 4.3, 3);
+  const hillAmp = THREE.MathUtils.lerp(11, 52, mountainEnv);
   // Higher ridges on outer sides of the mountain pass
-  const sideRise = THREE.MathUtils.smoothstep(distFromRoad, 14, 120) * (10 + mountainEnv * 32);
-  const naturalH = roadY + blend * (sideRise + (n1 + n2) * hillAmp * 0.45);
+  const sideRise = THREE.MathUtils.smoothstep(distFromRoad, 14, 120) * (10 + mountainEnv * 34);
+  const detail = fbm * hillAmp * 0.52 + (ridge - 0.35) * hillAmp * 0.42;
+  const naturalH = roadY + blend * (sideRise + detail);
 
   return Math.max(-1.0, naturalH);
 }

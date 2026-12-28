@@ -22,7 +22,9 @@ export class WorldEnvironment {
   private activeSkyMode: 'morning' | 'sunset' | 'night' | null = null;
 
   // Pre-allocated scratch objects -> ZERO per-frame garbage collection stutters!
-  private readonly sunPos = new THREE.Vector3();
+  public readonly sunPos = new THREE.Vector3();
+  public daylight = 1.0;
+  public golden = 0.0;
   private readonly focusXZ = new THREE.Vector3();
   private readonly cNoon = new THREE.Color(0xfff7ea);
   private readonly cGolden = new THREE.Color(0xff9d4d);
@@ -110,13 +112,20 @@ export class WorldEnvironment {
 
     this.sky.material.uniforms['sunPosition'].value.copy(this.sunPos);
 
-    // Follow player cleanly with zero allocations
-    this.focusXZ.set(focusPos.x, focusPos.y, focusPos.z);
+    // Follow player cleanly with texel-grid snapping -> eliminates Shadow Mapping shimmering while driving!
+    const snap = 0.5;
+    this.focusXZ.set(
+      Math.round(focusPos.x / snap) * snap,
+      Math.round(focusPos.y / snap) * snap,
+      Math.round(focusPos.z / snap) * snap
+    );
     this.sunLight.target.position.copy(this.focusXZ);
     this.sunLight.position.copy(this.sunPos).multiplyScalar(105).add(this.focusXZ);
 
     const daylight = THREE.MathUtils.clamp((elevationDeg + 4) / 24, 0, 1);
     const golden = THREE.MathUtils.clamp(1 - Math.abs(elevationDeg - 11) / 17, 0, 1);
+    this.daylight = daylight;
+    this.golden = golden;
 
     this.cSunTmp.copy(this.cNoon).lerp(this.cGolden, golden * 0.78);
     if (daylight < 0.15) {

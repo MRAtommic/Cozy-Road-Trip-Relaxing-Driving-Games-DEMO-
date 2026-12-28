@@ -3,6 +3,7 @@ import { PBRMaterialSet } from './Textures';
 import { spawnModel } from './ModelLibrary';
 import { buildInstancedTrees } from './Trees';
 import { buildThaiTempleComplex, buildTraditionalThaiHouse } from './ThaiLandmarks';
+import { createWaterShaderMaterial } from '../graphics/WaterShader';
 import {
   getRoadCenterX,
   getRoadElevation,
@@ -27,7 +28,10 @@ export interface OpenWorldResult {
   colliders: THREE.Box3[];
   hotspots: WorldHotspot[];
   oceanMesh: THREE.Mesh;
-  updateWater: (elapsed: number) => void;
+  templePos: THREE.Vector3;
+  mountainPos: THREE.Vector3;
+  lighthouseBeaconPos: THREE.Vector3;
+  updateWater: (elapsed: number, sunDir: THREE.Vector3, fogColor: THREE.Color, fogDensity: number) => void;
 }
 
 function makePlaqueTex(bg: string, title: string, subtitle: string): THREE.CanvasTexture {
@@ -182,9 +186,12 @@ function buildCurvedHighwayRibbon(mats: PBRMaterialSet): THREE.Group {
  * Vertex-colored cleanly: lush green valley -> deep pine mountain rock -> warm golden coastal sand!
  */
 function buildSculptedTerrain(): THREE.Mesh {
+  const isMobile =
+    typeof window !== 'undefined' &&
+    (window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)').matches);
   const widthX = 540;
   const depthZ = 1660;
-  const geo = new THREE.PlaneGeometry(widthX, depthZ, 72, 130);
+  const geo = new THREE.PlaneGeometry(widthX, depthZ, isMobile ? 56 : 96, isMobile ? 100 : 180);
   geo.rotateX(-Math.PI / 2);
 
   const pos = geo.attributes.position;
@@ -440,26 +447,50 @@ function buildCoastalLighthouseAndOcean(
   mats: PBRMaterialSet,
   colliders: THREE.Box3[],
   hotspots: WorldHotspot[]
-): { group: THREE.Group; oceanMesh: THREE.Mesh; updateWater: (elapsed: number) => void } {
+): {
+  group: THREE.Group;
+  oceanMesh: THREE.Mesh;
+  beaconPos: THREE.Vector3;
+  updateWater: (elapsed: number, sunDir: THREE.Vector3, fogColor: THREE.Color, fogDensity: number) => void;
+} {
   const g = new THREE.Group();
 
-  // Shimmering Reflective Turquoise Ocean Plane (GPU-friendly — zero per-frame CPU vertex buffer uploads!)
-  const oceanGeo = new THREE.PlaneGeometry(760, 1150, 1, 1);
-  oceanGeo.rotateX(-Math.PI / 2);
-  const oceanMat = new THREE.MeshStandardMaterial({
-    color: 0x1b7a8c,
-    roughness: 0.14,
-    metalness: 0.48,
-    transparent: true,
-    opacity: 0.92,
+  // Custom GLSL Ocean Water Shader (animated multi-wave displacement + Fresnel reflection + foam + sun glints!)
+  const oceanShader = createWaterShaderMaterial({
+    shallowColor: 0x2ca9b8,
+    deepColor: 0x0b425e,
+    waveAmp: 0.24,
+    foamEdgeX: 38.0,
+    isPond: false,
   });
-  const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
+  const oceanGeo = new THREE.PlaneGeometry(760, 1150, 48, 64);
+  oceanGeo.rotateX(-Math.PI / 2);
+  const oceanMesh = new THREE.Mesh(oceanGeo, oceanShader.material);
   oceanMesh.position.set(390, -0.35, 1600);
-  oceanMesh.receiveShadow = true;
   g.add(oceanMesh);
 
-  const updateWater = (elapsed: number) => {
-    oceanMesh.position.y = -0.35 + Math.sin(elapsed * 1.1) * 0.09;
+  // Also add a scenic Countryside Reflective Lotus Pond (Zone 2, west of highway at Z = 335)!
+  const pondShader = createWaterShaderMaterial({
+    shallowColor: 0x3b8f8c,
+    deepColor: 0x164a54,
+    waveAmp: 0.06,
+    isPond: true,
+  });
+  const pondX = getRoadCenterX(335) - 24;
+  const pondY = getTerrainHeight(pondX, 335) + 0.12;
+  const pondMesh = new THREE.Mesh(new THREE.CircleGeometry(11.5, 28), pondShader.material);
+  pondMesh.rotation.x = -Math.PI / 2;
+  pondMesh.position.set(pondX, pondY, 335);
+  g.add(pondMesh);
+
+  const updateWater = (
+    elapsed: number,
+    sunDir: THREE.Vector3,
+    fogColor: THREE.Color,
+    fogDensity: number
+  ) => {
+    oceanShader.update(elapsed, sunDir, fogColor, fogDensity);
+    pondShader.update(elapsed, sunDir, fogColor, fogDensity);
   };
 
   // Coastal Lighthouse & Beach Overlook at Z = 1560
@@ -543,7 +574,12 @@ function buildCoastalLighthouseAndOcean(
     sublabel: 'ถึงปลายทางชายทะเล! บันทึกตราประทับลงสมุดเดินทาง',
   });
 
-  return { group: g, oceanMesh, updateWater };
+  return {
+    group: g,
+    oceanMesh,
+    beaconPos: new THREE.Vector3(lhX + 5, ry + 15.2, z),
+    updateWater,
+  };
 }
 
 export function buildOpenWorld(mats: PBRMaterialSet): OpenWorldResult {
@@ -623,12 +659,20 @@ export function buildOpenWorld(mats: PBRMaterialSet): OpenWorldResult {
     });
   }
 
+  const tx = getRoadCenterX(555) + 32;
+  const ty = getRoadElevation(555);
+  const mx = getRoadCenterX(865) - 15;
+  const my = getRoadElevation(865);
+
   return {
     group,
     farGroup,
     colliders,
     hotspots,
     oceanMesh: coast.oceanMesh,
+    templePos: new THREE.Vector3(tx, ty + 1.0, 548),
+    mountainPos: new THREE.Vector3(mx, my + 0.5, 865),
+    lighthouseBeaconPos: coast.beaconPos,
     updateWater: coast.updateWater,
   };
 }

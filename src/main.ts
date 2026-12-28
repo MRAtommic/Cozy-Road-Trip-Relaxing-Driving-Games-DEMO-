@@ -10,7 +10,10 @@ import { buildStarterHome } from './world/StarterHome';
 import { buildCityZone } from './world/CityZone';
 import { buildOpenWorld } from './world/OpenWorld';
 import { CampSystem } from './world/CampSystem';
-import { getTerrainHeight } from './world/RoadSpline';
+import { getRoadCenterX, getTerrainHeight } from './world/RoadSpline';
+import { buildFoliageAndProceduralWorld } from './graphics/FoliageAndProps';
+import { buildVolumetricEffects } from './graphics/VolumetricLight';
+import { WorldParticles } from './graphics/ParticleSystems';
 import { NPCManager } from './entities/NPCManager';
 import { VehicleController } from './entities/VehicleController';
 import { PlayerController } from './entities/PlayerController';
@@ -73,6 +76,23 @@ scene.add(cityZone.group);
 
 const openWorld = buildOpenWorld(materials);
 scene.add(openWorld.group);
+
+// Enhanced Whole-Map Visual Systems: Instanced Foliage, Procedural Thai Props, Volumetric Light & GPU Particles!
+const worldProps = buildFoliageAndProceduralWorld(materials);
+scene.add(worldProps.group);
+
+const volumetric = buildVolumetricEffects(
+  openWorld.templePos,
+  openWorld.mountainPos,
+  openWorld.lighthouseBeaconPos
+);
+scene.add(volumetric.group);
+
+const particles = new WorldParticles(
+  scene,
+  openWorld.templePos.clone().add(new THREE.Vector3(-4.5, 0.4, 0)),
+  getRoadCenterX(1450) + 28
+);
 
 const allColliders: THREE.Box3[] = [
   ...starterHome.colliders,
@@ -394,8 +414,11 @@ function animate(): void {
   const h = state.timeHours;
   const isNight = h >= 17.6 || h <= 6.2;
 
-  openWorld.updateWater(elapsed);
+  openWorld.updateWater(elapsed, environment.sunPos, environment.fog.color, environment.fog.density);
+  worldProps.update(elapsed, isNight);
+  volumetric.update(elapsed, environment.daylight, environment.golden, environment.sunPos);
   camp.update(elapsed);
+  gameRenderer.updateColorGrading(environment.golden, environment.daylight);
 
   if (state.gameMode === 'title') {
     player.setVisible(false);
@@ -456,6 +479,15 @@ function animate(): void {
 
     npcManager.update(dt, focusPos, isNight);
     environment.update(gameStore.getState().timeHours, focusPos);
+    particles.update(
+      dt,
+      elapsed,
+      focusPos,
+      isNight,
+      vehicle.root.position,
+      gameStore.getState().speedKmh,
+      camp.isPitched && camp.spot ? camp.spot.firePos : null
+    );
     audio.updateVehicle(
       isDriving && gameStore.getState().activeModal === 'none',
       gameStore.getState().rpm,

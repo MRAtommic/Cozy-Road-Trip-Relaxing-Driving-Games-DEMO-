@@ -12,6 +12,7 @@ import {
   buildProceduralVan,
   CockpitRig,
 } from '../world/VehicleModels';
+import { createVolumetricConeMaterial } from '../graphics/VolumetricLight';
 
 const GEAR_SPEED_THRESHOLDS = [0, 7.2, 13.8, 21.5, 30.5, 50.0]; // m/s per gear 1..5
 const GEAR_TORQUE_MULT = [0, 1.55, 1.18, 0.94, 0.76, 0.62];
@@ -37,6 +38,8 @@ export class VehicleController {
   private taillightMaterials: THREE.MeshStandardMaterial[] = [];
   private readonly spotLights: THREE.SpotLight[] = [];
   private readonly spotTargets: THREE.Object3D[] = [];
+  private readonly volumetricCones: THREE.Mesh[] = [];
+  private readonly volumetricMats: THREE.ShaderMaterial[] = [];
 
   // Realistic 2D World Velocity & Dynamic Handling State
   public speed = 0; // signed forward speed m/s
@@ -75,6 +78,10 @@ export class VehicleController {
   }
 
   private setupHeadlightSpots(): void {
+    const coneGeo = new THREE.CylinderGeometry(0.14, 2.35, 16, 14, 1, true);
+    coneGeo.rotateX(Math.PI / 2);
+    coneGeo.translate(0, 0, 8.0);
+
     for (const sx of [-0.65, 0.65]) {
       const spot = new THREE.SpotLight(0xfff1d6, 0, 65, Math.PI * 0.25, 0.52, 1.3);
       spot.position.set(sx, 1.04, 2.48);
@@ -85,6 +92,16 @@ export class VehicleController {
       this.chassisGroup.add(spot);
       this.spotLights.push(spot);
       this.spotTargets.push(target);
+
+      // Soft additive volumetric headlight cone (visible cleanly when headlights are turned on!)
+      const vMat = createVolumetricConeMaterial(0xfff0cc, 0.0);
+      const cone = new THREE.Mesh(coneGeo, vMat);
+      cone.position.set(sx, 1.02, 2.52);
+      cone.rotation.x = 0.06;
+      cone.visible = false;
+      this.chassisGroup.add(cone);
+      this.volumetricCones.push(cone);
+      this.volumetricMats.push(vMat);
     }
   }
 
@@ -265,10 +282,14 @@ export class VehicleController {
     this.taillightMaterials = [];
     this.windshieldMeshes = [];
 
-    // Update SpotLight mounts to match this vehicle's headlights
+    // Update SpotLight & Volumetric Cone mounts to match this vehicle's headlights
     this.spotLights.forEach((s, idx) => {
       const sx = spec.isMoto ? 0 : idx === 0 ? -0.65 : 0.65;
       s.position.set(sx, spec.headlightY, spec.headlightZ);
+      const cone = this.volumetricCones[idx];
+      if (cone) {
+        cone.position.set(sx, spec.headlightY, spec.headlightZ + 0.04);
+      }
     });
 
     if (!spec.modelUrl) {
@@ -332,11 +353,16 @@ export class VehicleController {
     for (const s of this.spotLights) {
       s.intensity = spotIntensity;
     }
+    const isMoto = this.activeSpec.isMoto;
+    this.volumetricCones.forEach((c, idx) => {
+      c.visible = headlightsOn && (!isMoto || idx === 0);
+      this.volumetricMats[idx].uniforms.uOpacity.value = headlightsOn ? 0.16 : 0.0;
+    });
     for (const m of this.headlightMaterials) {
-      m.emissiveIntensity = headlightsOn ? 3.5 : 0.35;
+      m.emissiveIntensity = headlightsOn ? 4.2 : 0.35;
     }
     for (const m of this.taillightMaterials) {
-      m.emissiveIntensity = braking ? 4.4 : headlightsOn ? 1.4 : 0.35;
+      m.emissiveIntensity = braking ? 5.2 : headlightsOn ? 1.8 : 0.35;
     }
   }
 
