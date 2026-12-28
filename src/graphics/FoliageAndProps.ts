@@ -548,6 +548,13 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
     dummy.scale.set(s * 1.2, s * 0.78, s);
     dummy.updateMatrix();
     rockInst.setMatrixAt(i, dummy.matrix);
+    // Solid collider so vehicles bounce off rocks instead of phasing through them!
+    colliders.push(
+      new THREE.Box3(
+        new THREE.Vector3(x - s * 1.15, y - 0.5, z - s * 1.05),
+        new THREE.Vector3(x + s * 1.15, y + s * 1.25, z + s * 1.05)
+      )
+    );
   }
   rockInst.instanceMatrix.needsUpdate = true;
   rockInst.receiveShadow = true;
@@ -573,6 +580,12 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
     kmPost.position.set(rx + ROAD_HALF_WIDTH + 1.35, ry + 0.52, z);
     kmPost.castShadow = true;
     group.add(kmPost);
+    colliders.push(
+      new THREE.Box3(
+        new THREE.Vector3(rx + ROAD_HALF_WIDTH + 1.05, ry - 0.4, z - 0.35),
+        new THREE.Vector3(rx + ROAD_HALF_WIDTH + 1.65, ry + 1.3, z + 0.35)
+      )
+    );
   }
 
   // Mountain S-Curve Yellow/Black Chevron Signs (Z = 620..1120)

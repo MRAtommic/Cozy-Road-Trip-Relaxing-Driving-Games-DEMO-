@@ -316,6 +316,14 @@ function buildGasStationRestStop(
     );
     screen.position.set(baseX - 3, ry + 1.55, pz + 1.1);
     g.add(screen);
+
+    // Solid collider around each fuel pump island & canopy column!
+    colliders.push(
+      new THREE.Box3(
+        new THREE.Vector3(baseX - 3 - 0.85, ry - 0.5, pz - 2.0),
+        new THREE.Vector3(baseX - 3 + 0.85, ry + 5.2, pz + 2.0)
+      )
+    );
   }
 
   // Station Rest Kiosk & Restroom Building
@@ -331,10 +339,16 @@ function buildGasStationRestStop(
     )
   );
 
-  // Glowing Highway Rest Stop Pylon Sign
+  // Glowing Highway Rest Stop Pylon Sign + solid collider
   const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.45, 9.0, 0.45), mats.darkSteel);
   pylon.position.set(rx + 8.5, ry + 4.5, z - 24);
   g.add(pylon);
+  colliders.push(
+    new THREE.Box3(
+      new THREE.Vector3(rx + 8.0, ry - 0.5, z - 24.5),
+      new THREE.Vector3(rx + 9.0, ry + 9.0, z - 23.5)
+    )
+  );
   const signTex = makePlaqueTex('#1e563b', 'ปั๊มน้ำมัน ทางหลวง 104', 'ดีเซล · เบนซิน · จุดพักรถ');
   const signMesh = new THREE.Mesh(
     new THREE.BoxGeometry(4.8, 2.4, 0.24),

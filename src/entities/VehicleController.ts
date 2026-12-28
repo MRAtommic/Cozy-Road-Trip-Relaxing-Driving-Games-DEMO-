@@ -667,13 +667,66 @@ export class VehicleController {
     this.velZ = nFwdZ * vForward + nRightZ * vLateral;
     this.speed = vForward;
 
-    // Apply translation across the full 1.75 km 4-Zone World & conform to real terrain elevation!
-    const prevPos = this.root.position.clone();
-    const nextX = THREE.MathUtils.clamp(this.root.position.x + this.velX * dt, -220, 220);
-    const nextZ = THREE.MathUtils.clamp(this.root.position.z + this.velZ * dt, WORLD_Z_MIN, WORLD_Z_MAX - 12);
-    const groundY = Math.max(-0.2, getTerrainHeight(nextX, nextZ));
+    // Apply translation with multi-substep swept AABB MTV collision resolution (ZERO tunneling through thin walls even at 120 km/h!)
+    const totalDx = this.velX * dt;
+    const totalDz = this.velZ * dt;
+    const moveDist = Math.hypot(totalDx, totalDz);
+    const substeps = Math.max(1, Math.min(4, Math.ceil(moveDist / 0.45)));
+    const halfW = spec.isMoto ? 0.48 : 1.08;
+    const halfL = spec.isMoto ? 0.95 : 1.85;
+    let collidedThisFrame = false;
+    let maxImpact = 0;
+
+    for (let s = 0; s < substeps; s++) {
+      let cx = THREE.MathUtils.clamp(this.root.position.x + totalDx / substeps, -220, 220);
+      let cz = THREE.MathUtils.clamp(this.root.position.z + totalDz / substeps, WORLD_Z_MIN, WORLD_Z_MAX - 12);
+      const cy = Math.max(-0.2, getTerrainHeight(cx, cz));
+
+      const truckBox = new THREE.Box3(
+        new THREE.Vector3(cx - halfW, cy + 0.25, cz - halfL),
+        new THREE.Vector3(cx + halfW, cy + 2.1, cz + halfL)
+      );
+
+      for (const col of colliders) {
+        if (!truckBox.intersectsBox(col)) continue;
+
+        // True Minimum Translation Vector (MTV) along X or Z — pushes cleanly OUT of thin walls without tunneling!
+        const overlapX = Math.min(truckBox.max.x - col.min.x, col.max.x - truckBox.min.x);
+        const overlapZ = Math.min(truckBox.max.z - col.min.z, col.max.z - truckBox.min.z);
+        const impact = Math.hypot(this.velX, this.velZ);
+        if (impact > maxImpact) maxImpact = impact;
+        collidedThisFrame = true;
+
+        if (overlapX < overlapZ) {
+          const sign = (cx < (col.min.x + col.max.x) * 0.5) ? -1 : 1;
+          cx += sign * (overlapX + 0.03);
+          this.velX *= -0.32;
+        } else {
+          const sign = (cz < (col.min.z + col.max.z) * 0.5) ? -1 : 1;
+          cz += sign * (overlapZ + 0.03);
+          this.velZ *= -0.32;
+        }
+        truckBox.min.set(cx - halfW, cy + 0.25, cz - halfL);
+        truckBox.max.set(cx + halfW, cy + 2.1, cz + halfL);
+      }
+
+      this.root.position.set(cx, THREE.MathUtils.lerp(this.root.position.y, cy, Math.min(1, (dt / substeps) * 14)), cz);
+    }
+
+    if (collidedThisFrame) {
+      // Re-project forward speed after bounce
+      vForward = this.velX * nFwdX + this.velZ * nFwdZ;
+      this.speed = vForward;
+      if (maxImpact > 2.2 && this.crashCooldown <= 0) {
+        this.crashCooldown = 0.55;
+        this.crashShake = Math.min(1.0, maxImpact / 12);
+        audio?.playCrash(this.crashShake);
+      }
+    }
 
     // Smoothly track terrain pitch so hills never jitter suspension or cockpit camera!
+    const nextX = this.root.position.x;
+    const nextZ = this.root.position.z;
     const frontSampleY = getTerrainHeight(nextX + nFwdX * 1.8, nextZ + nFwdZ * 1.8);
     const rearSampleY = getTerrainHeight(nextX - nFwdX * 1.8, nextZ - nFwdZ * 1.8);
     const rawTerrainPitch = Math.atan2(frontSampleY - rearSampleY, 3.6);
@@ -684,34 +737,6 @@ export class VehicleController {
     );
     if (isDriving && Math.abs(vForward) > 0.2) {
       vForward -= Math.sin(this.smoothTerrainPitch) * 4.2 * dt;
-    }
-
-    this.root.position.set(nextX, THREE.MathUtils.lerp(this.root.position.y, groundY, Math.min(1, dt * 14)), nextZ);
-
-    const truckBox = new THREE.Box3(
-      new THREE.Vector3(this.root.position.x - 1.15, this.root.position.y + 0.2, this.root.position.z - 1.15),
-      new THREE.Vector3(this.root.position.x + 1.15, this.root.position.y + 2.1, this.root.position.z + 1.15)
-    );
-    for (const col of colliders) {
-      if (truckBox.intersectsBox(col)) {
-        const impact = Math.hypot(this.velX, this.velZ);
-        const center = col.getCenter(new THREE.Vector3());
-        const pushX = this.root.position.x - center.x;
-        const pushZ = this.root.position.z - center.z;
-        const pushLen = Math.hypot(pushX, pushZ) || 1;
-        this.root.position.copy(prevPos);
-        this.root.position.x += (pushX / pushLen) * 0.14;
-        this.root.position.z += (pushZ / pushLen) * 0.14;
-        this.velX *= -0.28;
-        this.velZ *= -0.28;
-        this.speed *= -0.28;
-        if (impact > 2.8 && this.crashCooldown <= 0) {
-          this.crashCooldown = 0.6;
-          this.crashShake = Math.min(1.0, impact / 14);
-          audio?.playCrash(this.crashShake);
-        }
-        break;
-      }
     }
 
     // Solid Vehicle-vs-NPC-Car Physics Collision + Angry Thai Driver Road-Rage Event!

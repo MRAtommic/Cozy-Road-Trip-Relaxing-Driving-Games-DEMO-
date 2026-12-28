@@ -341,13 +341,19 @@ export function buildThaiTempleComplex(
   plaza.receiveShadow = true;
   g.add(plaza);
 
-  // Ornamental White Temple Wall with Gate Archway facing the highway (ซุ้มประตูวัด)
+  // Ornamental White Temple Wall with Gate Archway facing the highway (ซุ้มประตูวัด) + SOLID COLLIDERS!
   const gateX = rx + 9.5;
   for (const gz of [z - 15, z + 15]) {
     const wall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2.0, 18), whiteWall);
     wall.position.set(gateX, ry + 1.0, gz);
     wall.castShadow = true;
     g.add(wall);
+    colliders.push(
+      new THREE.Box3(
+        new THREE.Vector3(gateX - 0.5, ry - 0.5, gz - 9.1),
+        new THREE.Vector3(gateX + 0.5, ry + 3.0, gz + 9.1)
+      )
+    );
   }
   for (const gz of [z - 5.2, z + 5.2]) {
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 5.6, 1.1), whiteWall);
@@ -358,6 +364,12 @@ export function buildThaiTempleComplex(
     cap.position.set(gateX, ry + 6.2, gz);
     cap.rotation.y = Math.PI / 4;
     g.add(cap);
+    colliders.push(
+      new THREE.Box3(
+        new THREE.Vector3(gateX - 0.75, ry - 0.5, gz - 0.75),
+        new THREE.Vector3(gateX + 0.75, ry + 6.0, gz + 0.75)
+      )
+    );
   }
   const archBeam = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.6, 11.8), templeRed);
   archBeam.position.set(gateX, ry + 5.6, z);
@@ -457,6 +469,12 @@ export function buildThaiTempleComplex(
   cSpire.position.set(chediX, ry + 5.6, chediZ);
   cSpire.castShadow = true;
   g.add(cSpire);
+  colliders.push(
+    new THREE.Box3(
+      new THREE.Vector3(chediX - 2.3, ry - 0.5, chediZ - 2.3),
+      new THREE.Vector3(chediX + 2.3, ry + 8.5, chediZ + 2.3)
+    )
+  );
 
   // Temple Landmark Hotspot (Worship & Check-in!)
   hotspots.push({
