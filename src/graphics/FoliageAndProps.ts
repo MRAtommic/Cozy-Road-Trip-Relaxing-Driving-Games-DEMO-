@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getRoadCenterX, getRoadElevation, getTerrainHeight, ROAD_HALF_WIDTH } from '../world/RoadSpline';
 import { createCurveChevronSign, createRoadsideDistanceSign } from '../world/SignFactory';
+import { buildInstancedCoconutPalms, PalmPlacement } from './CoconutPalm';
 import { PBRMaterialSet } from '../world/Textures';
 import { displaceRockGeometry } from './Noise';
 
@@ -464,49 +465,42 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
   bushInst.receiveShadow = true;
   group.add(bushInst);
 
-  // --- 2. INSTANCED COASTAL COCONUT PALM TREES (Zone 4 Ocean Beach!) ---
-  const palmCoords: Array<{ x: number; y: number; z: number; s: number; lean: number }> = [];
-  for (let z = 1200; z <= 1690; z += 26) {
+  // --- 2. HIGH-DETAIL CURVED COASTAL COCONUT PALMS (Full Zone 4 & 5 Ocean Beachfront Z = 1190..3320!) ---
+  const palmPlacements: PalmPlacement[] = [];
+  for (let z = 1190; z <= 3320; z += 36) {
+    // Keep pier, lighthouse & fishing village driveways clear while framing the beach gorgeously!
+    if (Math.abs(z - 1450) < 18 || Math.abs(z - 1560) < 28 || Math.abs(z - 2280) < 38 || Math.abs(z - 3150) < 24) {
+      continue;
+    }
     const rx = getRoadCenterX(z);
-    const px = rx + 10.5 + (z % 5) * 1.4;
+    // Beachfront palm leaning gracefully toward the turquoise ocean (+X)!
+    const px = rx + 11.2 + ((z * 7) % 6) * 1.35;
     const py = getTerrainHeight(px, z);
-    palmCoords.push({ x: px, y: py, z, s: 0.9 + ((z * 3) % 5) * 0.08, lean: 0.16 + ((z % 3) * 0.05) });
-  }
-  if (palmCoords.length > 0) {
-    const n = palmCoords.length;
-    const pTrunk = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.14, 0.24, 7.6, 7),
-      new THREE.MeshStandardMaterial({ color: 0x6b533e, roughness: 0.92 }),
-      n
-    );
-    const frondGeo = new THREE.BoxGeometry(0.55, 0.08, 3.6);
-    frondGeo.translate(0, 0, 1.75);
-    const pFronds = new THREE.InstancedMesh(
-      frondGeo,
-      makeWindMat(0x3a6e34, 0.84),
-      n * 6
-    );
-    palmCoords.forEach((p, idx) => {
-      dummy.position.set(p.x, p.y + 3.6 * p.s, p.z);
-      dummy.rotation.set(0, idx * 0.7, -p.lean);
-      dummy.scale.setScalar(p.s);
-      dummy.updateMatrix();
-      pTrunk.setMatrixAt(idx, dummy.matrix);
-
-      const topX = p.x + Math.sin(p.lean) * 3.6 * p.s;
-      const topY = p.y + 7.2 * p.s;
-      for (let f = 0; f < 6; f++) {
-        dummy.position.set(topX, topY, p.z);
-        dummy.rotation.set(0.35 + (f % 2) * 0.18, (Math.PI * 2 * f) / 6 + idx * 0.4, 0);
-        dummy.scale.setScalar(p.s);
-        dummy.updateMatrix();
-        pFronds.setMatrixAt(idx * 6 + f, dummy.matrix);
+    if (py > -0.1) {
+      palmPlacements.push({
+        x: px,
+        y: py,
+        z,
+        scale: 0.92 + ((z * 3) % 5) * 0.08,
+        yaw: -0.35 + ((z % 7) - 3) * 0.14,
+      });
+    }
+    // Second staggered palm slightly further down the sandy shore for natural tropical depth!
+    if (z % 72 === 0) {
+      const px2 = rx + 19.5 + ((z * 5) % 5);
+      const py2 = getTerrainHeight(px2, z + 14);
+      if (py2 > -0.1) {
+        palmPlacements.push({
+          x: px2,
+          y: py2,
+          z: z + 14,
+          scale: 0.84 + ((z * 11) % 4) * 0.09,
+          yaw: 0.25 - ((z % 5) * 0.12),
+        });
       }
-    });
-    pTrunk.instanceMatrix.needsUpdate = true;
-    pFronds.instanceMatrix.needsUpdate = true;
-    group.add(pTrunk, pFronds);
+    }
   }
+  group.add(buildInstancedCoconutPalms(palmPlacements, windUniform.uWindTime));
 
   // --- 3. NOISE-DISPLACED SCULPTED BOULDERS (Zone 3 Mountain Pass & Zone 4 Beach) ---
   const rockGeoA = displaceRockGeometry(new THREE.IcosahedronGeometry(1.4, 2), 1.7, 0.34);

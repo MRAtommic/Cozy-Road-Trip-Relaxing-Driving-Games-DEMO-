@@ -4,6 +4,7 @@ import { getRoadCenterX, getRoadElevation } from './RoadSpline';
 import { WorldHotspot } from './OpenWorld';
 import { createGasPylonSign, createParkWoodenSign } from './SignFactory';
 import { buildTraditionalThaiHouse } from './ThaiLandmarks';
+import { buildInstancedCoconutPalms, PalmPlacement } from '../graphics/CoconutPalm';
 
 function makeBannerTex(bg: string, border: string, line1: string, line2: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -712,21 +713,19 @@ export function buildSouthernSunsetBay(
   );
   hillMesh.position.set(islandX + 2, 10.5, islandZ - 2);
   g.add(hillMesh);
-  // Stylized Island Palms & Long-tail Boat Waiting at the Bay Pier
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4f32, roughness: 0.9 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2e6b2e, roughness: 0.85 });
-  for (let i = 0; i < 6; i++) {
-    const ang = (i / 6) * Math.PI * 2;
-    const px = islandX + Math.cos(ang) * 18;
-    const pz = islandZ + Math.sin(ang) * 18;
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 7.5, 6), trunkMat);
-    trunk.position.set(px, 5.2, pz);
-    trunk.rotation.z = Math.cos(ang) * 0.14;
-    const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.6, 0), leafMat);
-    crown.position.set(px - Math.cos(ang) * 0.5, 8.8, pz);
-    crown.scale.set(1.25, 0.55, 1.25);
-    g.add(trunk, crown);
+  // High-Detail Curved Feathered Coconut Palms ringing the Tropical Island shoreline!
+  const islandPalms: PalmPlacement[] = [];
+  for (let i = 0; i < 8; i++) {
+    const ang = (i / 8) * Math.PI * 2;
+    islandPalms.push({
+      x: islandX + Math.cos(ang) * 19,
+      y: 2.35,
+      z: islandZ + Math.sin(ang) * 19,
+      scale: 1.05 + (i % 3) * 0.14,
+      yaw: -ang, // lean outward gracefully over the turquoise sea!
+    });
   }
+  g.add(buildInstancedCoconutPalms(islandPalms));
 
   // Boat Pier Signpost & Long-tail Boat Excursion Hotspot! (Zero occlusion wooden sign!)
   const pierBoard = createParkWoodenSign('#1c6078', 'เรือไป "เกาะทางไกล"', 'ค่าตั๋ว ฿150 · ดำน้ำเก็บมุก!', 3.6, 1.35);
