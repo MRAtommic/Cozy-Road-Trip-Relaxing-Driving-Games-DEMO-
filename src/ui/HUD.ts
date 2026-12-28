@@ -1577,13 +1577,24 @@ export class GameHUD {
       ${
         s.selectedVehicleId !== 'moto'
           ? `<div class="g-sec">
-              <div class="g-label">อัปเกรดและของแต่ง 3D (เงินคงเหลือ ฿${s.money.toLocaleString()})</div>
+              <div class="g-label" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <span>อัปเกรดและของแต่ง 3D (฿${s.money.toLocaleString()})</span>
+                ${
+                  accList.some(([k]) => !!c[k])
+                    ? `<button class="g-chip" id="btn-remove-all-parts" style="padding:3px 8px; font-size:10.5px; border-color:#f09574; color:#f09574;">ถอดทั้งหมด</button>`
+                    : ''
+                }
+              </div>
               <div class="acc-toggle-list">
                 ${accList
                   .map(([k, lbl]) => {
                     const owned = s.ownedParts.includes(k);
                     const on = !!c[k];
-                    const badge = owned ? (on ? 'ติดตั้งแล้ว' : 'มีแล้ว · กดใส่') : `ซื้อ ฿${UPGRADE_PRICES[k]}`;
+                    const badge = owned
+                      ? on
+                        ? 'ใส่อยู่ · กดถอดออก'
+                        : 'ถอดอยู่ · กดใส่ฟรี'
+                      : `ซื้อ ฿${UPGRADE_PRICES[k]}`;
                     return `<button class="acc-toggle ${on ? 'on' : ''}" data-acc="${k}">
                         <span>${lbl}</span>
                         <span>${badge}</span>
@@ -1623,6 +1634,9 @@ export class GameHUD {
         const k = b.dataset.acc as keyof typeof UPGRADE_PRICES;
         gameStore.getState().buyOrTogglePart(k);
       });
+    });
+    document.getElementById('btn-remove-all-parts')?.addEventListener('click', () => {
+      gameStore.getState().removeAllParts();
     });
   }
 

@@ -579,6 +579,7 @@ export interface GameState {
   buyOrTogglePart: (
     part: 'liftKit' | 'rooftopTent' | 'sideAwning' | 'spotlights' | 'bullbar' | 'turboBoost'
   ) => boolean;
+  removeAllParts: () => void;
   completeMission: (missionId: string) => boolean;
   grantBonus: (amount: number, title: string, sub?: string) => void;
   setCampPitched: (v: boolean) => void;
@@ -899,8 +900,13 @@ export const gameStore = createStore<GameState>((set, get) => ({
     const s = get();
     const owned = s.ownedParts.includes(part);
     if (owned) {
-      set({ custom: { ...s.custom, [part]: !s.custom[part] } });
+      const nextOn = !s.custom[part];
+      set({ custom: { ...s.custom, [part]: nextOn } });
       persistProgress(get());
+      s.showToast(
+        nextOn ? 'ติดตั้งของแต่งกลับคืนแล้ว (ฟรี)' : 'ถอดของแต่งออกเรียบร้อย',
+        'ของแต่งที่คุณซื้อไว้แล้วสามารถกดใส่/ถอดได้ฟรีตลอด'
+      );
       return true;
     }
     const price = UPGRADE_PRICES[part];
@@ -914,8 +920,23 @@ export const gameStore = createStore<GameState>((set, get) => ({
       custom: { ...s.custom, [part]: true },
     });
     persistProgress(get());
-    s.showToast('ซื้อและติดตั้งของแต่งสำเร็จ!', `ชำระ ฿${price} · สลับเปิด/ปิดได้ฟรีตลอด`);
+    s.showToast('ซื้อและติดตั้งของแต่งสำเร็จ!', `ชำระ ฿${price} · กดซ้ำเพื่อถอดหรือใส่คืนได้ฟรีตลอด`);
     return true;
+  },
+  removeAllParts: () => {
+    set((s) => ({
+      custom: {
+        ...s.custom,
+        liftKit: false,
+        rooftopTent: false,
+        sideAwning: false,
+        spotlights: false,
+        bullbar: false,
+        turboBoost: false,
+      },
+    }));
+    persistProgress(get());
+    get().showToast('ถอดของแต่งทั้งหมดออกแล้ว', 'ของแต่งที่ซื้อไว้ยังอยู่ครบ กดใส่คืนเมื่อไหร่ก็ได้ฟรี');
   },
   completeMission: (missionId) => {
     const s = get();
