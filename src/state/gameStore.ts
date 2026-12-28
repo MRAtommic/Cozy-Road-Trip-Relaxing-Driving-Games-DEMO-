@@ -529,6 +529,7 @@ export interface GameState {
   setWeather: (w: WeatherMode) => void;
   toggleWipers: () => void;
   washVehicle: () => void;
+  refreshAtWaterfall: () => void;
   callMobileFuelRescue: () => void;
   updateCustom: (patch: Partial<VehicleCustomConfig>) => void;
   buyOrTogglePart: (
@@ -775,6 +776,22 @@ export const gameStore = createStore<GameState>((set, get) => ({
     set({ money: s.money - 80, energy: Math.min(100, s.energy + 12) });
     persistProgress(get());
     s.showToast('ล้างรถอัดฉีดเงาวับเรียบร้อย! (฿80)', 'รถสะอาดหอมสดชื่น · พลังงาน +12%');
+  },
+  refreshAtWaterfall: () => {
+    const s = get();
+    const firstTime = !s.visitedLandmarks.includes('waterfall_phason');
+    set({
+      energy: Math.min(100, s.energy + 45),
+      thirst: Math.min(100, s.thirst + 45),
+      visitedLandmarks: firstTime ? [...s.visitedLandmarks, 'waterfall_phason'] : s.visitedLandmarks,
+    });
+    if (firstTime) {
+      get().addXp(90);
+      get().showBanner('เช็กอินน้ำตกผาสน!', 'สดชื่น +45% · น้ำดื่ม +45%', 'กด [P] ถ่ายรูปน้ำตกสวย ๆ ได้เลย (+90 XP)!');
+    } else {
+      s.showToast('ล้างหน้าน้ำตกผาสนเย็นชื่นใจ!', 'พลังงาน +45% · ความสดชื่น +45%');
+    }
+    persistProgress(get());
   },
   callMobileFuelRescue: () => {
     const s = get();

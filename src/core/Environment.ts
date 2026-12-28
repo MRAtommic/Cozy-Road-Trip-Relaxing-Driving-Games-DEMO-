@@ -36,6 +36,9 @@ export class WorldEnvironment {
   private readonly starField: THREE.Points;
   private readonly moonGroup: THREE.Group;
   private readonly sunHaloGroup: THREE.Group;
+  private readonly rainbowMesh: THREE.Mesh;
+  private rainbowAlpha = 0;
+  private prevWasRain = false;
   private readonly cloudGroup: THREE.Group;
   private readonly clouds: Array<{ mesh: THREE.Mesh; speed: number; baseX: number; baseZ: number }> = [];
 
@@ -163,6 +166,36 @@ export class WorldEnvironment {
     );
     this.sunHaloGroup.add(sunSprite);
     scene.add(this.sunHaloGroup);
+
+    // 1c. Giant Shimmering 3D Post-Rain Rainbow Arch across the Thai Sky (Appears automatically when rain clears!)
+    const rbCanvas = document.createElement('canvas');
+    rbCanvas.width = 64;
+    rbCanvas.height = 256;
+    const rctx = rbCanvas.getContext('2d')!;
+    const rg = rctx.createLinearGradient(0, 0, 64, 0);
+    rg.addColorStop(0.0, 'rgba(255,0,0,0)');
+    rg.addColorStop(0.14, 'rgba(255,80,70,0.42)');
+    rg.addColorStop(0.28, 'rgba(255,175,60,0.42)');
+    rg.addColorStop(0.42, 'rgba(255,235,90,0.42)');
+    rg.addColorStop(0.56, 'rgba(85,220,120,0.42)');
+    rg.addColorStop(0.70, 'rgba(80,175,255,0.40)');
+    rg.addColorStop(0.84, 'rgba(150,100,255,0.34)');
+    rg.addColorStop(1.0, 'rgba(150,100,255,0)');
+    rctx.fillStyle = rg;
+    rctx.fillRect(0, 0, 64, 256);
+    const rbGeo = new THREE.RingGeometry(360, 420, 48, 1, 0, Math.PI);
+    const rbMat = new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(rbCanvas),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      fog: false,
+    });
+    this.rainbowMesh = new THREE.Mesh(rbGeo, rbMat);
+    this.rainbowMesh.visible = false;
+    scene.add(this.rainbowMesh);
 
     // 2. Soft Layered Drifting Tropical Clouds (gives tremendous sense of depth & highway speed!)
     this.cloudGroup = new THREE.Group();
@@ -361,6 +394,24 @@ export class WorldEnvironment {
       this.sunHaloGroup.lookAt(focusPos.x, focusPos.y + 2, focusPos.z);
       const sunMat = (this.sunHaloGroup.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
       sunMat.opacity = weather === 'cloudy' ? 0.35 : 0.72 + golden * 0.28;
+    }
+
+    // Trigger Magical Post-Rain Rainbow Arch for ~45s whenever tropical rain clears into daylight!
+    if (weather === 'rain') {
+      this.prevWasRain = true;
+    } else if (this.prevWasRain && !isNight) {
+      this.prevWasRain = false;
+      this.rainbowAlpha = 1.0;
+    }
+    if (this.rainbowAlpha > 0) {
+      this.rainbowAlpha = Math.max(0, this.rainbowAlpha - 0.00038);
+      if (isNight || weather === 'rain') this.rainbowAlpha = 0;
+    }
+    this.rainbowMesh.visible = this.rainbowAlpha > 0.02;
+    if (this.rainbowMesh.visible) {
+      this.rainbowMesh.position.set(focusPos.x + 80, -25, focusPos.z + 520);
+      this.rainbowMesh.rotation.y = -0.18;
+      (this.rainbowMesh.material as THREE.MeshBasicMaterial).opacity = this.rainbowAlpha * 0.65;
     }
 
     this.cloudGroup.position.set(focusPos.x * 0.4, 0, focusPos.z);

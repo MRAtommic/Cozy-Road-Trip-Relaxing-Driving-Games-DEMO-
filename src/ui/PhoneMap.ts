@@ -16,6 +16,7 @@ export const MAP_DESTINATIONS: MapDestination[] = [
   { id: 'rice_village', name: 'ซอยหมู่บ้านทุ่งนา & เรือนไทย', shortName: 'หมู่บ้านทุ่งนา', x: getRoadCenterX(340) - 36, z: 340, color: '#5f8a2e' },
   { id: 'gas', name: 'ปั๊มน้ำมัน ทางหลวง 104 #1', shortName: 'ปั๊มน้ำมัน #1', x: getRoadCenterX(430) + 16, z: 430, color: '#d48a28' },
   { id: 'temple', name: 'วัดผาสนธรรมาราม (องค์พระใหญ่)', shortName: 'วัด & พระใหญ่', x: getRoadCenterX(555) + 22, z: 555, color: '#cfa12b' },
+  { id: 'waterfall', name: 'น้ำตกผาสน (เติมความสดชื่น)', shortName: 'น้ำตกผาสน', x: getRoadCenterX(815) + 12, z: 815, color: '#2ca9b8' },
   { id: 'mountain', name: 'จุดชมวิวผาสน (ยอดเขา)', shortName: 'จุดชมวิวผาสน', x: getRoadCenterX(865) - 15, z: 865, color: '#3b6b4c' },
   { id: 'cafe', name: 'ดอยหมอก คาเฟ่ (กาแฟดริป)', shortName: 'ดอยหมอกคาเฟ่', x: getRoadCenterX(930) - 15, z: 930, color: '#6b4226' },
   { id: 'hillcamp', name: 'ลานกางเต็นท์ยอดดอย (ทางลูกรัง)', shortName: 'แคมป์ยอดดอย', x: getRoadCenterX(1020) - 24, z: 1020, color: '#2e6b4f' },

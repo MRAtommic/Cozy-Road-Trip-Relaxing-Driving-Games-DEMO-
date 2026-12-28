@@ -38,7 +38,8 @@ export interface WorldHotspot {
     | 'lantern'
     | 'beachcomb'
     | 'island'
-    | 'carwash';
+    | 'carwash'
+    | 'waterfall';
   position: THREE.Vector3;
   radius: number;
   label: string;

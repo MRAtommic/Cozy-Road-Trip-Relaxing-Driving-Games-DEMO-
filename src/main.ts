@@ -17,6 +17,7 @@ import { WorldParticles } from './graphics/ParticleSystems';
 import { WeatherSystem } from './graphics/WeatherSystem';
 import { ScenicStarManager } from './world/ScenicStars';
 import { SpeedTrapManager } from './world/SpeedTraps';
+import { buildScenicWonders } from './world/ScenicWonders';
 import { NPCManager } from './entities/NPCManager';
 import { VehicleController } from './entities/VehicleController';
 import { PlayerController } from './entities/PlayerController';
@@ -104,6 +105,8 @@ const particles = new WorldParticles(
 const weatherSystem = new WeatherSystem(scene);
 const scenicStars = new ScenicStarManager(scene, gameStore.getState().collectedStars);
 const speedTraps = new SpeedTrapManager(scene);
+const scenicWonders = buildScenicWonders(openWorld.hotspots);
+scene.add(scenicWonders.group);
 
 const allColliders: THREE.Box3[] = [
   ...starterHome.colliders,
@@ -564,6 +567,7 @@ let lastBonusOdoKm = gameStore.getState().odometerKm;
 let lastMoneyTrack = gameStore.getState().money;
 let templeBellCooldown = 0;
 let autoLanternTimer = 0;
+let autoWeatherTimer = 0;
 
 function animate(): void {
   requestAnimationFrame(animate);
@@ -583,6 +587,7 @@ function animate(): void {
   const isNight = h >= 17.6 || h <= 6.2;
 
   openWorld.updateWater(elapsed, environment.sunPos, environment.fog.color, environment.fog.density);
+  scenicWonders.update(elapsed);
   worldProps.update(elapsed, isNight);
   volumetric.update(elapsed, environment.daylight, environment.golden, environment.sunPos);
   camp.update(elapsed);
@@ -745,7 +750,17 @@ function animate(): void {
     weatherSystem.update(dt, focusPos, liveState.weather);
     materials.asphaltRoad.roughness = liveState.weather === 'rain' ? 0.26 : 0.85;
     vehicle.updateWipers(elapsed, liveState.wipersOn);
-    audio.updateAmbience(dt, elapsed, liveState.weather === 'rain', focusPos.z > 1250, isNight);
+    // Gentle Organic Tropical Auto-Weather Cycle (~3.5 min per shift -> brings Rain -> Post-Rain Rainbow naturally!)
+    autoWeatherTimer += dt;
+    if (autoWeatherTimer > 210) {
+      autoWeatherTimer = 0;
+      const order: Array<'sunny' | 'cloudy' | 'rain' | 'mist'> = ['sunny', 'cloudy', 'rain', 'sunny', 'mist'];
+      const idx = order.indexOf(liveState.weather);
+      gameStore.getState().setWeather(order[(idx + 1) % order.length]);
+    }
+
+    const nearWaterSound = focusPos.z > 1250 || Math.abs(focusPos.z - 815) < 42;
+    audio.updateAmbience(dt, elapsed, liveState.weather === 'rain', nearWaterSound, isNight);
     if (templeBellCooldown > 0) templeBellCooldown -= dt;
     if (Math.abs(focusPos.z - 555) < 42 && templeBellCooldown <= 0) {
       templeBellCooldown = 28;
@@ -766,7 +781,8 @@ function animate(): void {
       isDriving && gameStore.getState().activeModal === 'none',
       gameStore.getState().rpm,
       gameStore.getState().speedKmh,
-      gameStore.getState().selectedVehicleId
+      gameStore.getState().selectedVehicleId,
+      vehicle.isDriftingNow
     );
 
     // Update 3D Waypoint Beacon for active Smartphone GPS pin (auto-clears upon arrival < 14m!)

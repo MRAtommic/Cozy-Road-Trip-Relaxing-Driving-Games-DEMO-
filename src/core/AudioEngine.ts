@@ -33,6 +33,7 @@ export class AudioEngine {
   private radioGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
   private oceanGain: GainNode | null = null;
+  private squealGain: GainNode | null = null;
   private cricketTimer = 0;
 
   public unlock(): void {
@@ -151,6 +152,22 @@ export class AudioEngine {
     oceanG.connect(master);
     oceanSrc.start();
     this.oceanGain = oceanG;
+
+    // 5. Real-Time Rubber Tire Squeal Synth for Mountain Drifting!
+    const sqOsc = ctx.createOscillator();
+    sqOsc.type = 'sawtooth';
+    sqOsc.frequency.value = 920;
+    const sqFilter = ctx.createBiquadFilter();
+    sqFilter.type = 'bandpass';
+    sqFilter.frequency.value = 1480;
+    sqFilter.Q.value = 6.5;
+    const sqG = ctx.createGain();
+    sqG.gain.value = 0;
+    sqOsc.connect(sqFilter);
+    sqFilter.connect(sqG);
+    sqG.connect(master);
+    sqOsc.start();
+    this.squealGain = sqG;
 
     this.started = true;
   }
@@ -344,7 +361,8 @@ export class AudioEngine {
     isDriving: boolean,
     rpm: number,
     speedKmh: number,
-    vehicleId: VehicleId
+    vehicleId: VehicleId,
+    isDrifting = false
   ): void {
     if (!this.started || !this.ctx || !this.oscMain || !this.oscSub || !this.engineFilter || !this.engineGain || !this.roadGain) {
       return;
@@ -354,6 +372,7 @@ export class AudioEngine {
     if (!isDriving) {
       this.engineGain.gain.setTargetAtTime(0, now, 0.12);
       this.roadGain.gain.setTargetAtTime(0, now, 0.12);
+      if (this.squealGain) this.squealGain.gain.setTargetAtTime(0, now, 0.08);
       return;
     }
 
@@ -380,9 +399,13 @@ export class AudioEngine {
     const engLevel = (0.14 + (rpm / 5600) * 0.14) * this.engineVol;
     this.engineGain.gain.setTargetAtTime(engLevel, now, 0.08);
 
-    // Subtle tire & wind rush proportional to speed
+    // Subtle tire & wind rush proportional to speed + authentic tire squeal when drifting!
     const roadLevel = Math.min(1, speedKmh / 120) * 0.16 * this.engineVol;
     this.roadGain.gain.setTargetAtTime(roadLevel, now, 0.1);
+    if (this.squealGain) {
+      const sqTarget = isDrifting && speedKmh > 22 ? 0.042 * this.engineVol : 0;
+      this.squealGain.gain.setTargetAtTime(sqTarget, now, 0.06);
+    }
   }
 
   public playChime(freq = 540): void {

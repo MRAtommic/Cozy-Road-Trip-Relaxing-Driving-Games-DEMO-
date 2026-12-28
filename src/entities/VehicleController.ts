@@ -99,6 +99,7 @@ export class VehicleController {
   private mirrorFrameIdx = 0;
   private clusterUpdateAccum = 0;
   private contactShadowMesh!: THREE.Mesh;
+  private brakeGlowMat!: THREE.MeshBasicMaterial;
 
   constructor(scene: THREE.Scene) {
     // Park cleanly under the sunlit carport facing the main road (-X)
@@ -129,6 +130,29 @@ export class VehicleController {
     this.contactShadowMesh.rotation.x = -Math.PI / 2;
     this.contactShadowMesh.position.y = 0.055;
     this.root.add(this.contactShadowMesh);
+
+    // Subtle Additive Red Brake-Light Asphalt Reflection Glow behind rear bumper!
+    const bgc = document.createElement('canvas');
+    bgc.width = 128;
+    bgc.height = 128;
+    const bgctx = bgc.getContext('2d')!;
+    const brg = bgctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+    brg.addColorStop(0, 'rgba(255,48,32,0.85)');
+    brg.addColorStop(0.55, 'rgba(220,24,18,0.28)');
+    brg.addColorStop(1, 'rgba(220,24,18,0.0)');
+    bgctx.fillStyle = brg;
+    bgctx.fillRect(0, 0, 128, 128);
+    this.brakeGlowMat = new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(bgc),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const brakeGlow = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.8), this.brakeGlowMat);
+    brakeGlow.rotation.x = -Math.PI / 2;
+    brakeGlow.position.set(0, 0.08, -3.2);
+    this.root.add(brakeGlow);
 
     this.mirrorLeftRT = new THREE.WebGLRenderTarget(192, 120, { depthBuffer: true });
     this.mirrorRightRT = new THREE.WebGLRenderTarget(192, 120, { depthBuffer: true });
@@ -960,6 +984,10 @@ export class VehicleController {
     this.root.updateMatrixWorld(true);
 
     this.syncLights(state.headlights, isBrakingVisual);
+    if (this.brakeGlowMat) {
+      const targetGlow = isBrakingVisual ? 0.72 : state.headlights ? 0.22 : 0;
+      this.brakeGlowMat.opacity = THREE.MathUtils.lerp(this.brakeGlowMat.opacity, targetGlow, Math.min(1, dt * 14));
+    }
 
     // 7. Telemetry, Realistic RPM, Gas Pump & Car Wash Detection & Zone Updates
     this.nearbyFuelStation = false;
@@ -1121,7 +1149,9 @@ export class VehicleController {
     const dist = (spec.chaseDist + speedNorm * 1.1) * distMult;
     const height = spec.chaseHeight * (mode === 'chase_far' ? 1.14 : 1.0) - this.lookPitch * 2.4;
 
-    const orbitYaw = this.root.rotation.y + this.lookYaw;
+    // Quick Rear-Glance while holding [V] in chase driving view!
+    const glanceBack = input.isDown('KeyV') ? Math.PI : 0;
+    const orbitYaw = this.root.rotation.y + this.lookYaw + glanceBack;
     const orbitFwd = new THREE.Vector3(Math.sin(orbitYaw), 0, Math.cos(orbitYaw));
     const sideSway = new THREE.Vector3(Math.cos(this.root.rotation.y), 0, -Math.sin(this.root.rotation.y))
       .multiplyScalar(-this.yawRate * 0.45 * Math.cos(this.lookYaw));
