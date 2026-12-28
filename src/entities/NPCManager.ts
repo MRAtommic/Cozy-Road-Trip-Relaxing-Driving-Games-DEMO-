@@ -167,6 +167,15 @@ export class NPCManager {
   public readonly group = new THREE.Group();
   public readonly cars: NPCCar[] = [];
   public readonly pedestrians: NPCPedestrian[] = [];
+  private readonly cows: Array<{
+    group: THREE.Group;
+    z: number;
+    baseRoadX: number;
+    xOffset: number;
+    targetOffset: number;
+    speed: number;
+    shooed: boolean;
+  }> = [];
 
   private static readonly DRIVER_NAMES = [
     'พี่เอก (กระบะซิ่ง)',
@@ -189,6 +198,7 @@ export class NPCManager {
     scene.add(this.group);
     this.spawnTrafficCars();
     this.spawnPedestrians();
+    this.spawnRoadsideCows();
   }
 
   public triggerCarCrash(carIdx: number): { driverName: string; text: string; cost: number; npcCarIndex: number } {
@@ -215,7 +225,15 @@ export class NPCManager {
   /**
    * Fun world reaction when the player honks their Car Horn [H]!
    */
-  public reactToHorn(playerPos: THREE.Vector3): { who: string; reply: string } | null {
+  public reactToHorn(playerPos: THREE.Vector3): { who: string; reply: string; isCow?: boolean } | null {
+    for (const cow of this.cows) {
+      const cx = cow.baseRoadX + cow.xOffset;
+      if (Math.hypot(cx - playerPos.x, cow.z - playerPos.z) < 24) {
+        cow.shooed = true;
+        cow.targetOffset = cow.xOffset >= 0 ? 11.5 : -11.5;
+        return { who: 'ฝูงวัวชนบท', reply: 'มออออ! (วัวตกใจเสียงแตร รีบเดินหลบข้างทางให้แล้ว!)', isCow: true };
+      }
+    }
     for (const p of this.pedestrians) {
       if (Math.hypot(p.currentPos.x - playerPos.x, p.currentPos.z - playerPos.z) < 16) {
         p.rig.root.lookAt(playerPos.x, p.currentPos.y, playerPos.z);
@@ -228,6 +246,51 @@ export class NPCManager {
       }
     }
     return null;
+  }
+
+  /**
+   * Authentic Rural Thailand Event: Gentle White/Brown Thai Cows leisurely crossing country stretches!
+   */
+  private spawnRoadsideCows(): void {
+    const cowMatA = new THREE.MeshStandardMaterial({ color: 0xeae4d6, roughness: 0.9 });
+    const cowMatB = new THREE.MeshStandardMaterial({ color: 0x8f5b38, roughness: 0.9 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x26201c, roughness: 0.95 });
+
+    for (const [cz, initOff, mat] of [
+      [355, -2.5, cowMatA],
+      [359, 1.8, cowMatB],
+      [1980, -1.6, cowMatA],
+      [1984, 2.2, cowMatB],
+    ] as Array<[number, number, THREE.Material]>) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.78, 1.55), mat);
+      body.position.y = 1.05;
+      body.castShadow = true;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.52), mat);
+      head.position.set(0, 1.28, 0.96);
+      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.2), darkMat);
+      snout.position.set(0, 1.18, 1.24);
+      g.add(body, head, snout);
+      for (const [lx, lz] of [[-0.24, -0.52], [0.24, -0.52], [-0.24, 0.52], [0.24, 0.52]]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.72, 6), mat);
+        leg.position.set(lx, 0.36, lz);
+        g.add(leg);
+      }
+      const rx = getRoadCenterX(cz);
+      const ry = getRoadElevation(cz);
+      g.position.set(rx + initOff, ry, cz);
+      g.rotation.y = Math.PI / 2;
+      this.group.add(g);
+      this.cows.push({
+        group: g,
+        z: cz,
+        baseRoadX: rx,
+        xOffset: initOff,
+        targetOffset: initOff > 0 ? -9.5 : 9.5,
+        speed: 0.65,
+        shooed: false,
+      });
+    }
   }
 
   private spawnTrafficCars(): void {
@@ -596,6 +659,25 @@ export class NPCManager {
         p.rig.setAction('Idle', 1.0);
       }
       p.rig.update(dt);
+    }
+
+    // 3. Animate Countryside Thai Cows leisurely crossing rural stretches (trot fast when shooed by Horn [H]!)
+    for (const cow of this.cows) {
+      const distSq = (cow.baseRoadX + cow.xOffset - playerCarPos.x) ** 2 + (cow.z - playerCarPos.z) ** 2;
+      cow.group.visible = distSq < 190 * 190;
+      if (!cow.group.visible) continue;
+      const spd = cow.shooed ? 4.4 : cow.speed;
+      const diff = cow.targetOffset - cow.xOffset;
+      if (Math.abs(diff) < 0.25) {
+        cow.shooed = false;
+        cow.targetOffset = cow.xOffset > 0 ? -10.5 : 10.5;
+      } else {
+        cow.xOffset += Math.sign(diff) * spd * dt;
+        cow.group.rotation.y = diff > 0 ? Math.PI / 2 : -Math.PI / 2;
+      }
+      const wx = cow.baseRoadX + cow.xOffset;
+      const wy = getTerrainHeight(wx, cow.z);
+      cow.group.position.set(wx, wy, cow.z);
     }
   }
 }

@@ -14,6 +14,7 @@ import { getRoadCenterX, getTerrainHeight } from './world/RoadSpline';
 import { buildFoliageAndProceduralWorld } from './graphics/FoliageAndProps';
 import { buildVolumetricEffects } from './graphics/VolumetricLight';
 import { WorldParticles } from './graphics/ParticleSystems';
+import { WeatherSystem } from './graphics/WeatherSystem';
 import { NPCManager } from './entities/NPCManager';
 import { VehicleController } from './entities/VehicleController';
 import { PlayerController } from './entities/PlayerController';
@@ -98,6 +99,7 @@ const particles = new WorldParticles(
   openWorld.templePos.clone().add(new THREE.Vector3(-4.5, 0.4, 0)),
   getRoadCenterX(1450) + 28
 );
+const weatherSystem = new WeatherSystem(scene);
 
 const allColliders: THREE.Box3[] = [
   ...starterHome.colliders,
@@ -150,10 +152,12 @@ waypointBeacon.add(beaconBeam, beaconRing);
 waypointBeacon.visible = false;
 scene.add(waypointBeacon);
 
-const VEHICLE_ORDER: VehicleId[] = ['pickup', 'campervan', 'sedan', 'van', 'moto'];
+const VEHICLE_ORDER: VehicleId[] = ['pickup', 'tuktuk', 'campervan', 'sedan', 'van', 'moto'];
 
 function switchVehicle(nextId: VehicleId, notify = true): void {
-  gameStore.getState().setSelectedVehicle(nextId);
+  const s = gameStore.getState();
+  const ok = s.gameMode === 'title' ? (s.setSelectedVehicle(nextId), true) : s.buyOrSelectVehicle(nextId);
+  if (!ok) return;
   vehicle.loadVehicle(nextId);
   if (notify) {
     const spec = VEHICLE_CATALOG[nextId];
@@ -232,7 +236,8 @@ const handleToggleHazard = () => {
 hud.setRadioCallbacks(handleToggleRadio, handleNextRadio);
 hud.setCampGrillCallbacks(
   (active, rawHex, progress) => camp.setGrillingVisual(active, rawHex, progress),
-  () => audio.playSizzle()
+  () => audio.playSizzle(),
+  () => audio.playGuitarStrum()
 );
 hud.setDriveAssistCallbacks(handleToggleCruise, handleToggleHazard);
 touchControls.setRadioCallbacks(handleToggleRadio, handleNextRadio);
@@ -439,8 +444,14 @@ input.onKeyDown((code) => {
     audio.playHorn();
     const reply = npcManager.reactToHorn(vehicle.root.position);
     if (reply) {
+      if (reply.isCow) audio.playCowMoo();
       s.showToast(`${reply.who}: "${reply.reply}"`);
     }
+    return;
+  }
+
+  if (code === 'KeyK' && s.controlMode === 'driving') {
+    s.toggleWipers();
     return;
   }
 
@@ -495,6 +506,8 @@ input.onKeyDown((code) => {
         s.emergencyRefuel();
       } else if (vehicle.isNearFuelStation()) {
         s.refuelVehicle();
+      } else if (vehicle.isNearCarWash()) {
+        s.washVehicle();
       }
     }
     return;
@@ -681,7 +694,12 @@ function animate(): void {
     openWorld.farGroup.visible = focusPos.z > 95;
 
     npcManager.update(dt, focusPos, isNight);
-    environment.update(gameStore.getState().timeHours, focusPos, isDriving);
+    const liveState = gameStore.getState();
+    environment.update(liveState.timeHours, focusPos, isDriving, liveState.weather);
+    weatherSystem.update(dt, focusPos, liveState.weather);
+    materials.asphaltRoad.roughness = liveState.weather === 'rain' ? 0.26 : 0.85;
+    vehicle.updateWipers(elapsed, liveState.wipersOn);
+    audio.updateAmbience(dt, elapsed, liveState.weather === 'rain', focusPos.z > 1250, isNight);
     particles.update(
       dt,
       elapsed,

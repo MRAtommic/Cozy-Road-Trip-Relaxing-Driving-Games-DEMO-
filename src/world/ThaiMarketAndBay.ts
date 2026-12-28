@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { PBRMaterialSet } from './Textures';
 import { getRoadCenterX, getRoadElevation } from './RoadSpline';
 import { WorldHotspot } from './OpenWorld';
+import { createGasPylonSign, createParkWoodenSign } from './SignFactory';
+import { buildTraditionalThaiHouse } from './ThaiLandmarks';
 
 function makeBannerTex(bg: string, border: string, line1: string, line2: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -49,23 +51,27 @@ export function buildThaiVillageMarket(
   plaza.receiveShadow = true;
   g.add(plaza);
 
-  // Market Entrance Archway & Signboard facing the highway!
+  // Market Entrance Archway & Signboard facing the highway — SOLID steel frame at z ± 5.2 (zero floating sign!)
   const steelMat = mats.darkSteel;
-  for (const sz of [zCenter - 16, zCenter + 16]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 5.4, 8), steelMat);
-    post.position.set(rx + 7.8, ry + 2.7, sz);
+  for (const sz of [zCenter - 5.2, zCenter + 5.2]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 6.2, 8), steelMat);
+    post.position.set(rx + 7.8, ry + 3.1, sz);
     post.castShadow = true;
     g.add(post);
     colliders.push(
       new THREE.Box3(
         new THREE.Vector3(rx + 7.4, ry, sz - 0.4),
-        new THREE.Vector3(rx + 8.2, ry + 5.5, sz + 0.4)
+        new THREE.Vector3(rx + 8.2, ry + 6.2, sz + 0.4)
       )
     );
   }
-  const archTex = makeBannerTex('#9c2c1e', '#f4d37e', 'ตลาดสดชาวบ้าน กม.2', 'ส้มตำ · ข้าวเหนียวมะม่วง · ผลไม้ · งานส่งของ');
+  const archBeam = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 10.8), steelMat);
+  archBeam.position.set(rx + 7.8, ry + 6.1, zCenter);
+  g.add(archBeam);
+
+  const archTex = makeBannerTex('#9c2c1e', '#f4d37e', 'ตลาดสดชาวบ้าน กม.2', 'ส้มตำ · เนื้อสด · มะม่วง · งานส่งของ');
   const archSign = new THREE.Mesh(
-    new THREE.BoxGeometry(0.2, 2.0, 9.2),
+    new THREE.BoxGeometry(0.18, 1.85, 9.8),
     [
       new THREE.MeshBasicMaterial({ map: archTex }),
       new THREE.MeshBasicMaterial({ map: archTex }),
@@ -75,8 +81,21 @@ export function buildThaiVillageMarket(
       steelMat,
     ]
   );
-  archSign.position.set(rx + 7.8, ry + 5.2, zCenter);
+  archSign.position.set(rx + 7.8, ry + 5.15, zCenter);
   g.add(archSign);
+
+  // Thai Rural Hand-Crank Glass Fuel Pump (ตู้ปั๊มหลอดแก้วมือหมุนสีแดง-เหลือง!) beside Market entrance
+  const handPump = createThaiHandCrankPump(mats);
+  handPump.position.set(rx + 9.2, ry + 0.14, zCenter - 22);
+  g.add(handPump);
+  hotspots.push({
+    id: 'market_hand_pump',
+    type: 'fuel',
+    position: new THREE.Vector3(rx + 9.2, ry, zCenter - 22),
+    radius: 6.5,
+    label: 'เติมน้ำมันปั๊มหลอดชาวบ้าน (เต็มถัง)',
+    sublabel: 'ปั๊มหลอดมือหมุนหน้าตลาดสด กม.2',
+  });
 
   // 6 Colorful Thai Street-Market Stalls arranged in 2 tidy rows!
   const canopyColors = [0xc23c2b, 0x1e6b48, 0xd48a28, 0x2a5c8a, 0xa8385a, 0xb8522b];
@@ -171,21 +190,11 @@ export function buildThaiVillageMarket(
     sublabel: 'อาหารท้องถิ่นและผลไม้สดริมทางหลวง 104',
   });
 
-  // 2) Interactive Parcel Delivery Job Board Hotspot!
-  const boardTex = makeBannerTex('#1e563b', '#f4d37e', 'รับงานส่งของด่วน', 'ค่าจ้าง ฿420 – ฿1,150');
-  const jobBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(0.18, 1.8, 3.2),
-    [
-      new THREE.MeshBasicMaterial({ map: boardTex }),
-      new THREE.MeshBasicMaterial({ map: boardTex }),
-      steelMat,
-      steelMat,
-      steelMat,
-      steelMat,
-    ]
-  );
-  jobBoard.position.set(rx + 11.2, ry + 1.65, zCenter + 21);
-  g.add(jobBoard);
+  // 2) Interactive Parcel Delivery Job Board Hotspot! (Framed cleanly with wooden stand!)
+  const jobSign = createParkWoodenSign('#1e563b', 'รับงานส่งของด่วน', 'ค่าจ้าง ฿420 – ฿1,150', 3.0, 1.35);
+  jobSign.position.set(rx + 11.4, ry + 0.14, zCenter + 21);
+  jobSign.rotation.y = -Math.PI / 2;
+  g.add(jobSign);
   hotspots.push({
     id: 'market_delivery_job',
     type: 'job',
@@ -193,6 +202,377 @@ export function buildThaiVillageMarket(
     radius: 6.5,
     label: 'รับงานขับรถส่งของ (รับเงิน ฿420–฿1,150)',
     sublabel: 'ขับส่งพัสดุไปวัด ภูเขา ประภาคาร หรืออ่าวใต้',
+  });
+
+  return g;
+}
+
+/**
+ * Classic Thai Rural Hand-Crank Glass-Tube Fuel Dispenser (ปั๊มหลอดแก้วมือหมุน)
+ */
+export function createThaiHandCrankPump(mats: PBRMaterialSet): THREE.Group {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.36, 1.15, 10),
+    new THREE.MeshStandardMaterial({ color: 0xc22b20, roughness: 0.42 })
+  );
+  base.position.y = 0.575;
+  base.castShadow = true;
+  const glass = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.18, 0.68, 10),
+    new THREE.MeshStandardMaterial({ color: 0xffd252, transparent: true, opacity: 0.72, roughness: 0.15 })
+  );
+  glass.position.y = 1.48;
+  const cap = new THREE.Mesh(
+    new THREE.ConeGeometry(0.24, 0.25, 10),
+    new THREE.MeshStandardMaterial({ color: 0xe6a23c, roughness: 0.35 })
+  );
+  cap.position.y = 1.94;
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.14, 1.1), mats.concrete);
+  stand.position.y = 0.07;
+  g.add(stand, base, glass, cap);
+  return g;
+}
+
+/**
+ * 2b. Thai Canal Bridge ("คลองทางไกล" at Z=236) + Side-Road #1: Rice Paddy & Traditional Thai Village Lane (Z=335, West!)
+ */
+export function buildCanalBridgeAndRiceVillage(
+  mats: PBRMaterialSet,
+  colliders: THREE.Box3[],
+  hotspots: WorldHotspot[]
+): THREE.Group {
+  const g = new THREE.Group();
+
+  // 1) Concrete Thai Canal Bridge railings & blue canal stream crossing under Z = 236
+  const bz = 236;
+  const brx = getRoadCenterX(bz);
+  const bry = getRoadElevation(bz);
+  const canalWater = new THREE.Mesh(
+    new THREE.PlaneGeometry(180, 14),
+    new THREE.MeshStandardMaterial({ color: 0x2a7a88, roughness: 0.18, metalness: 0.2 })
+  );
+  canalWater.rotation.x = -Math.PI / 2;
+  canalWater.position.set(brx, bry - 0.18, bz);
+  g.add(canalWater);
+
+  const railMat = new THREE.MeshStandardMaterial({ color: 0xeae5d9, roughness: 0.75 });
+  for (const side of [-1, 1]) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.95, 16), railMat);
+    wall.position.set(brx + side * 6.0, bry + 0.48, bz);
+    wall.castShadow = true;
+    g.add(wall);
+    colliders.push(
+      new THREE.Box3(
+        new THREE.Vector3(brx + side * 6.0 - 0.25, bry, bz - 8.1),
+        new THREE.Vector3(brx + side * 6.0 + 0.25, bry + 1.1, bz + 8.1)
+      )
+    );
+  }
+  const bridgeSign = createParkWoodenSign('#1b573b', 'สะพานคลองทางไกล', 'โปรดลดความเร็ว · ชมวิวทุ่งนา', 2.6, 1.1);
+  bridgeSign.position.set(brx - 8.2, bry, bz - 8.5);
+  bridgeSign.rotation.y = Math.PI;
+  g.add(bridgeSign);
+
+  // 2) Side-Road #1 Turn-off West at Z = 340 -> Lush Green-Gold Thai Rice Paddies + Stilt House + Sugar Palms!
+  const vz = 340;
+  const vrx = getRoadCenterX(vz);
+  const vry = getRoadElevation(vz);
+  const dirtMat = new THREE.MeshStandardMaterial({ color: 0x9c805c, roughness: 0.96 });
+  const lane = new THREE.Mesh(new THREE.BoxGeometry(46, 0.12, 7.2), dirtMat);
+  lane.position.set(vrx - 28, vry + 0.04, vz);
+  lane.receiveShadow = true;
+  g.add(lane);
+
+  // Vibrant Thai Rice Paddy Plots (นาข้าวเขียวทอง + คันนา) north & south of the village lane
+  const riceMatA = new THREE.MeshStandardMaterial({ color: 0x6ea336, roughness: 0.88 });
+  const riceMatB = new THREE.MeshStandardMaterial({ color: 0xc2b238, roughness: 0.88 });
+  const bundMat = new THREE.MeshStandardMaterial({ color: 0x6b563c, roughness: 0.95 });
+  for (const [px, pz, mat] of [
+    [vrx - 26, vz - 18, riceMatA],
+    [vrx - 46, vz - 18, riceMatB],
+    [vrx - 26, vz + 18, riceMatB],
+    [vrx - 46, vz + 18, riceMatA],
+  ] as Array<[number, number, THREE.Material]>) {
+    const plot = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.24, 22), mat);
+    plot.position.set(px, vry + 0.12, pz);
+    plot.receiveShadow = true;
+    g.add(plot);
+    const bund = new THREE.Mesh(new THREE.BoxGeometry(18.6, 0.28, 0.8), bundMat);
+    bund.position.set(px, vry + 0.16, pz + 11.2);
+    g.add(bund);
+  }
+
+  // Iconic Tall Thai Sugar Palms (ต้นตาลโตนดกลางทุ่งนา!)
+  const palmTrunk = new THREE.MeshStandardMaterial({ color: 0x5c4734, roughness: 0.92 });
+  const palmCrown = new THREE.MeshStandardMaterial({ color: 0x2f5e2c, roughness: 0.86 });
+  for (const [tx, tz] of [
+    [vrx - 16, vz - 28],
+    [vrx - 36, vz - 30],
+    [vrx - 54, vz - 14],
+    [vrx - 34, vz + 29],
+    [vrx - 52, vz + 25],
+  ]) {
+    const h = 11.5 + ((Math.abs(tx) * 3) % 4);
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.34, h, 7), palmTrunk);
+    tr.position.set(tx, vry + h / 2, tz);
+    tr.castShadow = true;
+    const cr = new THREE.Mesh(new THREE.DodecahedronGeometry(2.0, 0), palmCrown);
+    cr.position.set(tx, vry + h + 0.3, tz);
+    cr.scale.set(1.25, 0.72, 1.25);
+    g.add(tr, cr);
+  }
+
+  // Traditional Raised Teak Thai Stilt House + Wooden Rice-Field Hut (กระท่อมปลายนา)
+  g.add(buildTraditionalThaiHouse(vrx - 52, vz, 1, mats, colliders));
+  const villageSign = createParkWoodenSign('#4f6b28', 'ซอยหมู่บ้านทุ่งนา', 'ชมทุ่งนาข้าว · ถ่ายรูปเรือนไทย', 2.8, 1.25);
+  villageSign.position.set(vrx - 11.5, vry, vz - 6.5);
+  villageSign.rotation.y = Math.PI;
+  g.add(villageSign);
+
+  hotspots.push({
+    id: 'landmark_rice_village',
+    type: 'landmark',
+    landmarkId: 'rice_village',
+    position: new THREE.Vector3(vrx - 38, vry, vz),
+    radius: 9.0,
+    label: 'เช็กอิน "หมู่บ้านทุ่งนา & เรือนไทย"',
+    sublabel: 'บรรยากาศชนบทไทยแท้ + จุดตั้งแคมป์สุดเงียบสงบ',
+  });
+
+  return g;
+}
+
+/**
+ * 2c. Reusable Thai Community Gas Station (Used for Station #2 at Z=1360 & Station #3 + Car Wash at Z=2720!)
+ */
+export function buildCommunityGasStation(
+  z: number,
+  side: -1 | 1,
+  title: string,
+  subtitle: string,
+  includeCarWash: boolean,
+  mats: PBRMaterialSet,
+  colliders: THREE.Box3[],
+  hotspots: WorldHotspot[]
+): THREE.Group {
+  const g = new THREE.Group();
+  const rx = getRoadCenterX(z);
+  const ry = getRoadElevation(z);
+  const baseX = rx + side * 20;
+
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(32, 0.16, 46), mats.concrete);
+  pad.position.set(baseX - side * 2, ry + 0.06, z);
+  pad.receiveShadow = true;
+  g.add(pad);
+
+  // Thai PTT-Inspired Sloped Canopy with Warm Blue/Green & Gold Accent Trim
+  const canopy = new THREE.Mesh(
+    new THREE.BoxGeometry(12, 0.75, 16),
+    new THREE.MeshStandardMaterial({ color: side < 0 ? 0x1e5c82 : 0x1e563b, roughness: 0.42 })
+  );
+  canopy.position.set(baseX - side * 2, ry + 4.9, z);
+  canopy.castShadow = true;
+  g.add(canopy);
+
+  const trim = new THREE.Mesh(
+    new THREE.BoxGeometry(12.2, 0.2, 16.2),
+    new THREE.MeshStandardMaterial({ color: 0xf0ad24, emissive: 0x704b08, emissiveIntensity: 0.4, roughness: 0.35 })
+  );
+  trim.position.set(baseX - side * 2, ry + 4.55, z);
+  g.add(trim);
+
+  for (const pz of [z - 4.2, z + 4.2]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4.7, 0.5), mats.plasterWall);
+    col.position.set(baseX - side * 2, ry + 2.35, pz);
+    g.add(col);
+    const pump = new THREE.Mesh(
+      new THREE.BoxGeometry(0.68, 1.78, 0.48),
+      new THREE.MeshStandardMaterial({ color: 0xd94832, roughness: 0.35 })
+    );
+    pump.position.set(baseX - side * 2, ry + 1.0, pz + 0.9);
+    g.add(pump);
+    colliders.push(
+      new THREE.Box3(
+        new THREE.Vector3(baseX - side * 2 - 0.7, ry - 0.4, pz - 1.4),
+        new THREE.Vector3(baseX - side * 2 + 0.7, ry + 4.8, pz + 1.6)
+      )
+    );
+  }
+
+  // Zero-Occlusion Pylon Sign with Digital Fuel Prices!
+  const pylon = createGasPylonSign(title, subtitle, side < 0 ? '#1e5c82' : '#1e563b');
+  pylon.position.set(rx + side * 9.5, ry + 0.08, z - 17);
+  g.add(pylon);
+  colliders.push(
+    new THREE.Box3(
+      new THREE.Vector3(rx + side * 9.5 - 2.0, ry, z - 17.5),
+      new THREE.Vector3(rx + side * 9.5 + 2.0, ry + 8.5, z - 16.5)
+    )
+  );
+
+  const glow = new THREE.PointLight(0xffe1b0, 3.0, 26, 1.5);
+  glow.position.set(baseX - side * 2, ry + 4.2, z);
+  g.add(glow);
+
+  hotspots.push({
+    id: `gas_station_${z}`,
+    type: 'fuel',
+    position: new THREE.Vector3(baseX - side * 5.2, ry, z),
+    radius: 7.5,
+    label: `เติมน้ำมันเต็มถัง (${title})`,
+    sublabel: 'ดีเซล · แก๊สโซฮอล์ 95 · ซื้อแกลลอนสำรองได้ที่ร้าน',
+  });
+
+  // Optional Car Wash Bay (ซุ้มล้างรถ ฿80!)
+  if (includeCarWash) {
+    const wx = baseX + side * 7.5;
+    const wz = z + 11;
+    const washArch = new THREE.Mesh(
+      new THREE.BoxGeometry(5.6, 3.8, 7.2),
+      new THREE.MeshStandardMaterial({ color: 0x247ba0, roughness: 0.45, transparent: true, opacity: 0.35 })
+    );
+    washArch.position.set(wx, ry + 1.9, wz);
+    g.add(washArch);
+    const washSign = createParkWoodenSign('#1c6078', 'ซุ้มล้างรถอัดฉีด', '฿80 · ล้างฝุ่นเงาวับ + พลังใจ!', 3.2, 1.25);
+    washSign.position.set(wx, ry + 0.08, wz - 5.2);
+    g.add(washSign);
+    hotspots.push({
+      id: `carwash_${z}`,
+      type: 'carwash',
+      position: new THREE.Vector3(wx, ry, wz),
+      radius: 7.5,
+      label: 'ล้างรถอัดฉีดเงาวับ (฿80)',
+      sublabel: 'ล้างคราบฝุ่นโคลน + รับโบนัสความสดชื่น!',
+    });
+  }
+
+  return g;
+}
+
+/**
+ * 2d. Off-Road Hilltop Camping Turn-Off (Side-Road #2 at Z=1020) + Hillside Tea Terraces!
+ */
+export function buildHilltopCampTurnoff(
+  mats: PBRMaterialSet,
+  hotspots: WorldHotspot[]
+): THREE.Group {
+  const g = new THREE.Group();
+  const z = 1020;
+  const rx = getRoadCenterX(z);
+  const ry = getRoadElevation(z);
+
+  // Dirt trail leading west to a flat pine hilltop camping meadow
+  const dirtMat = new THREE.MeshStandardMaterial({ color: 0x8f6b47, roughness: 0.96 });
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(38, 0.16, 26), dirtMat);
+  pad.position.set(rx - 24, ry + 0.05, z);
+  pad.receiveShadow = true;
+  g.add(pad);
+
+  // Sculpted Hillside Tea Terraces (ไร่ชาขั้นบันไดสีเขียวสด) along Z = 935..985!
+  const teaMat = new THREE.MeshStandardMaterial({ color: 0x3b7a38, roughness: 0.88 });
+  for (let row = 0; row < 5; row++) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.85, 42), teaMat);
+    strip.position.set(rx - 14 - row * 3.4, ry + 0.4 + row * 0.55, 960);
+    g.add(strip);
+  }
+
+  const sign = createParkWoodenSign('#2c4a3e', 'ลานกางเต็นท์ยอดดอย', 'ทางลูกรัง · กด [B] กางเต็นท์ย่างเนื้อ!', 3.4, 1.35);
+  sign.position.set(rx - 12, ry + 0.08, z - 10);
+  sign.rotation.y = Math.PI;
+  g.add(sign);
+
+  hotspots.push({
+    id: 'landmark_hilltop_camp',
+    type: 'landmark',
+    landmarkId: 'hilltop_camp',
+    position: new THREE.Vector3(rx - 28, ry, z),
+    radius: 9.0,
+    label: 'เช็กอิน "ลานกางเต็นท์ยอดดอย"',
+    sublabel: 'จุดกางเต็นท์ชมทะเลหมอก & ย่างเนื้อสุดชิล!',
+  });
+
+  return g;
+}
+
+/**
+ * 2e. Zone 5 Coastal Fishing Village & Seafood Market ("หมู่บ้านชาวประมง สะพานปลา" at Z = 2280 — fills the 1.4 km dead zone!)
+ */
+export function buildFishingVillageAndPier(
+  mats: PBRMaterialSet,
+  colliders: THREE.Box3[],
+  hotspots: WorldHotspot[]
+): THREE.Group {
+  const g = new THREE.Group();
+  const z = 2280;
+  const rx = getRoadCenterX(z);
+  const ry = getRoadElevation(z);
+
+  const plaza = new THREE.Mesh(new THREE.BoxGeometry(34, 0.16, 68), mats.concrete);
+  plaza.position.set(rx + 18, ry + 0.05, z);
+  plaza.receiveShadow = true;
+  g.add(plaza);
+
+  const sign = createParkWoodenSign('#1c6078', 'หมู่บ้านชาวประมง สะพานปลา', 'ซีฟู้ดสดย่างแคมป์ · คาเฟ่ไม้ไผ่ · ปั๊มหลอด', 4.2, 1.5);
+  sign.position.set(rx + 9.2, ry + 0.1, z - 24);
+  sign.rotation.y = Math.PI;
+  g.add(sign);
+
+  // 3 Wooden Stilt Fisherman Huts & Bamboo Seafood Canopy Stalls
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4b32, roughness: 0.85 });
+  const roofColors = [0x246a87, 0xb84a2b, 0x2a6648];
+  for (let i = 0; i < 3; i++) {
+    const hz = z - 14 + i * 14;
+    const hx = rx + 22;
+    const hut = new THREE.Mesh(new THREE.BoxGeometry(5.8, 3.0, 7.6), woodMat);
+    hut.position.set(hx, ry + 1.5, hz);
+    hut.castShadow = true;
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(5.2, 1.8, 4),
+      new THREE.MeshStandardMaterial({ color: roofColors[i], roughness: 0.65 })
+    );
+    roof.position.set(hx, ry + 3.85, hz);
+    roof.rotation.y = Math.PI / 4;
+    g.add(hut, roof);
+    colliders.push(
+      new THREE.Box3(
+        new THREE.Vector3(hx - 3.0, ry, hz - 3.9),
+        new THREE.Vector3(hx + 3.0, ry + 4.5, hz + 3.9)
+      )
+    );
+  }
+
+  // Hand-crank rural pump #2 at the Fishing Village!
+  const pump2 = createThaiHandCrankPump(mats);
+  pump2.position.set(rx + 10.5, ry + 0.14, z + 22);
+  g.add(pump2);
+  hotspots.push({
+    id: 'fishing_village_pump',
+    type: 'fuel',
+    position: new THREE.Vector3(rx + 10.5, ry, z + 22),
+    radius: 6.5,
+    label: 'เติมน้ำมันปั๊มหลอดหมู่บ้านประมง',
+    sublabel: 'เติมเต็มถังก่อนมุ่งหน้าสู่อ่าวใต้',
+  });
+
+  // Seafood Market & Fresh Meat/Prawn Buying Hotspot!
+  hotspots.push({
+    id: 'fishing_village_market',
+    type: 'market',
+    position: new THREE.Vector3(rx + 14.5, ry, z),
+    radius: 7.5,
+    label: 'ซื้อซีฟู้ดสด & ของกินสะพานปลา',
+    sublabel: 'กุ้งแม่น้ำ · หมูสามชั้น · ส้มตำ · น้ำมะพร้าวสด',
+  });
+
+  // Fishing Pier #2 Hotspot!
+  hotspots.push({
+    id: 'fishing_village_fish',
+    type: 'fish',
+    position: new THREE.Vector3(rx + 28, ry, z + 14),
+    radius: 8.0,
+    label: 'ตกปลาทะเลสะพานปลาชาวประมง',
+    sublabel: 'จับปลาเก๋า/ปูม้า ขายรับเงิน ฿ ทันที!',
   });
 
   return g;
@@ -296,9 +676,9 @@ export function buildSouthernSunsetBay(
   deck.receiveShadow = true;
   g.add(deck);
 
-  const archTex = makeBannerTex('#8c3821', '#f4d37e', 'แหลมชมตะวัน · อ่าวใต้', 'LANDMARK ปลายทาง 3.4 กม.');
-  const board = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.65, 4.2), new THREE.MeshBasicMaterial({ map: archTex }));
-  board.position.set(rx + 24, ry + 2.2, z - 10);
+  const board = createParkWoodenSign('#8c3821', 'แหลมชมตะวัน · อ่าวใต้', 'LANDMARK ปลายทาง 3.4 กม.', 4.0, 1.5);
+  board.position.set(rx + 23, ry + 0.14, z - 10);
+  board.rotation.y = -Math.PI / 2;
   g.add(board);
 
   // Decorative Sunset Gazebo Pavilion at the cliff edge
@@ -348,13 +728,10 @@ export function buildSouthernSunsetBay(
     g.add(trunk, crown);
   }
 
-  // Boat Pier Signpost & Long-tail Boat Excursion Hotspot!
-  const pierTex = makeBannerTex('#1c6078', '#f4d37e', 'เรือไป "เกาะทางไกล"', 'ค่าตั๋ว ฿150 · ดำน้ำเก็บมุก!');
-  const pierBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(0.18, 1.5, 3.8),
-    [new THREE.MeshBasicMaterial({ map: pierTex }), new THREE.MeshBasicMaterial({ map: pierTex }), postMat, postMat, postMat, postMat]
-  );
-  pierBoard.position.set(rx + 25.5, ry + 1.9, z - 2);
+  // Boat Pier Signpost & Long-tail Boat Excursion Hotspot! (Zero occlusion wooden sign!)
+  const pierBoard = createParkWoodenSign('#1c6078', 'เรือไป "เกาะทางไกล"', 'ค่าตั๋ว ฿150 · ดำน้ำเก็บมุก!', 3.6, 1.35);
+  pierBoard.position.set(rx + 25.0, ry + 0.14, z - 2);
+  pierBoard.rotation.y = -Math.PI / 2;
   g.add(pierBoard);
 
   // Floating decorative Thai long-tail boat beside the bay pier

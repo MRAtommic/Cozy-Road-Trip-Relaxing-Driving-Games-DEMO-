@@ -425,7 +425,7 @@ export function buildThaiTempleComplex(
     }
   }
 
-  // Two-Tier Thai Temple Roof (Red center + Green border + Golden Chofa finials!)
+  // Two-Tier Thai Temple Roof (Red center + Green border + Ornate Golden Gable Tympanum & Curved Chofa!)
   for (const tier of [
     { y: 6.4, w: 6.8, d: 14.8, m: templeGreen, ang: 0.62 },
     { y: 7.5, w: 5.2, d: 13.6, m: templeRed, ang: 0.72 },
@@ -441,10 +441,32 @@ export function buildThaiTempleComplex(
     rR.castShadow = true;
     g.add(rR);
   }
-  for (const cz of [uboZ - 6.8, uboZ + 6.8]) {
-    const chofa = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.85, 6), goldMat);
-    chofa.position.set(uboX, ry + 9.8, cz);
+  // Sculpted Golden Thai Gable Tympanum (หน้าบันสีทองแกะสลัก) on North & South facades
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-4.2, 0);
+  gableShape.lineTo(4.2, 0);
+  gableShape.lineTo(0, 3.8);
+  gableShape.closePath();
+  const gableGeo = new THREE.ShapeGeometry(gableShape);
+  for (const [gz, rotY] of [[uboZ - 6.85, Math.PI], [uboZ + 6.85, 0]] as Array<[number, number]>) {
+    const gable = new THREE.Mesh(gableGeo, goldMat);
+    gable.position.set(uboX, ry + 5.35, gz);
+    gable.rotation.y = rotY;
+    g.add(gable);
+    // Graceful slender Chofa spire + side Hang-Hong eaves
+    const chofa = new THREE.Mesh(new THREE.ConeGeometry(0.18, 2.2, 8), goldMat);
+    chofa.position.set(uboX, ry + 10.1, gz);
+    chofa.rotation.x = gz < uboZ ? -0.18 : 0.18;
     g.add(chofa);
+  }
+  // Red Carpet Temple Entrance Steps facing West
+  for (let s = 0; s < 4; s++) {
+    const step = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.22, 2.8),
+      new THREE.MeshStandardMaterial({ color: 0x9c2019, roughness: 0.75 })
+    );
+    step.position.set(uboX - 5.9 - s * 0.42, ry + 0.8 - s * 0.2, uboZ);
+    g.add(step);
   }
 
   colliders.push(
@@ -454,21 +476,69 @@ export function buildThaiTempleComplex(
     )
   );
 
-  // 3) Golden Bell-Shaped Thai Chedi (พระเจดีย์สีทอง)
+  // 3) True LatheGeometry Sculpted Golden Bell-Shaped Thai Chedi (พระเจดีย์ทรงระฆังคว่ำสีทองแท้!)
   const chediX = tx - 3.5;
   const chediZ = z - 12;
-  const cBase = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.6, 4.4), whiteWall);
-  cBase.position.set(chediX, ry + 0.9, chediZ);
+  const cBase = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.5, 4.6), whiteWall);
+  cBase.position.set(chediX, ry + 0.75, chediZ);
   cBase.castShadow = true;
   g.add(cBase);
-  const cBell = new THREE.Mesh(new THREE.SphereGeometry(1.75, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), goldMat);
-  cBell.position.set(chediX, ry + 1.8, chediZ);
-  cBell.castShadow = true;
-  g.add(cBell);
-  const cSpire = new THREE.Mesh(new THREE.ConeGeometry(0.85, 5.2, 14), goldMat);
-  cSpire.position.set(chediX, ry + 5.6, chediZ);
-  cSpire.castShadow = true;
-  g.add(cSpire);
+  const chediProfile = [
+    new THREE.Vector2(0.01, 0),
+    new THREE.Vector2(2.1, 0.1),
+    new THREE.Vector2(1.9, 0.7),
+    new THREE.Vector2(1.5, 1.2),
+    new THREE.Vector2(1.85, 1.9), // องค์ระฆัง (Bell dome)
+    new THREE.Vector2(1.65, 2.8),
+    new THREE.Vector2(0.85, 3.5), // บัลลังก์
+    new THREE.Vector2(0.95, 3.9),
+    new THREE.Vector2(0.68, 4.3), // ปล้องไฉน (Spire rings)
+    new THREE.Vector2(0.42, 5.6),
+    new THREE.Vector2(0.18, 7.0),
+    new THREE.Vector2(0.02, 8.2), // ปลียอด
+  ];
+  const chediLathe = new THREE.Mesh(new THREE.LatheGeometry(chediProfile, 24), goldMat);
+  chediLathe.position.set(chediX, ry + 1.5, chediZ);
+  chediLathe.castShadow = true;
+  g.add(chediLathe);
+
+  // 4) Traditional 2-Story Thai Temple Bell Tower (หอระฆังวัด) + Festive Temple Bunting Flags!
+  const bellX = tx - 3.5;
+  const bellZ = z + 13;
+  for (const bx of [-1.2, 1.2]) {
+    for (const bz of [-1.2, 1.2]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 5.4, 8), whiteWall);
+      col.position.set(bellX + bx, ry + 2.7, bellZ + bz);
+      g.add(col);
+    }
+  }
+  const bellFloor = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 3.2), templeRed);
+  bellFloor.position.set(bellX, ry + 3.0, bellZ);
+  const bellRoof = new THREE.Mesh(new THREE.ConeGeometry(2.6, 2.2, 4), templeRed);
+  bellRoof.position.set(bellX, ry + 6.4, bellZ);
+  bellRoof.rotation.y = Math.PI / 4;
+  const bronzeBell = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.42, 0.85, 12),
+    new THREE.MeshStandardMaterial({ color: 0x5c4a26, metalness: 0.78, roughness: 0.35 })
+  );
+  bronzeBell.position.set(bellX, ry + 4.35, bellZ);
+  g.add(bellFloor, bellRoof, bronzeBell);
+
+  // Colorful Thai Temple Festival Triangle Flag Bunting strung across courtyard!
+  const flagColors = [0xe6a23c, 0xc23c2b, 0x2a6648, 0xf2ece0, 0x2a5c8a];
+  for (let i = 0; i < 11; i++) {
+    const t = i / 10;
+    const fx = THREE.MathUtils.lerp(gateX + 1.0, chediX, t);
+    const fz = THREE.MathUtils.lerp(z - 5.0, chediZ + 2.0, t);
+    const sag = Math.sin(t * Math.PI) * 0.75;
+    const fl = new THREE.Mesh(
+      new THREE.ConeGeometry(0.22, 0.45, 3),
+      new THREE.MeshBasicMaterial({ color: flagColors[i % flagColors.length] })
+    );
+    fl.rotation.x = Math.PI;
+    fl.position.set(fx, ry + 5.3 - sag, fz);
+    g.add(fl);
+  }
   colliders.push(
     new THREE.Box3(
       new THREE.Vector3(chediX - 2.3, ry - 0.5, chediZ - 2.3),

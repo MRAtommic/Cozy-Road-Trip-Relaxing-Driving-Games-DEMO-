@@ -4,11 +4,21 @@ export type GameMode = 'title' | 'playing' | 'paused';
 export type ControlMode = 'foot' | 'driving';
 export type FootCameraMode = 'first' | 'third';
 export type VehicleCameraMode = 'chase' | 'chase_far' | 'hood';
-export type VehicleId = 'pickup' | 'campervan' | 'sedan' | 'van' | 'moto';
+export type VehicleId = 'pickup' | 'campervan' | 'sedan' | 'van' | 'moto' | 'tuktuk';
+export type WeatherMode = 'sunny' | 'cloudy' | 'rain' | 'mist';
 export type ActiveModal = 'none' | 'shop' | 'market' | 'inventory' | 'phone' | 'settings' | 'garage' | 'cook';
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type ColorPreset = 'natural' | 'warm_film' | 'cinematic_dusk';
 export type PaintFinish = 'gloss' | 'metallic' | 'matte';
+
+export const VEHICLE_PRICES: Record<VehicleId, number> = {
+  pickup: 0,
+  tuktuk: 1800,
+  moto: 2200,
+  sedan: 2800,
+  van: 4200,
+  campervan: 6000,
+};
 
 export interface GameSettings {
   graphics: GraphicsQuality;
@@ -17,6 +27,7 @@ export interface GameSettings {
   masterVolume: number;
   engineVolume: number;
   muted: boolean;
+  sandboxFreeVehicles: boolean;
 }
 
 export interface VehicleCustomConfig {
@@ -242,6 +253,30 @@ export const VEHICLE_CATALOG: Record<VehicleId, VehicleSpec> = {
     chaseDist: 4.5,
     chaseHeight: 1.95,
   },
+  tuktuk: {
+    id: 'tuktuk',
+    name: 'ตุ๊กตุ๊ก ทัวร์ริ่ง (Thai Tuk-Tuk)',
+    shortLabel: 'ตุ๊กตุ๊ก',
+    subtitle: 'สามล้อซิ่งสไตล์ไทยแท้ · คล่องตัว น่ารัก มีเสน่ห์',
+    modelUrl: null,
+    wheelRadius: 0.32,
+    wheelbase: 2.2,
+    maxSpeedMs: 32.0,
+    accelForce: 13.8,
+    brakeForce: 24.0,
+    grip: 8.6,
+    suspensionSoftness: 0.9,
+    cargoCapacity: 6,
+    canSleepInside: false,
+    isMoto: true,
+    driverDoorLocal: [-1.05, 0.85, 0.2],
+    bedInteractLocal: [0, 0.85, -1.2],
+    headlightZ: 1.56,
+    headlightY: 0.88,
+    hoodCamLocal: [0, 1.56, 0.32],
+    chaseDist: 5.0,
+    chaseHeight: 2.15,
+  },
 };
 
 export interface ShopItemDef {
@@ -267,6 +302,7 @@ export const MEAT_RECIPES: Array<{
   { itemId: 'pork_belly', label: 'หมูสามชั้นย่างเตาถ่าน', hunger: 56, energy: 18, rawHex: 0xd97d75, cookSec: 4.0 },
   { itemId: 'pork_skewer', label: 'หมูปิ้งหอมกระเทียม (4 ไม้)', hunger: 44, energy: 15, rawHex: 0xc96b4d, cookSec: 3.4 },
   { itemId: 'river_prawn', label: 'กุ้งแม่น้ำเผาเตาถ่าน', hunger: 58, energy: 30, rawHex: 0x7c8c8a, cookSec: 3.6 },
+  { itemId: 'mu_kratha', label: 'ชุดหมูกระทะแคมป์ปิ้ง (ครบเครื่อง!)', hunger: 90, energy: 35, rawHex: 0xd4624c, cookSec: 4.6 },
   { itemId: 'bbq_set', label: 'ชุดเนื้อย่างและผักสดแคมป์ปิ้ง', hunger: 65, energy: 20, rawHex: 0xc4483a, cookSec: 4.2 },
 ];
 
@@ -275,6 +311,8 @@ export const SHOP_CATALOG: ShopItemDef[] = [
   { id: 'mineral_water', name: 'น้ำแร่ธรรมชาติ 1.5 ลิตร', category: 'drink', desc: '+38 น้ำดื่ม', price: 25, thirstGain: 38 },
   { id: 'iced_coffee', name: 'กาแฟสดเย็น (อเมริกาโน่)', category: 'drink', desc: '+20 น้ำ, +32 สดชื่น', price: 65, thirstGain: 20, energyGain: 32 },
   { id: 'cup_noodle', name: 'บะหมี่ถ้วยร้อน', category: 'food', desc: '+22 ความอิ่ม (ต้มหน้ากองไฟได้)', price: 22, hungerGain: 22 },
+  { id: 'jerry_can', name: 'แกลลอนน้ำมันสำรอง (10 ลิตร)', category: 'gear', desc: 'กดใช้ในกระเป๋า [I] เติมน้ำมันฉุกเฉิน +35%', price: 180 },
+  { id: 'mu_kratha', name: 'ชุดหมูกระทะแคมป์ปิ้งพร้อมน้ำจิ้ม', category: 'ingredient', desc: 'ย่างหน้ากองไฟ (+90 อิ่ม, +35 สดชื่น)', price: 280 },
   { id: 'ribeye_steak', name: 'เนื้อโคขุนสเต๊กสด', category: 'ingredient', desc: 'ย่างหน้ากองไฟ (+72 อิ่ม, +25 สดชื่น)', price: 190 },
   { id: 'pork_belly', name: 'หมูสามชั้นสดสไลซ์', category: 'ingredient', desc: 'ย่างหน้ากองไฟ (+56 อิ่ม, +18 สดชื่น)', price: 110 },
   { id: 'pork_skewer', name: 'หมูปิ้งหมักกระเทียม (4 ไม้)', category: 'ingredient', desc: 'ย่างหน้ากองไฟ (+44 อิ่ม, +15 สดชื่น)', price: 65 },
@@ -370,6 +408,7 @@ function loadSavedSettings(): GameSettings {
     masterVolume: 75,
     engineVolume: 75,
     muted: false,
+    sandboxFreeVehicles: false,
   };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
@@ -393,6 +432,7 @@ function loadSavedProgress(): Partial<GameState> {
       visitedLandmarks: Array.isArray(parsed.visitedLandmarks) ? parsed.visitedLandmarks : [],
       completedMissions: Array.isArray(parsed.completedMissions) ? parsed.completedMissions : [],
       ownedParts: Array.isArray(parsed.ownedParts) ? parsed.ownedParts : [],
+      ownedVehicles: Array.isArray(parsed.ownedVehicles) ? parsed.ownedVehicles : ['pickup'],
       fuel: typeof parsed.fuel === 'number' ? Math.max(30, parsed.fuel) : 78,
       odometerKm: typeof parsed.odometerKm === 'number' ? parsed.odometerKm : 1248.6,
     };
@@ -447,7 +487,10 @@ export interface GameState {
   visitedLandmarks: string[];
   completedMissions: string[];
   ownedParts: string[];
+  ownedVehicles: VehicleId[];
   skyLanternPulse: number;
+  weather: WeatherMode;
+  wipersOn: boolean;
 
   journalOpen: boolean;
   interactionPrompt: InteractionPrompt | null;
@@ -458,6 +501,11 @@ export interface GameState {
   toggleFootCameraMode: () => void;
   cycleCameraMode: () => void;
   setSelectedVehicle: (id: VehicleId) => void;
+  buyOrSelectVehicle: (id: VehicleId) => boolean;
+  setWeather: (w: WeatherMode) => void;
+  toggleWipers: () => void;
+  washVehicle: () => void;
+  callMobileFuelRescue: () => void;
   updateCustom: (patch: Partial<VehicleCustomConfig>) => void;
   buyOrTogglePart: (
     part: 'liftKit' | 'rooftopTent' | 'sideAwning' | 'spotlights' | 'bullbar' | 'turboBoost'
@@ -544,6 +592,7 @@ function persistProgress(s: GameState): void {
         visitedLandmarks: s.visitedLandmarks,
         completedMissions: s.completedMissions,
         ownedParts: s.ownedParts,
+        ownedVehicles: s.ownedVehicles,
         fuel: Math.round(s.fuel),
         odometerKm: Number(s.odometerKm.toFixed(1)),
       })
@@ -603,7 +652,10 @@ export const gameStore = createStore<GameState>((set, get) => ({
   visitedLandmarks: saved.visitedLandmarks ?? [],
   completedMissions: saved.completedMissions ?? [],
   ownedParts: saved.ownedParts ?? [],
+  ownedVehicles: saved.ownedVehicles ?? ['pickup'],
   skyLanternPulse: 0,
+  weather: 'sunny',
+  wipersOn: false,
 
   journalOpen: false,
   interactionPrompt: null,
@@ -633,6 +685,71 @@ export const gameStore = createStore<GameState>((set, get) => ({
   setSelectedVehicle: (selectedVehicleId) => {
     set({ selectedVehicleId });
     persistProgress(get());
+  },
+  buyOrSelectVehicle: (id) => {
+    const s = get();
+    const isFree = s.settings.sandboxFreeVehicles || VEHICLE_PRICES[id] === 0;
+    const owned = s.ownedVehicles.includes(id);
+    if (owned || isFree) {
+      set({ selectedVehicleId: id });
+      persistProgress(get());
+      return true;
+    }
+    const price = VEHICLE_PRICES[id];
+    if (s.money < price) {
+      s.showToast(
+        `เงินไม่พอซื้อ ${VEHICLE_CATALOG[id].shortLabel}`,
+        `ราคา ฿${price.toLocaleString()} · รับงานส่งของ/ตกปลา หรือเปิดโหมด Sandbox ในตั้งค่า [O]`
+      );
+      return false;
+    }
+    set({
+      money: s.money - price,
+      ownedVehicles: [...s.ownedVehicles, id],
+      selectedVehicleId: id,
+    });
+    persistProgress(get());
+    s.showToast(`ซื้อรถใหม่สำเร็จ: ${VEHICLE_CATALOG[id].name}!`, `ชำระ ฿${price.toLocaleString()} · ขอให้สนุกกับการเดินทาง!`);
+    return true;
+  },
+  setWeather: (weather) => {
+    set({ weather, wipersOn: weather === 'rain' });
+    const labels: Record<WeatherMode, string> = {
+      sunny: 'แดดใสโปร่งสบาย',
+      cloudy: 'เมฆครึ้มลมเย็น',
+      rain: 'ฝนตกโปรยปราย (เปิดที่ปัดน้ำฝนอัตโนมัติ!)',
+      mist: 'หมอกยามเช้าบนดอย',
+    };
+    get().showToast(`สภาพอากาศ: ${labels[weather]}`);
+  },
+  toggleWipers: () => {
+    set((s) => ({ wipersOn: !s.wipersOn }));
+    const on = get().wipersOn;
+    get().showToast(on ? 'เปิดที่ปัดน้ำฝน [K]' : 'ปิดที่ปัดน้ำฝนแล้ว');
+  },
+  washVehicle: () => {
+    const s = get();
+    if (s.money < 80) {
+      s.showToast('เงินไม่พอล้างรถ', 'ต้องการ ฿80 สำหรับซุ้มล้างรถอัดฉีด');
+      return;
+    }
+    set({ money: s.money - 80, energy: Math.min(100, s.energy + 12) });
+    persistProgress(get());
+    s.showToast('ล้างรถอัดฉีดเงาวับเรียบร้อย! (฿80)', 'รถสะอาดหอมสดชื่น · พลังงาน +12%');
+  },
+  callMobileFuelRescue: () => {
+    const s = get();
+    if (s.fuel >= 90) {
+      s.showToast('น้ำมันยังเต็มถังอยู่แล้ว');
+      return;
+    }
+    const cost = s.money >= 150 ? 150 : 0;
+    set({ fuel: Math.min(100, s.fuel + 45), money: s.money - cost, activeModal: 'none' });
+    persistProgress(get());
+    s.showToast(
+      'พี่วินมอเตอร์ไซค์มาส่งน้ำมันให้แล้ว (+45%)!',
+      cost > 0 ? `ชำระค่าบริการ ฿${cost} · ขอบคุณที่ใช้บริการครับ!` : 'บริการช่วยเหลือนักเดินทางฟรี!'
+    );
   },
   updateCustom: (patch) => {
     set((s) => ({ custom: { ...s.custom, ...patch } }));
@@ -810,9 +927,12 @@ export const gameStore = createStore<GameState>((set, get) => ({
     }
     const jobs: ActiveDeliveryJob[] = [
       { id: 'job_temple', parcelName: 'กล่องสังฆทานและดอกไม้', destLabel: 'วัดผาสนธรรมาราม', destX: 50, destZ: 555, reward: 420 },
-      { id: 'job_mountain', parcelName: 'เสบียงกาแฟดริปยอดดอย', destLabel: 'จุดชมวิวผาสน', destX: -5, destZ: 865, reward: 580 },
-      { id: 'job_lighthouse', parcelName: 'อะไหล่ไฟประภาคาร', destLabel: 'แหลมประภาคาร หาดทางไกล', destX: 48, destZ: 1560, reward: 780 },
-      { id: 'job_sunset', parcelName: 'ตะกร้าอาหารปิกนิกอ่าวใต้', destLabel: 'แหลมชมตะวัน อ่าวใต้', destX: 16, destZ: 3150, reward: 1150 },
+      { id: 'job_taxi_rice', parcelName: 'รับส่งคุณยายไปหมู่บ้านทุ่งนา', destLabel: 'หมู่บ้านทุ่งนา', destX: -28, destZ: 340, reward: 360 },
+      { id: 'job_mountain', parcelName: 'เมล็ดกาแฟดริปยอดดอย', destLabel: 'ดอยหมอก คาเฟ่', destX: -2, destZ: 930, reward: 580 },
+      { id: 'job_durian', parcelName: 'ทุเรียนหมอนทองด่วน (ระวังช้ำ!)', destLabel: 'แหลมประภาคาร หาดทางไกล', destX: 48, destZ: 1560, reward: 820 },
+      { id: 'job_seafood', parcelName: 'น้ำแข็ง & ลังซีฟู้ดสด', destLabel: 'หมู่บ้านชาวประมง สะพานปลา', destX: 45, destZ: 2280, reward: 950 },
+      { id: 'job_rescue', parcelName: 'อะไหล่ช่วยรถเสียอ่าวใต้', destLabel: 'ปั๊มชายทะเล อ่าวใต้ #3', destX: 2, destZ: 2720, reward: 1080 },
+      { id: 'job_sunset', parcelName: 'รับส่งนักท่องเที่ยวชมตะวัน', destLabel: 'แหลมชมตะวัน อ่าวใต้', destX: 16, destZ: 3150, reward: 1250 },
     ];
     const pick = jobs[Math.floor(Math.random() * jobs.length)];
     set({
@@ -1000,6 +1120,18 @@ export const gameStore = createStore<GameState>((set, get) => ({
     const def = SHOP_CATALOG.find((x) => x.id === itemId) ?? MARKET_CATALOG.find((x) => x.id === itemId);
     const entry = s.inventory.find((e) => e.itemId === itemId);
     if (!def || !entry || entry.qty <= 0) return;
+
+    // Spare Jerry Can -> instant +35% Fuel anywhere on the road!
+    if (itemId === 'jerry_can') {
+      const nextInv = s.inventory
+        .map((e) => (e.itemId === itemId ? { ...e, qty: e.qty - 1 } : e))
+        .filter((e) => e.qty > 0);
+      set({ inventory: nextInv, fuel: Math.min(100, s.fuel + 35) });
+      persistProgress(get());
+      s.showToast('เติมน้ำมันจากแกลลอนสำรอง (+35%)!', 'ขับเดินทางต่อไปยังปั๊มใกล้สุดได้เลย');
+      return;
+    }
+
     if (!def.hungerGain && !def.thirstGain && !def.energyGain) {
       s.showToast(`${def.name}`, 'กด [B] กางเต็นท์ก่อกองไฟเพื่อปรุงอาหารได้เลย!');
       return;

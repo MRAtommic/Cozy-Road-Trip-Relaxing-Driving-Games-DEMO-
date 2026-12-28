@@ -3,7 +3,16 @@ import { PBRMaterialSet } from './Textures';
 import { spawnModel } from './ModelLibrary';
 import { buildInstancedTrees } from './Trees';
 import { buildThaiTempleComplex, buildTraditionalThaiHouse } from './ThaiLandmarks';
-import { buildDoiMokCafe, buildSouthernSunsetBay, buildThaiVillageMarket } from './ThaiMarketAndBay';
+import {
+  buildCanalBridgeAndRiceVillage,
+  buildCommunityGasStation,
+  buildDoiMokCafe,
+  buildFishingVillageAndPier,
+  buildHilltopCampTurnoff,
+  buildSouthernSunsetBay,
+  buildThaiVillageMarket,
+} from './ThaiMarketAndBay';
+import { createGasPylonSign, createParkWoodenSign } from './SignFactory';
 import { createWaterShaderMaterial } from '../graphics/WaterShader';
 import { displaceRockGeometry } from '../graphics/Noise';
 import {
@@ -28,7 +37,8 @@ export interface WorldHotspot {
     | 'coffee'
     | 'lantern'
     | 'beachcomb'
-    | 'island';
+    | 'island'
+    | 'carwash';
   position: THREE.Vector3;
   radius: number;
   label: string;
@@ -46,28 +56,6 @@ export interface OpenWorldResult {
   mountainPos: THREE.Vector3;
   lighthouseBeaconPos: THREE.Vector3;
   updateWater: (elapsed: number, sunDir: THREE.Vector3, fogColor: THREE.Color, fogDensity: number) => void;
-}
-
-function makePlaqueTex(bg: string, title: string, subtitle: string): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 256;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 512, 256);
-  ctx.strokeStyle = '#f2ece0';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(14, 14, 484, 228);
-  ctx.fillStyle = '#f6f2e9';
-  ctx.font = 'bold 42px "IBM Plex Sans Thai", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(title, 256, 108);
-  ctx.fillStyle = '#f4d37e';
-  ctx.font = '600 28px "IBM Plex Sans Thai", sans-serif';
-  ctx.fillText(subtitle, 256, 176);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
 }
 
 /**
@@ -255,8 +243,26 @@ function buildSculptedTerrain(): THREE.Mesh {
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
 
+  // Tactile Repeating Procedural Earth/Grass/Rock Micro-Grain Detail Map (eliminates flat plastic hills at 0 extra draw calls!)
+  const dc = document.createElement('canvas');
+  dc.width = 256;
+  dc.height = 256;
+  const dctx = dc.getContext('2d')!;
+  dctx.fillStyle = '#dcdcdc';
+  dctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 4200; i++) {
+    const shade = 195 + ((i * 37) % 58);
+    dctx.fillStyle = `rgb(${shade},${shade},${shade - 6})`;
+    dctx.fillRect((i * 73) % 256, (i * 139) % 256, 3, 3);
+  }
+  const detailTex = new THREE.CanvasTexture(dc);
+  detailTex.wrapS = THREE.RepeatWrapping;
+  detailTex.wrapT = THREE.RepeatWrapping;
+  detailTex.repeat.set(95, 420);
+
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
+    map: detailTex,
     roughness: 0.94,
     metalness: 0.0,
   });
@@ -351,30 +357,29 @@ function buildGasStationRestStop(
     )
   );
 
-  // Glowing Highway Rest Stop Pylon Sign + solid collider
-  const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.45, 9.0, 0.45), mats.darkSteel);
-  pylon.position.set(rx + 8.5, ry + 4.5, z - 24);
+  // Zero-Occlusion Glowing Highway Rest Stop Pylon Sign + Digital Fuel Prices + solid collider!
+  const pylon = createGasPylonSign('ปั๊มน้ำมัน ทางหลวง 104', 'ดีเซล · แก๊สโซฮอล์ · ล้างรถ', '#1e563b');
+  pylon.position.set(rx + 8.5, ry + 0.08, z - 24);
   g.add(pylon);
   colliders.push(
     new THREE.Box3(
-      new THREE.Vector3(rx + 8.0, ry - 0.5, z - 24.5),
-      new THREE.Vector3(rx + 9.0, ry + 9.0, z - 23.5)
+      new THREE.Vector3(rx + 6.5, ry - 0.5, z - 24.5),
+      new THREE.Vector3(rx + 10.5, ry + 9.0, z - 23.5)
     )
   );
-  const signTex = makePlaqueTex('#1e563b', 'ปั๊มน้ำมัน ทางหลวง 104', 'ดีเซล · เบนซิน · จุดพักรถ');
-  const signMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(4.8, 2.4, 0.24),
-    [
-      mats.darkSteel,
-      mats.darkSteel,
-      mats.darkSteel,
-      mats.darkSteel,
-      new THREE.MeshBasicMaterial({ map: signTex }),
-      new THREE.MeshBasicMaterial({ map: signTex }),
-    ]
-  );
-  signMesh.position.set(rx + 8.5, ry + 8.0, z - 24);
-  g.add(signMesh);
+
+  // Car Wash Arch & Hotspot right behind Gas Station #1!
+  const washSign = createParkWoodenSign('#1c6078', 'ซุ้มล้างรถอัดฉีด', '฿80 · ล้างฝุ่นเงาวับ!', 3.0, 1.2);
+  washSign.position.set(baseX - 3, ry + 0.14, z + 15.5);
+  g.add(washSign);
+  hotspots.push({
+    id: 'carwash_station_1',
+    type: 'carwash',
+    position: new THREE.Vector3(baseX - 3, ry, z + 12),
+    radius: 7.0,
+    label: 'ล้างรถอัดฉีดเงาวับ (฿80)',
+    sublabel: 'ล้างฝุ่นโคลนให้เงาวิบวับ + สดชื่น +12%',
+  });
 
   // Poly Haven outdoor wooden benches & lamp at the rest stop
   spawnModel(g, '/assets/models/ph/painted_wooden_bench/painted_wooden_bench_1k.gltf', {
@@ -436,20 +441,10 @@ function buildMountainOverlook(
   rail.position.set(deckX - 9.1, ry + 0.85, z);
   g.add(rail);
 
-  // Landmark Wooden Signboard ("จุดชมวิวผาสน · ความสูง 820 ม.")
-  const postL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.8, 0.18), mats.warmTimber);
-  postL.position.set(deckX - 2.2, ry + 1.4, z - 5.2);
-  g.add(postL);
-  const postR = postL.clone();
-  postR.position.set(deckX - 2.2, ry + 1.4, z - 2.4);
-  g.add(postR);
-
-  const plaqueTex = makePlaqueTex('#2c3a2d', 'จุดชมวิวผาสน', 'LANDMARK · ความสูง 820 ม.');
-  const board = new THREE.Mesh(
-    new THREE.BoxGeometry(0.16, 1.45, 3.0),
-    new THREE.MeshBasicMaterial({ map: plaqueTex })
-  );
-  board.position.set(deckX - 2.2, ry + 2.05, z - 3.8);
+  // Landmark Wooden Signboard ("จุดชมวิวผาสน · ความสูง 820 ม." — Zero pole-through-text + National Park roof!)
+  const board = createParkWoodenSign('#2c3a2d', 'จุดชมวิวผาสน', 'LANDMARK · ความสูง 820 ม.', 3.2, 1.45, mats.warmTimber);
+  board.position.set(deckX - 2.2, ry + 0.08, z - 3.8);
+  board.rotation.y = Math.PI / 2;
   g.add(board);
 
   spawnModel(g, '/assets/models/ph/painted_wooden_bench/painted_wooden_bench_1k.gltf', {
@@ -594,13 +589,10 @@ function buildCoastalLighthouseAndOcean(
     )
   );
 
-  // Coastal Landmark Sign
-  const plaqueTex = makePlaqueTex('#1b5869', 'แหลมประภาคาร · หาดทางไกล', 'LANDMARK · ปลายทางชายทะเล');
-  const board = new THREE.Mesh(
-    new THREE.BoxGeometry(0.16, 1.5, 3.2),
-    new THREE.MeshBasicMaterial({ map: plaqueTex })
-  );
-  board.position.set(rx + 12, ry + 2.0, z - 8);
+  // Coastal Landmark Sign (Zero occlusion park wooden sign!)
+  const board = createParkWoodenSign('#1b5869', 'แหลมประภาคาร · หาดทางไกล', 'LANDMARK · ปลายทางชายทะเล', 3.4, 1.45);
+  board.position.set(rx + 12, ry + 0.1, z - 8);
+  board.rotation.y = -Math.PI / 2;
   g.add(board);
 
   spawnModel(g, '/assets/models/ph/painted_wooden_bench/painted_wooden_bench_1k.gltf', {
@@ -691,6 +683,35 @@ export function buildOpenWorld(mats: PBRMaterialSet): OpenWorldResult {
 
   // 6. Zone 5 Extended Southern Coastal Bay (3.4 km Total Highway!) + Offshore Island Excursion
   farGroup.add(buildSouthernSunsetBay(mats, colliders, hotspots));
+
+  // 6b. Phase 2 Map Expansion: Canal Bridge, Rice Paddy Village, Hilltop Camp, Gas #2, Fishing Village, Gas #3!
+  group.add(buildCanalBridgeAndRiceVillage(mats, colliders, hotspots));
+  farGroup.add(buildHilltopCampTurnoff(mats, hotspots));
+  farGroup.add(
+    buildCommunityGasStation(
+      1360,
+      -1,
+      'ปั๊มชุมชนตีนเขา #2',
+      'เติมน้ำมัน · พักรถก่อนลงทะเล',
+      false,
+      mats,
+      colliders,
+      hotspots
+    )
+  );
+  farGroup.add(buildFishingVillageAndPier(mats, colliders, hotspots));
+  farGroup.add(
+    buildCommunityGasStation(
+      2720,
+      -1,
+      'ปั๊มชายทะเล อ่าวใต้ #3',
+      'เติมน้ำมัน · ล้างรถอัดฉีด',
+      true,
+      mats,
+      colliders,
+      hotspots
+    )
+  );
 
   // 7. Zone 3 Hillside Drip Coffee Bar ("ดอยหมอก คาเฟ่" at Z = 930)
   farGroup.add(buildDoiMokCafe(mats, colliders, hotspots));

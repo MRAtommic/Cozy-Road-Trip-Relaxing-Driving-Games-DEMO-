@@ -383,6 +383,8 @@ export class PlayerController {
             state.beachcombTreasure();
           } else if (h.type === 'island') {
             state.visitIslandExcursion();
+          } else if (h.type === 'carwash') {
+            state.washVehicle();
           } else if (h.type === 'landmark' && h.landmarkId) {
             state.visitLandmark(h.landmarkId, h.label.replace('เช็กอินแลนด์มาร์ค ', ''));
           }

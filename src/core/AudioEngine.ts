@@ -31,6 +31,9 @@ export class AudioEngine {
   private musicTimer: number | null = null;
   private musicStep = 0;
   private radioGain: GainNode | null = null;
+  private rainGain: GainNode | null = null;
+  private oceanGain: GainNode | null = null;
+  private cricketTimer = 0;
 
   public unlock(): void {
     if (this.started) {
@@ -118,6 +121,36 @@ export class AudioEngine {
     rGain.gain.value = 0.24;
     rGain.connect(master);
     this.radioGain = rGain;
+
+    // 4. Spatial Cozy Ambient Soundscape (Rain Patter on Roof + Ocean Surf Waves — 0 KB procedural audio!)
+    const rainSrc = ctx.createBufferSource();
+    rainSrc.buffer = noiseBuf;
+    rainSrc.loop = true;
+    const rainFilter = ctx.createBiquadFilter();
+    rainFilter.type = 'bandpass';
+    rainFilter.frequency.value = 1850;
+    rainFilter.Q.value = 0.55;
+    const rainG = ctx.createGain();
+    rainG.gain.value = 0;
+    rainSrc.connect(rainFilter);
+    rainFilter.connect(rainG);
+    rainG.connect(master);
+    rainSrc.start();
+    this.rainGain = rainG;
+
+    const oceanSrc = ctx.createBufferSource();
+    oceanSrc.buffer = noiseBuf;
+    oceanSrc.loop = true;
+    const oceanFilter = ctx.createBiquadFilter();
+    oceanFilter.type = 'lowpass';
+    oceanFilter.frequency.value = 260;
+    const oceanG = ctx.createGain();
+    oceanG.gain.value = 0;
+    oceanSrc.connect(oceanFilter);
+    oceanFilter.connect(oceanG);
+    oceanG.connect(master);
+    oceanSrc.start();
+    this.oceanGain = oceanG;
 
     this.started = true;
   }
@@ -218,6 +251,8 @@ export class AudioEngine {
     const pitchMult =
       vehicleId === 'moto'
         ? 1.58
+        : vehicleId === 'tuktuk'
+        ? 1.44
         : vehicleId === 'sedan'
         ? 1.28
         : vehicleId === 'van'
@@ -306,6 +341,114 @@ export class AudioEngine {
       osc.start(now + i * 0.085);
       osc.stop(now + i * 0.085 + 0.38);
     });
+  }
+
+  /**
+   * Smoothly crossfades Cozy Ambient Soundscape by Weather, Coastal Distance & Time-of-Day!
+   */
+  public updateAmbience(
+    dt: number,
+    elapsed: number,
+    isRaining: boolean,
+    nearCoast: boolean,
+    isNight: boolean
+  ): void {
+    if (!this.started || !this.ctx || !this.rainGain || !this.oceanGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const rainTarget = isRaining ? 0.14 : 0.0;
+    this.rainGain.gain.setTargetAtTime(rainTarget, now, 0.35);
+
+    const waveLfo = 0.55 + 0.45 * Math.sin(elapsed * 0.55);
+    const oceanTarget = nearCoast ? 0.11 * waveLfo : 0.0;
+    this.oceanGain.gain.setTargetAtTime(oceanTarget, now, 0.4);
+
+    // Gentle Thai countryside night crickets chirp every ~3.2s
+    if (isNight && !isRaining) {
+      this.cricketTimer -= dt;
+      if (this.cricketTimer <= 0) {
+        this.cricketTimer = 2.6 + Math.random() * 2.4;
+        this.playCricketChirp();
+      }
+    }
+  }
+
+  private playCricketChirp(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(4150, now + i * 0.065);
+      g.gain.setValueAtTime(0.0005, now + i * 0.065);
+      g.gain.linearRampToValueAtTime(0.014 * this.masterVol, now + i * 0.065 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + i * 0.065 + 0.055);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now + i * 0.065);
+      osc.stop(now + i * 0.065 + 0.06);
+    }
+  }
+
+  /**
+   * Warm acoustic guitar strumming chord around the campfire!
+   */
+  public playGuitarStrum(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const chords = [
+      [196.0, 246.94, 293.66, 392.0, 493.88],
+      [220.0, 261.63, 329.63, 392.0, 523.25],
+      [164.81, 246.94, 293.66, 329.63, 493.88],
+      [146.83, 220.0, 293.66, 369.99, 440.0],
+    ];
+    const notes = chords[Math.floor(Math.random() * chords.length)];
+    notes.forEach((f, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const flt = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, now + idx * 0.045);
+      flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(1600, now + idx * 0.045);
+      g.gain.setValueAtTime(0.001, now + idx * 0.045);
+      g.gain.linearRampToValueAtTime(0.08 * this.masterVol, now + idx * 0.045 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.045 + 1.45);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now + idx * 0.045);
+      osc.stop(now + idx * 0.045 + 1.5);
+    });
+  }
+
+  /**
+   * Playful Thai cow "Mooo!" when player honks [H] at cows crossing the countryside road!
+   */
+  public playCowMoo(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const flt = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(138, now);
+    osc.frequency.linearRampToValueAtTime(168, now + 0.25);
+    osc.frequency.exponentialRampToValueAtTime(102, now + 0.85);
+    flt.type = 'bandpass';
+    flt.frequency.setValueAtTime(420, now);
+    flt.Q.value = 3.2;
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.11 * this.masterVol, now + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+    osc.connect(flt);
+    flt.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.92);
   }
 
   /**

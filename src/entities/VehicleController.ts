@@ -9,6 +9,7 @@ import {
   buildCockpitRig,
   buildCustomAccessories,
   buildProceduralMoto,
+  buildProceduralTukTuk,
   buildProceduralVan,
   CockpitRig,
   drawRadioScreen,
@@ -508,7 +509,12 @@ export class VehicleController {
     });
 
     if (!spec.modelUrl) {
-      const procModel = vehicleId === 'moto' ? buildProceduralMoto() : buildProceduralVan();
+      const procModel =
+        vehicleId === 'moto'
+          ? buildProceduralMoto()
+          : vehicleId === 'tuktuk'
+          ? buildProceduralTukTuk()
+          : buildProceduralVan();
       this.setupLoadedModel(procModel, vehicleId);
       return;
     }
@@ -582,11 +588,25 @@ export class VehicleController {
   }
 
   private nearbyFuelStation = false;
+  private nearbyCarWash = false;
   private fuelEmpty = false;
   private fuelToastCooldown = 0;
 
   public isNearFuelStation(): boolean {
     return this.nearbyFuelStation;
+  }
+
+  public isNearCarWash(): boolean {
+    return this.nearbyCarWash;
+  }
+
+  public updateWipers(elapsed: number, active: boolean): void {
+    const rig = this.cockpitRig;
+    if (!rig || rig.wiperPivots.length === 0) return;
+    const targetZ = active ? -0.58 + Math.sin(elapsed * 4.8) * 0.64 : -1.22;
+    for (const wp of rig.wiperPivots) {
+      wp.rotation.z = THREE.MathUtils.lerp(wp.rotation.z, targetZ, 0.22);
+    }
   }
 
   public isFuelEmpty(): boolean {
@@ -901,12 +921,14 @@ export class VehicleController {
 
     this.syncLights(state.headlights, isBrakingVisual);
 
-    // 7. Telemetry, Realistic RPM, Gas Pump Detection & 4-Zone Updates
+    // 7. Telemetry, Realistic RPM, Gas Pump & Car Wash Detection & Zone Updates
     this.nearbyFuelStation = false;
+    this.nearbyCarWash = false;
     if (isDriving) {
       const speedKmh = Math.abs(vForward) * 3.6;
       const distKm = (Math.hypot(this.velX, this.velZ) * dt) / 1000;
-      const fuelBurn = (0.04 + Math.abs(throttle) * 0.16) * dt;
+      // Balanced fuel burn (-35% vs before; turbo drinks slightly more!)
+      const fuelBurn = (0.025 + Math.abs(throttle) * (state.custom.turboBoost ? 0.12 : 0.095)) * dt;
 
       const gearLabel =
         vForward < -0.25
@@ -935,20 +957,21 @@ export class VehicleController {
         state.showToast('ออกจากเมืองสำเร็จ!', 'มุ่งหน้าสู่จุดพักรถ ปั๊มน้ำมัน ภูเขาป่าสน และชายทะเล');
       }
 
-      // Check if pulled up right beside a Gas Station Pump OR out of fuel!
+      // Check if pulled up right beside a Gas Station Pump, Car Wash Bay, OR out of fuel!
       let drivingPrompt = null;
       if (this.fuelEmpty) {
         drivingPrompt = {
           key: 'E',
-          label: 'น้ำมันหมด! เติมน้ำมันฉุกเฉิน (+40%)',
-          sublabel: 'บริการช่วยเหลือทางหลวง',
+          label: 'น้ำมันหมด! เติมฉุกเฉิน หรือเปิดมือถือ [M] เรียกส่งน้ำมัน',
+          sublabel: 'หรือใช้แกลลอนสำรองในกระเป๋า [I]',
         };
       } else {
         for (const h of hotspots) {
-          if (h.type === 'fuel') {
+          if (h.type === 'fuel' || h.type === 'carwash') {
             const d = this.root.position.distanceTo(h.position);
             if (d < h.radius + 3.0) {
-              this.nearbyFuelStation = true;
+              if (h.type === 'fuel') this.nearbyFuelStation = true;
+              if (h.type === 'carwash') this.nearbyCarWash = true;
               drivingPrompt = { key: 'E', label: h.label, sublabel: h.sublabel };
               break;
             }

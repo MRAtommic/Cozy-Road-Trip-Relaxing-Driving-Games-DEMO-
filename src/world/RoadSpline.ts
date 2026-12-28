@@ -14,7 +14,7 @@ export const WORLD_Z_MAX = 3400;
 export const ROAD_HALF_WIDTH = 5.6;
 
 export interface ZoneInfo {
-  id: 'home' | 'city' | 'market' | 'rest_stop' | 'mountain' | 'coast' | 'sunset_bay';
+  id: 'home' | 'city' | 'market' | 'rest_stop' | 'mountain' | 'coast' | 'fishing_village' | 'sunset_bay';
   name: string;
   sub: string;
 }
@@ -93,9 +93,29 @@ export function getTerrainHeight(x: number, z: number): number {
   const inMarketPad = z >= 245 && z <= 315 && x >= roadX - 16 && x <= roadX + 46;
   if (inMarketPad) return roadY;
 
-  // Zone 2 Rest Stop / Gas Station flat pad around Z in [385, 475], X on right/east of road
+  // Side-Road #1: Rice Paddy & Traditional Thai Stilt Village Lane (ซอยหมู่บ้านนาข้าว Z = 305..375, West!)
+  const inRiceVillagePad = z >= 302 && z <= 378 && x >= roadX - 66 && x <= roadX + 10;
+  if (inRiceVillagePad) return roadY;
+
+  // Zone 2 Rest Stop / Gas Station #1 flat pad around Z in [385, 475], X on right/east of road
   const inRestStopPad = z >= 380 && z <= 480 && x >= roadX - 16 && x <= roadX + 46;
   if (inRestStopPad) return roadY;
+
+  // Side-Road #2: Off-Road Hilltop Camp & Tea Terrace Turn-off (ลานกางเต็นท์ยอดดอย Z = 905..1065, West!)
+  const inHillCampPad = z >= 905 && z <= 1065 && x >= roadX - 48 && x <= roadX + 10;
+  if (inHillCampPad) return roadY;
+
+  // Gas Station #2 Foothill Community Station & Durian Stall (Z = 1330..1395, West!)
+  const inGas2Pad = z >= 1325 && z <= 1400 && x >= roadX - 38 && x <= roadX + 12;
+  if (inGas2Pad) return roadY;
+
+  // Zone 5 Fishing Village & Seafood Market (หมู่บ้านชาวประมง & สะพานปลา Z = 2225..2345!)
+  const inFishingVillagePad = z >= 2220 && z <= 2350 && x >= roadX - 34 && x <= roadX + 38;
+  if (inFishingVillagePad) return roadY;
+
+  // Gas Station #3 Coastal Service Station + Limestone Cliff Shrine (Z = 2675..2775!)
+  const inGas3Pad = z >= 2670 && z <= 2780 && x >= roadX - 42 && x <= roadX + 36;
+  if (inGas3Pad) return roadY;
 
   // Zone 5 Sunset Cape Overlook pad around Z in [3100, 3200]
   const inSunsetPad = z >= 3095 && z <= 3205 && x >= roadX - 24 && x <= roadX + 34;
@@ -174,8 +194,11 @@ export function getZoneAt(x: number, z: number): ZoneInfo {
   if (z < 1170) {
     return { id: 'mountain', name: 'ทางขึ้นภูเขาป่าสน', sub: 'ทางโค้งไต่ระดับ · จุดชมวิวผาสน' };
   }
-  if (z < 1850) {
+  if (z < 1900) {
     return { id: 'coast', name: 'ถนนเลียบชายทะเล · หาดทางไกล', sub: 'ท่าเรือตกปลา · ประภาคารปลายแหลม' };
   }
-  return { id: 'sunset_bay', name: 'อ่าวใต้ · แหลมชมตะวัน', sub: 'เส้นทางเลียบผาชายทะเล 3.4 กม.' };
+  if (z < 2520) {
+    return { id: 'fishing_village', name: 'หมู่บ้านชาวประมง · สะพานปลา', sub: 'ซีฟู้ดสด · คาเฟ่ไม้ไผ่ · ปั๊มหลอดชุมชน' };
+  }
+  return { id: 'sunset_bay', name: 'อ่าวใต้ · แหลมชมตะวัน', sub: 'ปั๊มชายทะเล · ศาลเจ้าผาหินปูน · เรือไปเกาะทางไกล' };
 }

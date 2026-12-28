@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getRoadCenterX, getRoadElevation, getTerrainHeight, ROAD_HALF_WIDTH } from '../world/RoadSpline';
+import { createCurveChevronSign, createRoadsideDistanceSign } from '../world/SignFactory';
 import { PBRMaterialSet } from '../world/Textures';
 import { displaceRockGeometry } from './Noise';
 
@@ -250,42 +251,13 @@ function buildThaiLongTailBoat(x: number, z: number): THREE.Group {
 }
 
 /**
- * Green Thai Highway Overhead/Roadside Distance Signboard
+ * Green Thai Highway Roadside Distance Signboard (Zero pole-through-text via SignFactory!)
  */
 function makeDistanceSign(z: number, lines: string[]): THREE.Group {
-  const g = new THREE.Group();
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 256;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#1e563b';
-  ctx.fillRect(0, 0, 512, 256);
-  ctx.strokeStyle = '#f2ece0';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(14, 14, 484, 228);
-  ctx.fillStyle = '#f6f2e9';
-  ctx.font = 'bold 34px "IBM Plex Sans Thai", sans-serif';
-  ctx.textAlign = 'left';
-  lines.forEach((ln, i) => {
-    ctx.fillText(ln, 44, 84 + i * 62);
-  });
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 });
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x454a50, metalness: 0.7, roughness: 0.4 });
-  const board = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.9, 0.12), mat);
-  board.position.y = 3.2;
-  for (const sx of [-1.2, 1.2]) {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 3.0, 6), poleMat);
-    p.position.set(sx, 1.5, 0);
-    g.add(p);
-  }
-  g.add(board);
-
+  const g = createRoadsideDistanceSign(lines);
   const rx = getRoadCenterX(z);
   const ry = getRoadElevation(z);
-  g.position.set(rx - ROAD_HALF_WIDTH - 2.6, ry, z);
+  g.position.set(rx - ROAD_HALF_WIDTH - 2.9, ry, z);
   return g;
 }
 
@@ -594,7 +566,7 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
     );
   }
 
-  // Mountain S-Curve Yellow/Black Chevron Signs (Z = 620..1120)
+  // Mountain S-Curve Yellow/Black Chevron Signs (Z = 620..1120 — Post strictly behind plate!)
   const chevTex = makeChevronTexture();
   const chevMat = new THREE.MeshStandardMaterial({
     map: chevTex,
@@ -606,11 +578,9 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
     const rx = getRoadCenterX(z);
     const ry = getRoadElevation(z);
     const side = z % 96 === 0 ? -1 : 1;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.0, 6), mats.darkSteel);
-    pole.position.set(rx + side * (ROAD_HALF_WIDTH + 1.55), ry + 1.0, z);
-    const sign = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.06), chevMat);
-    sign.position.set(rx + side * (ROAD_HALF_WIDTH + 1.55), ry + 1.75, z);
-    group.add(pole, sign);
+    const chev = createCurveChevronSign(chevMat);
+    chev.position.set(rx + side * (ROAD_HALF_WIDTH + 1.55), ry, z);
+    group.add(chev);
   }
 
   // Thai Roadside Wooden Resting Sala Pavilions (Rest Stop edge + Coastal promenade!) + solid colliders!
@@ -652,9 +622,10 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
     }
   }
 
-  // Green Thai Highway Distance Signboards
+  // Green Thai Highway Distance Signboards across the full 3.4 km route!
   group.add(makeDistanceSign(260, ['↑ วัดผาสนธรรมาราม   0.3 กม.', '↑ จุดชมวิวผาสน       0.6 กม.', '↑ หาดทางไกล         1.3 กม.']));
-  group.add(makeDistanceSign(700, ['↑ จุดชมวิวผาสน       0.2 กม.', '↑ แหลมประภาคาร      0.9 กม.']));
+  group.add(makeDistanceSign(700, ['↑ ดอยหมอกคาเฟ่      0.2 กม.', '↑ ปั๊มน้ำมันชุมชน #2   0.7 กม.', '↑ แหลมประภาคาร      0.9 กม.']));
+  group.add(makeDistanceSign(1920, ['↑ หมู่บ้านชาวประมง    0.4 กม.', '↑ ปั๊มชายทะเล #3     0.8 กม.', '↑ แหลมชมตะวัน       1.2 กม.']));
 
   // Continuous W-Beam Steel Mountain Guardrail Rails along Zone 3 S-Curves (Z = 600..1130)
   const wBeamMat = new THREE.MeshStandardMaterial({ color: 0x9aa2a8, metalness: 0.68, roughness: 0.42 });

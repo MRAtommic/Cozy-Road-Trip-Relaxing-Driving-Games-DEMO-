@@ -301,6 +301,7 @@ export function buildCustomAccessories(vehicleId: VehicleId, cfg: VehicleCustomC
 export interface CockpitRig {
   group: THREE.Group;
   steeringPivot: THREE.Group;
+  wiperPivots: THREE.Group[];
   phoneScreenMesh: THREE.Mesh;
   radioScreenMesh: THREE.Mesh | null;
   radioCanvas: HTMLCanvasElement | null;
@@ -309,6 +310,93 @@ export interface CockpitRig {
   mirrorRightMat: THREE.ShaderMaterial;
   mirrorCenterMat: THREE.ShaderMaterial;
   isMoto: boolean;
+}
+
+/**
+ * Iconic Thai 3-Wheel Touring Tuk-Tuk (ตุ๊กตุ๊กซิ่งแต่งทัวร์ริ่ง! Royal Blue + Yellow Trim + Chrome Roof Bars + Dual Headlights!)
+ */
+export function buildProceduralTukTuk(): THREE.Group {
+  const root = new THREE.Group();
+  root.name = 'Vehicle_TukTuk';
+
+  const paintMat = new THREE.MeshStandardMaterial({
+    name: 'CarPaint_TukTuk',
+    color: 0x1b4c8c,
+    metalness: 0.42,
+    roughness: 0.24,
+  });
+  const yellowTrim = new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.35, metalness: 0.2 });
+  const roofCanvas = new THREE.MeshStandardMaterial({ color: 0x263240, roughness: 0.85 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd8dde2, metalness: 0.9, roughness: 0.18 });
+  const seatMat = new THREE.MeshStandardMaterial({ color: 0x9c2820, roughness: 0.65 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x181a1d, roughness: 0.88 });
+  const rimMat = new THREE.MeshStandardMaterial({ name: 'Metal_Rim', color: 0xb4bac2, metalness: 0.85, roughness: 0.24 });
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xfff4d8, emissive: 0xffe8b0, emissiveIntensity: 0.5 });
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0x9c1614, emissive: 0xd91a16, emissiveIntensity: 0.4 });
+
+  // Lower body tub + front rounded shield nose
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.56, 2.7), paintMat);
+  base.position.set(0, 0.64, -0.05);
+  base.name = 'Chassis_Body';
+  root.add(base);
+
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.14, 2.74), yellowTrim);
+  stripe.position.set(0, 0.72, -0.05);
+  root.add(stripe);
+
+  const nose = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.62, 0.95, 14, 1, false, -Math.PI / 2, Math.PI), paintMat);
+  nose.position.set(0, 0.86, 1.25);
+  root.add(nose);
+
+  // Open-air Chrome Canopy Posts & Iconic Tuk-Tuk Roof!
+  for (const [px, pz] of [[-0.64, -1.32], [0.64, -1.32], [-0.58, 0.45], [0.58, 0.45]]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.25, 8), chromeMat);
+    post.position.set(px, 1.52, pz);
+    root.add(post);
+  }
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.12, 2.6), roofCanvas);
+  roof.position.set(0, 2.15, -0.2);
+  roof.name = 'Chassis_RoofCap';
+  root.add(roof);
+
+  // Red Vinyl Passenger Bench & Driver Seat
+  const rearSeat = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.28, 0.62), seatMat);
+  rearSeat.position.set(0, 0.95, -0.88);
+  const rearBack = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.62, 0.16), seatMat);
+  rearBack.position.set(0, 1.32, -1.2);
+  root.add(rearSeat, rearBack);
+
+  // Iconic Round Tuk-Tuk Headlights & Tail Lights
+  for (const lx of [-0.36, 0.36]) {
+    const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 12), headMat);
+    hl.rotation.x = Math.PI / 2;
+    hl.position.set(lx, 0.88, 1.56);
+    hl.name = lx < 0 ? 'Light_Head_R' : 'Light_Head_L';
+    root.add(hl);
+
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.08), tailMat);
+    tl.position.set(lx * 1.4, 0.78, -1.42);
+    tl.name = lx < 0 ? 'Light_Tail_R' : 'Light_Tail_L';
+    root.add(tl);
+  }
+
+  // 3 Wheels: 1 Front Center + 2 Rear
+  const makeWheel = (name: string, x: number, z: number) => {
+    const wg = new THREE.Group();
+    wg.name = name;
+    wg.position.set(x, 0.32, z);
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.18, 16), tireMat);
+    tire.rotation.z = Math.PI / 2;
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.2, 12), rimMat);
+    rim.rotation.z = Math.PI / 2;
+    wg.add(tire, rim);
+    root.add(wg);
+  };
+  makeWheel('Wheel_FL', 0, 1.28);
+  makeWheel('Wheel_RL', -0.68, -0.92);
+  makeWheel('Wheel_RR', 0.68, -0.92);
+
+  return root;
 }
 
 /**
@@ -563,6 +651,7 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     return {
       group,
       steeringPivot,
+      wiperPivots: [],
       phoneScreenMesh,
       radioScreenMesh: null,
       radioCanvas: null,
@@ -1021,9 +1110,27 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   phoneScreenMesh.name = 'CockpitPhoneScreen';
   phoneCradle.add(phoneScreenMesh);
 
+  // 4. Working Animated 3D Windshield Wipers mounted cleanly at the base of the windshield!
+  const wiperPivots: THREE.Group[] = [];
+  const wiperMat = new THREE.MeshStandardMaterial({ color: 0x14171a, roughness: 0.55, metalness: 0.4 });
+  for (const wx of [-0.14, 0.48]) {
+    const wp = new THREE.Group();
+    wp.position.set(wx, -0.25, 0.72);
+    wp.rotation.x = -0.38; // tilt parallel to backward-sloped windshield
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.48, 0.012), wiperMat);
+    arm.position.set(0, 0.24, 0);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.34, 0.018), wiperMat);
+    blade.position.set(0, 0.34, 0.004);
+    wp.add(arm, blade);
+    wp.rotation.z = -1.22; // parked neatly flat along lower windshield cowl
+    group.add(wp);
+    wiperPivots.push(wp);
+  }
+
   return {
     group,
     steeringPivot,
+    wiperPivots,
     phoneScreenMesh,
     radioScreenMesh,
     radioCanvas,

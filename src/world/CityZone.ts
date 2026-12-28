@@ -3,6 +3,7 @@ import { PBRMaterialSet } from './Textures';
 import { spawnModel } from './ModelLibrary';
 import { buildInstancedTrees } from './Trees';
 import { buildTraditionalThaiHouse, createThaiSpiritHouse } from './ThaiLandmarks';
+import { createOverheadGantrySign } from './SignFactory';
 
 export interface CityZoneResult {
   group: THREE.Group;
@@ -671,32 +672,49 @@ export function buildCityZone(mats: PBRMaterialSet): CityZoneResult {
     }
   }
 
-  // 5. Highway Exit Overhead Gantry Sign at Z = 212
-  const gantry = new THREE.Group();
-  for (const sx of [-7.4, 7.4]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 7.6, 12), mats.darkSteel);
-    leg.position.set(sx, 3.8, 0);
-    leg.castShadow = true;
-    gantry.add(leg);
-  }
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(15.4, 0.28, 0.28), mats.darkSteel);
-  beam.position.set(0, 7.3, 0);
-  gantry.add(beam);
-
-  const exitTex = makeSignTexture('#1e563b', '#f2ece0', 'ทางหลวง 104 · ออกจากเมือง', '↑ ภูเขาป่าสน  ·  ชายทะเล');
-  const signBoard = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.0, 0.16), [
-    mats.darkSteel,
-    mats.darkSteel,
-    mats.darkSteel,
-    mats.darkSteel,
-    new THREE.MeshStandardMaterial({ map: exitTex, roughness: 0.42 }),
-    new THREE.MeshStandardMaterial({ map: exitTex, roughness: 0.42 }),
-  ]);
-  signBoard.position.set(0, 6.75, 0);
-  signBoard.castShadow = true;
-  gantry.add(signBoard);
+  // 5. Highway Exit Overhead Gantry Sign at Z = 212 (Zero beam-through-text via SignFactory!)
+  const gantry = createOverheadGantrySign(
+    'ทางหลวง 104 · ออกจากเมือง',
+    '↑ ตลาดสด · วัดผาสน · ภูเขา · ชายทะเล'
+  );
   gantry.position.set(0, 0, 212);
   group.add(gantry);
+
+  // 5b. Classic Thai Red Postbox & Street-Food Noodle Cart with Rainbow Umbrella on City Sidewalk!
+  const postBox = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 0.24, 1.15, 10),
+    new THREE.MeshStandardMaterial({ color: 0xc2271d, roughness: 0.4 })
+  );
+  postBox.position.set(-7.6, 0.65, 29);
+  const postTop = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0xc2271d, roughness: 0.4 })
+  );
+  postTop.position.set(-7.6, 1.22, 29);
+  group.add(postBox, postTop);
+
+  // Thai Street-Food Cart (รถเข็นก๋วยเตี๋ยว/ลูกชิ้นปิ้ง + ร่มแม่ค้า) outside Mini-Mart!
+  const cart = new THREE.Group();
+  const cartBody = new THREE.Mesh(
+    new THREE.BoxGeometry(1.15, 0.92, 1.75),
+    new THREE.MeshStandardMaterial({ color: 0x26658c, roughness: 0.55 })
+  );
+  cartBody.position.y = 0.72;
+  const glassCase = new THREE.Mesh(
+    new THREE.BoxGeometry(0.65, 0.62, 0.85),
+    new THREE.MeshStandardMaterial({ color: 0xdff2fa, transparent: true, opacity: 0.55, roughness: 0.15 })
+  );
+  glassCase.position.set(0.18, 1.48, 0.35);
+  const umbPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.5, 6), mats.darkSteel);
+  umbPole.position.set(0, 1.45, -0.35);
+  const umbCanopy = new THREE.Mesh(
+    new THREE.ConeGeometry(1.45, 0.55, 8),
+    new THREE.MeshStandardMaterial({ color: 0xd94832, roughness: 0.7 })
+  );
+  umbCanopy.position.set(0, 2.65, -0.35);
+  cart.add(cartBody, glassCase, umbPole, umbCanopy);
+  cart.position.set(-8.6, 0.08, 46);
+  group.add(cart);
 
   // 6. FAST INSTANCED SUBURBAN TREES (Zero lag, replaces 118MB jacaranda_tree!)
   const shadeSpots = [

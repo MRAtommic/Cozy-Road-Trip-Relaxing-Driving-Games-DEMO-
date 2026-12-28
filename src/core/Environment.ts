@@ -103,7 +103,12 @@ export class WorldEnvironment {
 
   private activeShadowD = 56;
 
-  public update(timeHours: number, focusPos: THREE.Vector3, isDriving = true): void {
+  public update(
+    timeHours: number,
+    focusPos: THREE.Vector3,
+    isDriving = true,
+    weather: 'sunny' | 'cloudy' | 'rain' | 'mist' = 'sunny'
+  ): void {
     // Tight dynamic shadow frustum: crisp close shadows on foot (d=28), wider vista while driving (d=58)!
     const wantD = isDriving ? 58 : 28;
     if (Math.abs(this.activeShadowD - wantD) > 2) {
@@ -143,17 +148,30 @@ export class WorldEnvironment {
     if (daylight < 0.15) {
       this.cSunTmp.lerp(this.cMoon, 1 - daylight / 0.15);
     }
+    const weatherDim = weather === 'rain' ? 0.55 : weather === 'cloudy' ? 0.72 : weather === 'mist' ? 0.82 : 1.0;
     this.sunLight.color.copy(this.cSunTmp);
-    this.sunLight.intensity = daylight > 0.05 ? 1.1 + daylight * 2.4 : 0.38;
+    this.sunLight.intensity = (daylight > 0.05 ? 1.1 + daylight * 2.4 : 0.38) * weatherDim;
 
-    this.fillLight.intensity = 0.16 + daylight * 0.56;
-    this.hemiLight.intensity = 0.28 + daylight * 0.72;
+    this.fillLight.intensity = (0.16 + daylight * 0.56) * (weather === 'rain' ? 1.1 : 1.0);
+    this.hemiLight.intensity = (0.28 + daylight * 0.72) * (weather === 'rain' ? 0.88 : 1.0);
 
+    const weatherFogTint =
+      weather === 'rain'
+        ? new THREE.Color(0x52616e)
+        : weather === 'mist'
+        ? new THREE.Color(0xdce6eb)
+        : weather === 'cloudy'
+        ? new THREE.Color(0x9caab8)
+        : null;
     this.fog.color
       .copy(this.cDayFog)
       .lerp(this.cGoldenFog, golden * 0.75)
       .lerp(this.cNightFog, 1 - daylight);
-    this.fog.density = 0.00085 + golden * 0.0003 + (1 - daylight) * 0.0018;
+    if (weatherFogTint) {
+      this.fog.color.lerp(weatherFogTint, weather === 'mist' ? 0.58 : 0.45);
+    }
+    const extraFog = weather === 'mist' ? 0.0028 : weather === 'rain' ? 0.0018 : weather === 'cloudy' ? 0.0005 : 0;
+    this.fog.density = 0.00085 + golden * 0.0003 + (1 - daylight) * 0.0018 + extraFog;
 
     const isNight = timeHours >= 19.3 || timeHours < 5.6;
     const isSunset = !isNight && (timeHours >= 16.0 || timeHours < 7.2);

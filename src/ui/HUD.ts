@@ -12,7 +12,9 @@ import {
   TRIP_MISSIONS,
   UPGRADE_PRICES,
   VEHICLE_CATALOG,
+  VEHICLE_PRICES,
   VehicleId,
+  WeatherMode,
 } from '../state/gameStore';
 import { MAP_DESTINATIONS, PhoneGPSController } from './PhoneMap';
 
@@ -211,6 +213,7 @@ export class GameHUD {
   private onNextRadio?: () => void;
   private onGrillVisual?: (active: boolean, rawHex?: number, progress?: number) => void;
   private onPlaySizzle?: () => void;
+  private onPlayGuitar?: () => void;
   private onToggleCruise?: () => void;
   private onToggleHazard?: () => void;
   private radioPillEl!: HTMLElement;
@@ -243,6 +246,8 @@ export class GameHUD {
   private masterValEl!: HTMLElement;
   private engineValEl!: HTMLElement;
   private muteCheck!: HTMLInputElement;
+  private sandboxCheck!: HTMLInputElement;
+  private weatherBtns!: NodeListOf<HTMLButtonElement>;
 
   private shopCart: Record<string, number> = {};
   private lastChecklistSignature = '';
@@ -284,10 +289,12 @@ export class GameHUD {
 
   public setCampGrillCallbacks(
     onGrillVisual: (active: boolean, rawHex?: number, progress?: number) => void,
-    onPlaySizzle: () => void
+    onPlaySizzle: () => void,
+    onPlayGuitar?: () => void
   ): void {
     this.onGrillVisual = onGrillVisual;
     this.onPlaySizzle = onPlaySizzle;
+    this.onPlayGuitar = onPlayGuitar;
   }
 
   public setDriveAssistCallbacks(onCruise: () => void, onHazard: () => void): void {
@@ -334,6 +341,7 @@ export class GameHUD {
           <h1 class="title-heading">ทางไกล</h1>
           <div class="vehicle-tabs">
             <button class="veh-tab active" data-veh="pickup">รถกระบะ</button>
+            <button class="veh-tab" data-veh="tuktuk">ตุ๊กตุ๊ก</button>
             <button class="veh-tab" data-veh="campervan">รถบ้าน</button>
             <button class="veh-tab" data-veh="sedan">รถเก๋ง</button>
             <button class="veh-tab" data-veh="van">รถตู้</button>
@@ -565,9 +573,13 @@ export class GameHUD {
                 <div style="font-size:11.5px; color:rgba(242,236,224,0.65); margin:8px 0 10px;">
                   แตะสถานที่ด้านล่าง หรือคลิกบนแผนที่เพื่อปักหมุดนำทาง
                 </div>
-                <div class="phone-dest-list" id="phone-dest-list"></div>
+                <div class="phone-dest-list" id="phone-dest-list" style="max-height:290px; overflow-y:auto;"></div>
               </div>
-              <button class="phone-clear-btn" id="phone-clear-pin">ยกเลิกหมุดนำทาง</button>
+              <div style="display:flex; flex-direction:column; gap:6px;">
+                <button class="btn-checkout" id="phone-job-btn" style="margin-top:0; padding:8px 10px; font-size:12.5px;">รับงานส่งของ/รับส่งชาวบ้าน (+฿)</button>
+                <button class="phone-clear-btn" id="phone-fuel-rescue" style="border-color:#e6a23c; color:#f4d37e;">เรียกพี่วินส่งน้ำมัน (+45% · ฿150)</button>
+                <button class="phone-clear-btn" id="phone-clear-pin">ยกเลิกหมุดนำทาง</button>
+              </div>
             </div>
           </div>
         </div>
@@ -590,6 +602,18 @@ export class GameHUD {
               <button class="q-btn" data-q="low">ต่ำ (ลื่นสุด)</button>
               <button class="q-btn" data-q="medium">กลาง</button>
               <button class="q-btn" data-q="high">สูง (เงาชัด)</button>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="setting-label">
+              <span>สภาพอากาศ (Weather)</span>
+            </div>
+            <div class="quality-seg" style="grid-template-columns: repeat(4, 1fr);">
+              <button class="q-btn w-btn" data-w="sunny">แดดใส</button>
+              <button class="q-btn w-btn" data-w="cloudy">เมฆครึ้ม</button>
+              <button class="q-btn w-btn" data-w="rain">ฝนตก</button>
+              <button class="q-btn w-btn" data-w="mist">หมอกดอย</button>
             </div>
           </div>
 
@@ -644,6 +668,10 @@ export class GameHUD {
             <label class="mute-toggle">
               <input type="checkbox" id="check-mute" />
               <span>ปิดเสียงทั้งหมด</span>
+            </label>
+            <label class="mute-toggle" style="margin-top:6px;">
+              <input type="checkbox" id="check-sandbox" />
+              <span>ปลดล็อกรถทุกคันฟรี (โหมด Sandbox)</span>
             </label>
           </div>
 
@@ -814,6 +842,23 @@ export class GameHUD {
     this.masterValEl = document.getElementById('val-master')!;
     this.engineValEl = document.getElementById('val-engine')!;
     this.muteCheck = document.getElementById('check-mute') as HTMLInputElement;
+    this.sandboxCheck = document.getElementById('check-sandbox') as HTMLInputElement;
+    this.weatherBtns = this.root.querySelectorAll<HTMLButtonElement>('[data-w]');
+    this.weatherBtns.forEach((b) => {
+      b.addEventListener('click', () => {
+        gameStore.getState().setWeather(b.dataset.w as WeatherMode);
+      });
+    });
+    this.sandboxCheck.addEventListener('change', () => {
+      gameStore.getState().updateSettings({ sandboxFreeVehicles: this.sandboxCheck.checked });
+    });
+    document.getElementById('phone-job-btn')!.addEventListener('click', () => {
+      gameStore.getState().startDeliveryJob();
+      gameStore.getState().closeModal();
+    });
+    document.getElementById('phone-fuel-rescue')!.addEventListener('click', () => {
+      gameStore.getState().callMobileFuelRescue();
+    });
 
     document.getElementById('btn-title-fs')!.addEventListener('click', () => toggleFullscreenMode());
     document.getElementById('btn-hud-fs')!.addEventListener('click', () => toggleFullscreenMode());
@@ -969,14 +1014,15 @@ export class GameHUD {
           SHOP_CATALOG.find((x) => x.id === entry.itemId) ??
           MARKET_CATALOG.find((x) => x.id === entry.itemId);
         if (!def) return '';
-          const usable = !!(def.hungerGain || def.thirstGain || def.energyGain);
+          const isJerry = def.id === 'jerry_can';
+          const usable = !!(def.hungerGain || def.thirstGain || def.energyGain || isJerry);
           return `
             <div class="bag-item">
               <div>
                 <div style="font-size:13px; font-weight:700;">${def.name} <span style="font-family:var(--font-mono); color:#1e563b;">x${entry.qty}</span></div>
                 <div style="font-size:11px; color:#5a5f64;">${def.desc}</div>
               </div>
-              ${usable ? `<button class="bag-use-btn" data-use="${def.id}">ทาน / ดื่ม</button>` : `<span style="font-size:11px; color:#6b7075;">วัตถุดิบ</span>`}
+              ${usable ? `<button class="bag-use-btn" data-use="${def.id}">${isJerry ? 'เติม +35%' : 'ทาน / ดื่ม'}</button>` : `<span style="font-size:11px; color:#6b7075;">วัตถุดิบ</span>`}
             </div>`;
         })
         .join('');
@@ -991,11 +1037,17 @@ export class GameHUD {
     const cDone = s.visitedLandmarks.includes('coastal_lighthouse');
     const tDone = s.visitedLandmarks.includes('thai_temple');
     const bDone = s.visitedLandmarks.includes('sunset_bay');
+    const rDone = s.visitedLandmarks.includes('rice_village');
+    const hDone = s.visitedLandmarks.includes('hilltop_camp');
+    const kDone = s.visitedLandmarks.includes('koh_tangklai');
     this.bagStampsEl.innerHTML = `
+      <span class="stamp-pill ${rDone ? 'stamped' : ''}">${rDone ? '✓ ' : ''}หมู่บ้านทุ่งนา</span>
       <span class="stamp-pill ${tDone ? 'stamped' : ''}">${tDone ? '✓ ' : ''}วัดผาสนธรรมาราม</span>
       <span class="stamp-pill ${mDone ? 'stamped' : ''}">${mDone ? '✓ ' : ''}จุดชมวิวผาสน</span>
+      <span class="stamp-pill ${hDone ? 'stamped' : ''}">${hDone ? '✓ ' : ''}แคมป์ยอดดอย</span>
       <span class="stamp-pill ${cDone ? 'stamped' : ''}">${cDone ? '✓ ' : ''}แหลมประภาคาร</span>
-      <span class="stamp-pill ${bDone ? 'stamped' : ''}">${bDone ? '✓ ' : ''}แหลมชมตะวัน อ่าวใต้</span>
+      <span class="stamp-pill ${bDone ? 'stamped' : ''}">${bDone ? '✓ ' : ''}อ่าวใต้</span>
+      <span class="stamp-pill ${kDone ? 'stamped' : ''}">${kDone ? '✓ ' : ''}เกาะทางไกล</span>
     `;
 
     if (s.photos.length === 0) {
@@ -1016,10 +1068,11 @@ export class GameHUD {
   private renderGarageModal(s: GameState): void {
     const c = s.custom;
     const vehBtns = (Object.keys(VEHICLE_CATALOG) as VehicleId[])
-      .map(
-        (id) =>
-          `<button class="g-chip ${s.selectedVehicleId === id ? 'active' : ''}" data-gveh="${id}">${VEHICLE_CATALOG[id].shortLabel}</button>`
-      )
+      .map((id) => {
+        const owned = s.ownedVehicles.includes(id) || s.settings.sandboxFreeVehicles || VEHICLE_PRICES[id] === 0;
+        const priceTag = owned ? '' : ` · ฿${VEHICLE_PRICES[id].toLocaleString()}`;
+        return `<button class="g-chip ${s.selectedVehicleId === id ? 'active' : ''}" data-gveh="${id}">${VEHICLE_CATALOG[id].shortLabel}${priceTag}</button>`;
+      })
       .join('');
 
     const paintDots = PAINT_SWATCHES.map(
@@ -1049,7 +1102,7 @@ export class GameHUD {
 
     this.garageBodyEl.innerHTML = `
       <div class="g-sec">
-        <div class="g-label">เลือกรถ (5 รุ่น)</div>
+        <div class="g-label">โชว์รูมรถ (6 รุ่น · ซื้อด้วย ฿ หรือเปิดโหมดฟรีในตั้งค่า)</div>
         <div class="g-chips">${vehBtns}</div>
       </div>
       <div class="g-sec">
@@ -1185,9 +1238,10 @@ export class GameHUD {
           <button class="bag-use-btn" data-cook="noodle" ${noodleQty <= 0 ? 'disabled style="opacity:0.38"' : ''}>ต้มเดือด</button>
         </div>
       </div>
-      <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
-        <button class="modal-close-btn" id="btn-camp-night" style="flex:1; color:#1b1e22; border-color:rgba(27,30,34,0.28);">ข้ามเป็นค่ำ 21:00 น.</button>
-        <button class="modal-close-btn" id="btn-camp-morning" style="flex:1; color:#1b1e22; border-color:rgba(27,30,34,0.28);">ข้ามเป็นเช้า 06:30 น.</button>
+      <div style="display:flex; gap:6px; margin-top:10px; flex-wrap:wrap;">
+        <button class="modal-close-btn" id="btn-camp-guitar" style="flex:1; color:#1e563b; border-color:#1e563b; font-weight:700;">ดีดกีตาร์หน้ากองไฟ</button>
+        <button class="modal-close-btn" id="btn-camp-night" style="flex:1; color:#1b1e22; border-color:rgba(27,30,34,0.28);">ค่ำ 21:00 น.</button>
+        <button class="modal-close-btn" id="btn-camp-morning" style="flex:1; color:#1b1e22; border-color:rgba(27,30,34,0.28);">เช้า 06:30 น.</button>
       </div>
     `;
 
@@ -1225,6 +1279,10 @@ export class GameHUD {
         gameStore.getState().cookMeal(b.dataset.cook as 'bbq' | 'noodle');
       });
     });
+    document.getElementById('btn-camp-guitar')?.addEventListener('click', () => {
+      this.onPlayGuitar?.();
+      gameStore.getState().showToast('ดีดกีตาร์โปร่งหน้ากองไฟ...', 'บรรยากาศอบอุ่นใจสุด ๆ ฟังเพลินกลางธรรมชาติ!');
+    });
     document.getElementById('btn-camp-night')?.addEventListener('click', () => {
       gameStore.getState().setTimeOfDay(21.0);
       this.renderCookModal(gameStore.getState());
@@ -1252,6 +1310,8 @@ export class GameHUD {
       this.colorPresetBtns.forEach((b) =>
         b.classList.toggle('active', b.dataset.cp === s.settings.colorPreset)
       );
+      this.weatherBtns.forEach((b) => b.classList.toggle('active', b.dataset.w === s.weather));
+      this.sandboxCheck.checked = !!s.settings.sandboxFreeVehicles;
       const qLabel =
         s.settings.graphics === 'low' ? 'ต่ำ' : s.settings.graphics === 'medium' ? 'กลาง' : 'สูง';
       const qDesc = document.getElementById('q-desc');
@@ -1430,7 +1490,17 @@ export class GameHUD {
       s.photos.length;
 
     const garageSig =
-      s.selectedVehicleId + '|' + s.money + '|' + s.ownedParts.join(',') + '|' + JSON.stringify(s.custom);
+      s.selectedVehicleId +
+      '|' +
+      s.money +
+      '|' +
+      s.ownedVehicles.join(',') +
+      '|' +
+      String(s.settings.sandboxFreeVehicles) +
+      '|' +
+      s.ownedParts.join(',') +
+      '|' +
+      JSON.stringify(s.custom);
 
     if ((s.activeModal === 'shop' || s.activeModal === 'market') && this.lastModalState !== s.activeModal) {
       this.shopCart = {};
