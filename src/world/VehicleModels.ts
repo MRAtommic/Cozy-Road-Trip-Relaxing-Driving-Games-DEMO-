@@ -302,24 +302,104 @@ export interface CockpitRig {
   group: THREE.Group;
   steeringPivot: THREE.Group;
   phoneScreenMesh: THREE.Mesh;
-  mirrorLeftMat: THREE.MeshBasicMaterial;
-  mirrorRightMat: THREE.MeshBasicMaterial;
-  mirrorCenterMat: THREE.MeshBasicMaterial;
+  mirrorLeftMat: THREE.ShaderMaterial;
+  mirrorRightMat: THREE.ShaderMaterial;
+  mirrorCenterMat: THREE.ShaderMaterial;
   isMoto: boolean;
 }
 
 /**
- * Helper: Creates a horizontally-flipped UV PlaneGeometry so a rear-facing RenderTarget
- * behaves like a TRUE optical mirror (left behind = left side of mirror, right behind = right side!).
+ * Rounded beveled automotive mirror housing geometry (replaces ugly sharp BoxGeometry!)
  */
-function createMirrorPlaneGeo(w: number, h: number): THREE.PlaneGeometry {
-  const geo = new THREE.PlaneGeometry(w, h);
-  const uv = geo.attributes.uv;
-  for (let i = 0; i < uv.count; i++) {
-    uv.setX(i, 1 - uv.getX(i));
-  }
-  uv.needsUpdate = true;
+function createRoundedMirrorHousing(w: number, h: number, depth: number, r: number): THREE.ExtrudeGeometry {
+  const s = new THREE.Shape();
+  const hw = w / 2;
+  const hh = h / 2;
+  s.moveTo(-hw + r, -hh);
+  s.lineTo(hw - r, -hh);
+  s.quadraticCurveTo(hw, -hh, hw, -hh + r);
+  s.lineTo(hw, hh - r);
+  s.quadraticCurveTo(hw, hh, hw - r, hh);
+  s.lineTo(-hw + r, hh);
+  s.quadraticCurveTo(-hw, hh, -hw, hh - r);
+  s.lineTo(-hw, -hh + r);
+  s.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth,
+    bevelEnabled: true,
+    bevelSegments: 2,
+    steps: 1,
+    bevelSize: 0.004,
+    bevelThickness: 0.004,
+  });
+  geo.translate(0, 0, -depth / 2);
   return geo;
+}
+
+/**
+ * Custom GLSL Automotive Optical Mirror Glass Shader:
+ * - True horizontally flipped reflection (left behind = left side of mirror!)
+ * - Subtle convex barrel lens curvature on side mirrors (wider realistic blind-spot view)
+ * - Soft recessed bezel inner shadow (looks deeply inset inside housing, NOT a flat sticker!)
+ * - Subtle silver-blue automotive anti-glare tint + faint diagonal clearcoat glass sheen
+ */
+function createAutomotiveMirrorMaterial(convexStrength = 0.0): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    toneMapped: true,
+    uniforms: {
+      tMirror: { value: null },
+      uConvex: { value: convexStrength },
+      uTint: { value: new THREE.Color(0xdbe5ec) },
+      uSheen: { value: 0.08 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tMirror;
+      uniform float uConvex;
+      uniform vec3 uTint;
+      uniform float uSheen;
+      varying vec2 vUv;
+
+      void main() {
+        // Horizontal flip so mirror behaves optically true (left behind -> left of mirror)
+        vec2 uv = vec2(1.0 - vUv.x, vUv.y);
+
+        // Subtle convex distortion for realistic wide-angle side mirrors
+        vec2 c = uv * 2.0 - 1.0;
+        float r2 = dot(c, c);
+        uv = (c * (1.0 + uConvex * r2)) * 0.5 + 0.5;
+
+        // Soft rounded-rect edge mask & recessed rubber bezel inner AO shadow
+        vec2 edge = abs(vUv * 2.0 - 1.0);
+        float borderDist = max(edge.x, edge.y);
+        float innerAO = 1.0 - smoothstep(0.76, 1.0, borderDist) * 0.42;
+
+        vec3 col = texture2D(tMirror, clamp(uv, 0.002, 0.998)).rgb;
+
+        // Cool automotive anti-glare silvered mirror tint + subtle luminance polish
+        col *= uTint;
+
+        // Faint diagonal clearcoat glass reflection sheen band
+        float diag = smoothstep(0.32, 0.52, vUv.x * 0.65 + vUv.y * 0.55) * (1.0 - smoothstep(0.54, 0.72, vUv.x * 0.65 + vUv.y * 0.55));
+        col += vec3(0.92, 0.96, 1.0) * diag * uSheen;
+
+        // Apply recessed rim darkening
+        col *= innerAO;
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+}
+
+function createMirrorPlaneGeo(w: number, h: number): THREE.PlaneGeometry {
+  return new THREE.PlaneGeometry(w, h);
 }
 
 /**
@@ -344,10 +424,10 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   const phoneBodyMat = pbr.titaniumBezel;
   const screenMat = new THREE.MeshBasicMaterial({ map: gpsTexture, toneMapped: false });
 
-  // Dedicated real-time RenderTarget mirror materials (textures assigned by VehicleController!)
-  const mirrorLeftMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const mirrorRightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const mirrorCenterMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  // Optical Automotive Mirror Glass Shaders (flat center rearview + slight convex wide-angle side mirrors!)
+  const mirrorLeftMat = createAutomotiveMirrorMaterial(0.08);
+  const mirrorRightMat = createAutomotiveMirrorMaterial(0.06);
+  const mirrorCenterMat = createAutomotiveMirrorMaterial(0.0);
 
   const steeringPivot = new THREE.Group();
   let phoneScreenMesh: THREE.Mesh;
@@ -457,55 +537,71 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     group.add(louver);
   }
 
-  // Right A-Pillar clad in Matte Alcantara Microsuede + Left A-Pillar framing
-  const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.72, 0.08), pbr.alcantaraPillar);
-  rightPillar.position.set(-0.52, 0.02, 0.56);
+  // Right & Left A-Pillars + Upper Windshield Roof Header Trim (so ALL 3 mirrors anchor naturally to the car frame!)
+  const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.74, 0.085), pbr.alcantaraPillar);
+  rightPillar.position.set(-0.54, 0.02, 0.56);
   rightPillar.rotation.x = 0.36;
   group.add(rightPillar);
 
-  // 1) REAL WORKING Center Rearview Mirror (กระจกมองหลังตรงกลาง — wide panoramic view behind vehicle!)
-  const mirrorStem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.09, 8), clampMat);
-  mirrorStem.position.set(0.30, 0.255, 0.49);
+  const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.76, 0.085), pbr.alcantaraPillar);
+  leftPillar.position.set(0.68, 0.02, 0.62);
+  leftPillar.rotation.x = 0.36;
+  group.add(leftPillar);
+
+  const roofHeader = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.065, 0.14), pbr.alcantaraPillar);
+  roofHeader.position.set(0.08, 0.325, 0.51);
+  group.add(roofHeader);
+
+  // 1) REAL WORKING Center Rearview Mirror (anchored to upper roof header stem, rounded beveled housing!)
+  const mountPad = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.014, 12), clampMat);
+  mountPad.position.set(0.28, 0.295, 0.495);
+  group.add(mountPad);
+
+  const mirrorStem = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.009, 0.11, 8), silverMat);
+  mirrorStem.position.set(0.28, 0.245, 0.486);
+  mirrorStem.rotation.x = 0.2;
   group.add(mirrorStem);
 
   const centerMirror = new THREE.Group();
-  centerMirror.position.set(0.30, 0.195, 0.475);
+  centerMirror.position.set(0.28, 0.195, 0.475);
   centerMirror.lookAt(0, 0, 0);
   group.add(centerMirror);
 
-  centerMirror.add(new THREE.Mesh(new THREE.BoxGeometry(0.245, 0.082, 0.022), dashMat));
-  const cGlass = new THREE.Mesh(createMirrorPlaneGeo(0.228, 0.066), mirrorCenterMat);
-  cGlass.position.z = 0.012;
+  centerMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.245, 0.080, 0.020, 0.014), dashMat));
+  const cGlass = new THREE.Mesh(createMirrorPlaneGeo(0.228, 0.064), mirrorCenterMat);
+  cGlass.position.z = 0.0145;
   centerMirror.add(cGlass);
 
-  // 2) REAL WORKING Right Side Mirror (กระจกมองข้างขวา — driver side!)
-  const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.024, 0.032), dashMat);
-  rArm.position.set(-0.46, -0.072, 0.56);
+  // 2) REAL WORKING Right Side Mirror (anchored cleanly to Right Door Triangle beside Right A-Pillar!)
+  const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.028, 0.036), dashMat);
+  rArm.position.set(-0.56, -0.092, 0.56);
+  rArm.rotation.z = -0.18;
   group.add(rArm);
 
   const rightMirror = new THREE.Group();
-  rightMirror.position.set(-0.415, -0.048, 0.545);
+  rightMirror.position.set(-0.485, -0.062, 0.55);
   rightMirror.lookAt(0, 0, 0);
   group.add(rightMirror);
 
-  rightMirror.add(new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.102, 0.024), dashMat));
+  rightMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.156, 0.104, 0.022, 0.020), dashMat));
   const rGlass = new THREE.Mesh(createMirrorPlaneGeo(0.138, 0.086), mirrorRightMat);
-  rGlass.position.z = 0.013;
+  rGlass.position.z = 0.0155;
   rightMirror.add(rGlass);
 
-  // 3) REAL WORKING Left Side Mirror (กระจกมองข้างซ้าย — passenger side, positioned cleanly inside FOV!)
-  const lArm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.024, 0.032), dashMat);
-  lArm.position.set(0.505, -0.062, 0.575);
+  // 3) REAL WORKING Left Side Mirror (anchored cleanly to Left Door Triangle beside Left A-Pillar!)
+  const lArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.028, 0.036), dashMat);
+  lArm.position.set(0.64, -0.086, 0.61);
+  lArm.rotation.z = 0.18;
   group.add(lArm);
 
   const leftMirror = new THREE.Group();
-  leftMirror.position.set(0.455, -0.038, 0.565);
+  leftMirror.position.set(0.565, -0.056, 0.595);
   leftMirror.lookAt(0, 0, 0);
   group.add(leftMirror);
 
-  leftMirror.add(new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.102, 0.024), dashMat));
+  leftMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.156, 0.104, 0.022, 0.020), dashMat));
   const lGlass = new THREE.Mesh(createMirrorPlaneGeo(0.138, 0.086), mirrorLeftMat);
-  lGlass.position.z = 0.013;
+  lGlass.position.z = 0.0155;
   leftMirror.add(lGlass);
 
   // 2. Steering Column + Animated 3-Spoke Leather Steering Wheel

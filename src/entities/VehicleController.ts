@@ -74,7 +74,7 @@ export class VehicleController {
   private mirrorLeftRT: THREE.WebGLRenderTarget;
   private mirrorRightRT: THREE.WebGLRenderTarget;
   private mirrorCenterRT: THREE.WebGLRenderTarget;
-  private mirrorCam = new THREE.PerspectiveCamera(58, 1.5, 0.25, 220);
+  private mirrorCam = new THREE.PerspectiveCamera(58, 1.5, 0.25, 460);
   private mirrorFrameIdx = 0;
   private clusterUpdateAccum = 0;
   private contactShadowMesh!: THREE.Mesh;
@@ -109,9 +109,9 @@ export class VehicleController {
     this.contactShadowMesh.position.y = 0.055;
     this.root.add(this.contactShadowMesh);
 
-    this.mirrorLeftRT = new THREE.WebGLRenderTarget(192, 128, { depthBuffer: true });
-    this.mirrorRightRT = new THREE.WebGLRenderTarget(192, 128, { depthBuffer: true });
-    this.mirrorCenterRT = new THREE.WebGLRenderTarget(320, 104, { depthBuffer: true });
+    this.mirrorLeftRT = new THREE.WebGLRenderTarget(256, 160, { depthBuffer: true });
+    this.mirrorRightRT = new THREE.WebGLRenderTarget(256, 160, { depthBuffer: true });
+    this.mirrorCenterRT = new THREE.WebGLRenderTarget(384, 108, { depthBuffer: true });
 
     this.setupHeadlightSpots();
     this.loadVehicle(gameStore.getState().selectedVehicleId);
@@ -167,18 +167,18 @@ export class VehicleController {
     // All 3 mirrors render live every frame on medium/high!
     const doAll = quality !== 'low';
     const slot = this.mirrorFrameIdx++ % 3;
-    const rearY = this.activeSpec.isMoto ? 1.38 : Math.max(1.55, this.activeSpec.hoodCamLocal[1] + 0.08);
-    const sideX = this.activeSpec.isMoto ? 0.65 : 1.18;
-    const sideY = this.activeSpec.isMoto ? 1.26 : 1.28;
+    const rearY = this.activeSpec.isMoto ? 1.38 : Math.max(1.58, this.activeSpec.hoodCamLocal[1] + 0.06);
+    const sideX = this.activeSpec.isMoto ? 0.65 : 1.15;
+    const sideY = this.activeSpec.isMoto ? 1.26 : 1.24;
 
     if (doAll || slot === 0) {
-      renderOne(this.mirrorLeftRT, [sideX, sideY, 0.45], [sideX + 1.8, sideY - 0.15, -24], 54, 192 / 128);
+      renderOne(this.mirrorLeftRT, [sideX, sideY, 0.42], [sideX + 2.6, sideY - 0.35, -28], 52, 256 / 160);
     }
     if (doAll || slot === 1) {
-      renderOne(this.mirrorRightRT, [-sideX, sideY, 0.45], [-sideX - 1.8, sideY - 0.15, -24], 54, 192 / 128);
+      renderOne(this.mirrorRightRT, [-sideX, sideY, 0.42], [-sideX - 2.6, sideY - 0.35, -28], 52, 256 / 160);
     }
     if ((doAll || slot === 2) && !this.activeSpec.isMoto) {
-      renderOne(this.mirrorCenterRT, [0, rearY, -1.5], [0, rearY - 0.25, -30], 56, 320 / 104);
+      renderOne(this.mirrorCenterRT, [0, rearY, -1.8], [0, rearY - 0.42, -32], 54, 384 / 108);
     }
 
     rig.group.visible = prevRigVis;
@@ -242,9 +242,9 @@ export class VehicleController {
     }
     if (!this.cockpitGpsTexture) return;
     const rig = buildCockpitRig(this.activeSpec.isMoto, this.cockpitGpsTexture);
-    rig.mirrorLeftMat.map = this.mirrorLeftRT.texture;
-    rig.mirrorRightMat.map = this.mirrorRightRT.texture;
-    rig.mirrorCenterMat.map = this.mirrorCenterRT.texture;
+    rig.mirrorLeftMat.uniforms.tMirror.value = this.mirrorLeftRT.texture;
+    rig.mirrorRightMat.uniforms.tMirror.value = this.mirrorRightRT.texture;
+    rig.mirrorCenterMat.uniforms.tMirror.value = this.mirrorCenterRT.texture;
     const [hx, hy, hz] = this.activeSpec.hoodCamLocal;
     rig.group.position.set(hx, hy, hz);
     rig.group.visible = false;
