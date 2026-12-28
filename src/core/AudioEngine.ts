@@ -338,6 +338,87 @@ export class AudioEngine {
   }
 
   /**
+   * Heart-stopping Thai Horror Jumpscare Shriek + Sub-Bass Chest Slam + Distorted Noise Burst!
+   */
+  public playJumpscareScream(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+
+    // 1. Massive Sub-Bass Impact Slam
+    const slam = this.ctx.createOscillator();
+    const slamG = this.ctx.createGain();
+    slam.type = 'sawtooth';
+    slam.frequency.setValueAtTime(92, now);
+    slam.frequency.exponentialRampToValueAtTime(26, now + 0.55);
+    slamG.gain.setValueAtTime(0.45 * this.masterVol, now);
+    slamG.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+    slam.connect(slamG);
+    slamG.connect(this.masterGain);
+    slam.start(now);
+    slam.stop(now + 0.68);
+
+    // 2. Dissonant Piercing Horror Banshee Shriek Cluster (with frantic vibrato!)
+    for (const [baseF, endF] of [
+      [1120, 760],
+      [1245, 890],
+      [1680, 1140],
+      [615, 420],
+    ]) {
+      const osc = this.ctx.createOscillator();
+      const lfo = this.ctx.createOscillator();
+      const lfoG = this.ctx.createGain();
+      const flt = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(baseF, now);
+      osc.frequency.exponentialRampToValueAtTime(endF, now + 0.72);
+
+      lfo.frequency.value = 34;
+      lfoG.gain.value = 55;
+      lfo.connect(lfoG);
+      lfoG.connect(osc.frequency);
+
+      flt.type = 'bandpass';
+      flt.frequency.setValueAtTime(1750, now);
+      flt.Q.value = 1.8;
+
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.14 * this.masterVol, now + 0.02);
+      g.gain.setValueAtTime(0.13 * this.masterVol, now + 0.42);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      lfo.start(now);
+      osc.stop(now + 0.88);
+      lfo.stop(now + 0.88);
+    }
+
+    // 3. Harsh Static Noise Burst
+    const len = Math.floor(this.ctx.sampleRate * 0.55);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    }
+    const nSrc = this.ctx.createBufferSource();
+    nSrc.buffer = buf;
+    const nFlt = this.ctx.createBiquadFilter();
+    nFlt.type = 'highpass';
+    nFlt.frequency.value = 900;
+    const nG = this.ctx.createGain();
+    nG.gain.value = 0.24 * this.masterVol;
+    nSrc.connect(nFlt);
+    nFlt.connect(nG);
+    nG.connect(this.masterGain);
+    nSrc.start(now);
+  }
+
+  /**
    * Sudden cold horror sting when a ghost peeks on the windshield or passes right through the car!
    */
   public playGhostSting(): void {

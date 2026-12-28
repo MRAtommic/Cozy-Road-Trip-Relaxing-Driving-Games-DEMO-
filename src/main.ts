@@ -135,9 +135,17 @@ const ghostCallbacks: GhostCallbacks = {
     gameStore.getState().grantBonus(150, msg, 'ใจแข็งมาก! รับโบนัสความกล้า +฿150 · +50 XP');
     gameStore.getState().addXp(50);
   },
-  onPassThroughRoadGhost: () => {
-    audio.playGhostSting();
-    gameStore.getState().showToast('วูบเย็นผ่านตัวรถ!!', 'ร่างชุดขาวสลายเป็นหมอกหายไปในความมืด...');
+  onJumpscare: (kind) => {
+    audio.playJumpscareScream();
+    hud.triggerJumpscare();
+    vehicle.triggerJumpscareShake();
+    const line =
+      kind === 'windshield'
+        ? 'ผีผมยาวพุ่งใส่กระจกเต็มหน้า!!'
+        : kind === 'backseat'
+        ? 'ผีเบาะหลังโผล่ข้างหู!!'
+        : 'ขับทะลุร่างผีชุดขาวกลางถนน!!';
+    gameStore.getState().showToast(line, 'คราวหน้ารีบกด [K] ปัดน้ำฝน หรือ [H] บีบแตรไล่ให้ทัน!');
   },
 };
 
@@ -280,6 +288,11 @@ hud.setCampGrillCallbacks(
   () => audio.playGuitarStrum()
 );
 hud.setDriveAssistCallbacks(handleToggleCruise, handleToggleHazard, () => audio.playStarCollect());
+hud.setTestJumpscareCallback(() => {
+  audio.playJumpscareScream();
+  hud.triggerJumpscare();
+  vehicle.triggerJumpscareShake();
+});
 touchControls.setRadioCallbacks(handleToggleRadio, handleNextRadio);
 
 // Rising 3D Golden Thai Sky Lanterns (released from Temple courtyard!)

@@ -271,6 +271,10 @@ export class GameHUD {
   private sandboxCheck!: HTMLInputElement;
   private ghostCheck!: HTMLInputElement;
   private ghostChillEl!: HTMLElement;
+  private jumpscareEl!: HTMLElement;
+  private jumpscareCanvas!: HTMLCanvasElement;
+  private jumpscareTimer = 0;
+  private onTestJumpscare?: () => void;
   private weatherBtns!: NodeListOf<HTMLButtonElement>;
 
   private shopCart: Record<string, number> = {};
@@ -381,6 +385,135 @@ export class GameHUD {
     }
   }
 
+  public setTestJumpscareCallback(fn: () => void): void {
+    this.onTestJumpscare = fn;
+  }
+
+  /**
+   * Paints a chilling, high-detail procedural Thai Long-Haired Ghost Jumpscare Portrait
+   * (gaunt corpse-pale face, drenched ragged black hair curtain, hollow black eye sockets,
+   * piercing pinpoint stare, dark tears & wide screaming jaw) and lunges full-screen!
+   */
+  private paintLongHairGhostPortrait(canvas: HTMLCanvasElement): void {
+    const ctx = canvas.getContext('2d')!;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Pitch-black horror void vignette
+    const bg = ctx.createRadialGradient(w / 2, h * 0.48, 30, w / 2, h * 0.5, w * 0.62);
+    bg.addColorStop(0, '#141a18');
+    bg.addColorStop(0.55, '#060809');
+    bg.addColorStop(1, '#000000');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Back mass of long drenched pitch-black hair filling the frame
+    ctx.fillStyle = '#030304';
+    ctx.beginPath();
+    ctx.ellipse(w / 2, h * 0.52, w * 0.38, h * 0.48, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Gaunt corpse-pale elongated face
+    const faceG = ctx.createRadialGradient(w / 2, h * 0.45, 25, w / 2, h * 0.48, w * 0.25);
+    faceG.addColorStop(0, '#dce5de');
+    faceG.addColorStop(0.55, '#a4b2aa');
+    faceG.addColorStop(0.88, '#4e5c56');
+    faceG.addColorStop(1, '#121816');
+    ctx.fillStyle = faceG;
+    ctx.beginPath();
+    ctx.ellipse(w / 2, h * 0.48, w * 0.20, h * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sunken bruised cheekbones & hollow shadow contours
+    ctx.fillStyle = 'rgba(12, 16, 15, 0.45)';
+    for (const sx of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(w / 2 + sx * 68, h * 0.53, 24, 48, sx * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Deep pitch-black hollow eye sockets + dark blood/ichor tear streaks + cold tiny white pinpoint pupils!
+    for (const sx of [-1, 1]) {
+      const ex = w / 2 + sx * 52;
+      const ey = h * 0.42;
+      ctx.fillStyle = '#020203';
+      ctx.beginPath();
+      ctx.ellipse(ex, ey, 26, 32, sx * -0.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Dark sunken shadow rings around eyes
+      ctx.strokeStyle = 'rgba(20, 8, 12, 0.72)';
+      ctx.lineWidth = 7;
+      ctx.stroke();
+
+      // Piercing tiny cold white pinpoint eyes staring right through your soul!
+      ctx.fillStyle = '#e8fff6';
+      ctx.beginPath();
+      ctx.arc(ex + sx * -2, ey + 1, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Dark tear trails dripping down hollow cheeks
+      ctx.strokeStyle = 'rgba(32, 6, 10, 0.78)';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(ex, ey + 24);
+      ctx.quadraticCurveTo(ex + sx * 6, ey + 68, ex - sx * 4, ey + 112);
+      ctx.stroke();
+    }
+
+    // Hollow skeletal nose shadow
+    ctx.fillStyle = 'rgba(10, 12, 12, 0.75)';
+    ctx.beginPath();
+    ctx.moveTo(w / 2 - 10, h * 0.50);
+    ctx.lineTo(w / 2, h * 0.46);
+    ctx.lineTo(w / 2 + 10, h * 0.50);
+    ctx.closePath();
+    ctx.fill();
+
+    // Terrifying wide-open screaming blackened jaw/mouth with jagged shadow teeth!
+    ctx.fillStyle = '#020102';
+    ctx.beginPath();
+    ctx.ellipse(w / 2, h * 0.63, 42, 66, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#38090d';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // Subtle grim upper teeth ridge inside screaming mouth
+    ctx.fillStyle = '#adb5ae';
+    for (let ti = -3; ti <= 3; ti++) {
+      ctx.fillRect(w / 2 + ti * 9 - 3, h * 0.568, 6, 11);
+    }
+
+    // Dense whipping curtain of LONG DRENCHED BLACK HAIR STRANDS covering forehead, eyes & cheeks!
+    for (let i = 0; i < 64; i++) {
+      const t = i / 63;
+      const startX = w * 0.14 + t * w * 0.72;
+      const isCenterGap = Math.abs(startX - w / 2) < 62 && i % 3 !== 0;
+      if (isCenterGap) continue;
+      ctx.strokeStyle = i % 5 === 0 ? '#121518' : '#020203';
+      ctx.lineWidth = 4 + (i % 7) * 2.2;
+      ctx.beginPath();
+      ctx.moveTo(startX, h * 0.04);
+      const swayX = ((i * 29) % 44) - 22;
+      const endY = h * (0.65 + ((i * 17) % 35) * 0.01);
+      ctx.quadraticCurveTo(startX + swayX, h * 0.46, startX + swayX * 1.4, endY);
+      ctx.stroke();
+    }
+  }
+
+  public triggerJumpscare(): void {
+    if (!this.jumpscareEl) return;
+    this.jumpscareEl.classList.remove('active');
+    void this.jumpscareEl.offsetWidth; // restart CSS lunge/strobe keyframes cleanly!
+    this.jumpscareEl.classList.add('active');
+    if (this.jumpscareTimer) window.clearTimeout(this.jumpscareTimer);
+    this.jumpscareTimer = window.setTimeout(() => {
+      this.jumpscareEl.classList.remove('active');
+    }, 920);
+  }
+
   public showPolaroidPreview(dataUrl: string, caption: string): void {
     if (!this.polaroidPopEl) return;
     this.polaroidPopImg.src = dataUrl;
@@ -423,6 +556,9 @@ export class GameHUD {
         <div class="camera-flash" id="camera-flash"></div>
         <div class="rain-glass" id="rain-glass"></div>
         <div class="ghost-chill" id="ghost-chill"></div>
+        <div class="jumpscare-overlay" id="jumpscare-overlay">
+          <canvas id="jumpscare-canvas" width="512" height="512"></canvas>
+        </div>
         <div class="speed-lines" id="speed-lines"></div>
         <div class="drift-pill hidden" id="drift-pill">DRIFT · 0</div>
         <div class="polaroid-pop hidden" id="polaroid-pop">
@@ -774,6 +910,7 @@ export class GameHUD {
           </div>
 
           <div class="setting-group" style="padding-top:10px; border-top:1px solid rgba(242,236,224,0.12); display:flex; flex-direction:row; gap:8px; flex-wrap:wrap;">
+            <button class="q-btn" id="btn-test-jumpscare" style="flex:1; border-color:#c83226; color:#f4a29b;">ทดสอบจั้มแสกร์ผี!</button>
             <button class="q-btn" id="btn-unstuck-car" style="flex:1;">ดึงรถกลับกลางถนน</button>
             <button class="btn-danger-ghost" id="btn-reset-save" style="flex:1;">รีเซ็ตเซฟเกม</button>
           </div>
@@ -960,6 +1097,13 @@ export class GameHUD {
     this.sandboxCheck = document.getElementById('check-sandbox') as HTMLInputElement;
     this.ghostCheck = document.getElementById('check-ghosts') as HTMLInputElement;
     this.ghostChillEl = document.getElementById('ghost-chill')!;
+    this.jumpscareEl = document.getElementById('jumpscare-overlay')!;
+    this.jumpscareCanvas = document.getElementById('jumpscare-canvas') as HTMLCanvasElement;
+    this.paintLongHairGhostPortrait(this.jumpscareCanvas);
+    document.getElementById('btn-test-jumpscare')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+      this.onTestJumpscare?.();
+    });
     this.weatherBtns = this.root.querySelectorAll<HTMLButtonElement>('[data-w]');
     this.weatherBtns.forEach((b) => {
       b.addEventListener('click', () => {

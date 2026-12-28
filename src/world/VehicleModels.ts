@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { VehicleCustomConfig, VehicleId } from '../state/gameStore';
 import { getInteriorPBRSet } from '../graphics/InteriorPBR';
 import { buildThaiGhostMesh } from './ThaiGhostSystem';
+import { displaceRockGeometry } from '../graphics/Noise';
 
 /**
  * Lightweight, zero-lag procedural 3D vehicles for #4 Adventure Camper Van & #5 Adventure Touring Motorcycle
@@ -991,35 +992,121 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   cGlass.position.z = 0.0155;
   centerMirror.add(cGlass);
 
-  // 7a-Thai!) Iconic Thai Golden Marigold Garland (พวงมาลัยดอกดาวเรืองห้อยกระจกมองหลัง — แกว่งตามแรงเลี้ยวจริง!)
+  // 7a-Thai!) High-Detail Procedural PBR Thai Phuang Malai Garland (พวงมาลัยดอกมะลิ-ดาวเรือง-กุหลาบ + โบว์ดิ้นทอง + อุบะ 3 ขา!)
+  // Uses Noise-Displaced ruffled marigold petals, woven jasmine bud clusters, metallic gold collar & silk bow!
   const garlandPivot = new THREE.Group();
   garlandPivot.position.set(0.38, 0.186, 0.486);
-  const stringMat = new THREE.MeshStandardMaterial({ color: 0xf4eee0, roughness: 0.9 });
-  const jasmineMat = new THREE.MeshStandardMaterial({ color: 0xfaf7ee, roughness: 0.72 });
-  const marigoldMat = new THREE.MeshStandardMaterial({ color: 0xf4a51c, roughness: 0.65 });
-  const roseMat = new THREE.MeshStandardMaterial({ color: 0xc92a3e, roughness: 0.6 });
 
-  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 0.048, 6), stringMat);
-  cord.position.y = -0.024;
+  const silkRedMat = new THREE.MeshStandardMaterial({ color: 0xb81f2d, roughness: 0.42, metalness: 0.12 });
+  const goldThreadMat = new THREE.MeshStandardMaterial({
+    color: 0xf0c243,
+    metalness: 0.88,
+    roughness: 0.22,
+    emissive: 0x4f3506,
+    emissiveIntensity: 0.25,
+  });
+  const jasminePbrMat = new THREE.MeshStandardMaterial({
+    color: 0xfbf8ef,
+    roughness: 0.44,
+    metalness: 0.02,
+    emissive: 0x242119,
+    emissiveIntensity: 0.18,
+  });
+  const crownPurpleMat = new THREE.MeshStandardMaterial({ color: 0x9c6fa8, roughness: 0.56 });
+  const marigoldPbrMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e14,
+    roughness: 0.54,
+    emissive: 0x522a02,
+    emissiveIntensity: 0.28,
+  });
+  const roseVelvetMat = new THREE.MeshStandardMaterial({ color: 0xc21e36, roughness: 0.62 });
+  const calyxGreenMat = new THREE.MeshStandardMaterial({ color: 0x2f6b2e, roughness: 0.72 });
+
+  // 1) Hanging braided silk cord + red silk bow loops at the mirror stem
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.0024, 0.0024, 0.044, 8), goldThreadMat);
+  cord.position.y = -0.022;
   garlandPivot.add(cord);
 
-  const ringJasmine = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.0085, 8, 16), jasmineMat);
-  ringJasmine.position.y = -0.068;
-  garlandPivot.add(ringJasmine);
-
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const fl = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 7, 6), i % 2 === 0 ? marigoldMat : roseMat);
-    fl.position.set(Math.cos(a) * 0.026, -0.068 + Math.sin(a) * 0.026, 0.004);
-    garlandPivot.add(fl);
+  const bowKnot = new THREE.Mesh(new THREE.SphereGeometry(0.006, 8, 8), silkRedMat);
+  bowKnot.position.set(0, -0.042, 0.002);
+  garlandPivot.add(bowKnot);
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.TorusGeometry(0.009, 0.0028, 6, 12), silkRedMat);
+    ear.position.set(side * 0.011, -0.040, 0.002);
+    ear.rotation.z = side * -0.35;
+    ear.scale.set(1.25, 0.75, 0.7);
+    garlandPivot.add(ear);
   }
-  // Twin hanging marigold & red rose tassel tails (อุบะพวงมาลัย!)
-  for (const tx of [-0.011, 0.011]) {
-    const uba = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.007, 0.046, 7), marigoldMat);
-    uba.position.set(tx, -0.114, 0);
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.008, 7, 6), roseMat);
-    tip.position.set(tx, -0.140, 0);
-    garlandPivot.add(uba, tip);
+
+  // 2) Core woven floral ring + 28 individually sculpted Jasmine & Crown-Flower buds (ดอกมะลิซ้อนเรียงรอบวง!)
+  const ringY = -0.078;
+  const ringR = 0.029;
+  const coreRing = new THREE.Mesh(new THREE.TorusGeometry(ringR, 0.0085, 10, 24), jasminePbrMat);
+  coreRing.position.y = ringY;
+  garlandPivot.add(coreRing);
+
+  // Noise-displaced organic floral bud & ruffled marigold blossom geometries!
+  const budGeo = displaceRockGeometry(new THREE.IcosahedronGeometry(0.0062, 1), 2.4, 0.22, false);
+  const marigoldGeo = displaceRockGeometry(new THREE.IcosahedronGeometry(0.0105, 1), 6.1, 0.34, false);
+  const roseBudGeo = displaceRockGeometry(new THREE.IcosahedronGeometry(0.0082, 1), 9.3, 0.25, false);
+
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const isBand = i % 6 === 0;
+    const isAccent = i % 6 === 3;
+    const mat = isBand ? roseVelvetMat : isAccent ? crownPurpleMat : jasminePbrMat;
+    for (const zOff of [-0.0045, 0.0045]) {
+      const bud = new THREE.Mesh(budGeo, mat);
+      bud.position.set(
+        Math.cos(a) * (ringR + (i % 2 === 0 ? 0.003 : -0.002)),
+        ringY + Math.sin(a) * (ringR + (i % 2 === 0 ? 0.003 : -0.002)),
+        zOff
+      );
+      bud.rotation.set(a, i * 0.8, 0);
+      garlandPivot.add(bud);
+    }
+  }
+
+  // Metallic Gold-Foil Thai Ribbon Collar wrapping the bottom junction (ริบบิ้นดิ้นทองรัดข้อพวงมาลัย!)
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.013, 0.011, 12), goldThreadMat);
+  collar.position.set(0, ringY - ringR - 0.006, 0);
+  garlandPivot.add(collar);
+
+  // 3) Triple Sculpted Hanging Tassels (อุบะ 3 ขา: ขั้วเขียว -> ดอกรัก 4 ชั้น -> ดอกดาวเรืองกลีบหยัก -> ดอกกุหลาบปลายอุบะ!)
+  const ubaSpecs: Array<[number, number, number]> = [
+    [-0.014, 0.002, 0.92],
+    [0.0, 0.005, 1.06],
+    [0.014, 0.002, 0.92],
+  ];
+  for (const [ux, uz, uScale] of ubaSpecs) {
+    const ug = new THREE.Group();
+    ug.position.set(ux, ringY - ringR - 0.012, uz);
+    ug.scale.setScalar(uScale);
+
+    // 4 stacked white Crown-Flower buds (ดอกรักเรียงชั้น)
+    for (let k = 0; k < 4; k++) {
+      const rak = new THREE.Mesh(new THREE.ConeGeometry(0.0048, 0.0085, 6), k === 0 ? calyxGreenMat : jasminePbrMat);
+      rak.position.y = -k * 0.0082;
+      ug.add(rak);
+    }
+    // Green floral calyx cup sitting on top of the ruffled golden marigold!
+    const calyx = new THREE.Mesh(new THREE.ConeGeometry(0.0075, 0.008, 7), calyxGreenMat);
+    calyx.position.y = -0.036;
+    ug.add(calyx);
+
+    // Ruffled Noise-Displaced Golden Marigold Blossom (ดอกดาวเรืองกลีบหยัก!)
+    const mg = new THREE.Mesh(marigoldGeo, marigoldPbrMat);
+    mg.position.y = -0.047;
+    mg.scale.set(1.08, 0.88, 1.08);
+    ug.add(mg);
+
+    // Crimson Rosebud Tip at the bottom of each tassel (ดอกกุหลาบปลายอุบะ!)
+    const roseTip = new THREE.Mesh(roseBudGeo, roseVelvetMat);
+    roseTip.position.y = -0.062;
+    roseTip.scale.set(0.9, 1.25, 0.9);
+    ug.add(roseTip);
+
+    garlandPivot.add(ug);
   }
   group.add(garlandPivot);
 

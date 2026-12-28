@@ -656,6 +656,10 @@ export class VehicleController {
     }
   }
 
+  public triggerJumpscareShake(): void {
+    this.crashShake = 1.0;
+  }
+
   /**
    * Animates both Cockpit AND Exterior Chase/Rearview-Mirror Ghost Hauntings cleanly!
    */
@@ -667,7 +671,9 @@ export class VehicleController {
   ): void {
     const rig = this.cockpitRig;
     const sway = Math.sin(elapsed * 3.1) * 0.045;
-    const headTilt = Math.sin(elapsed * 2.2) * 0.14;
+    // Unnatural Thai-horror broken-neck jerky head twitch!
+    const twitch = Math.sin(elapsed * 29) > 0.86 ? (Math.sin(elapsed * 73) > 0 ? 0.36 : -0.36) : 0;
+    const headTilt = Math.sin(elapsed * 2.2) * 0.14 + twitch;
 
     if (rig?.backseatGhost) {
       rig.backseatGhost.visible = backseatVisible && inCockpit;
