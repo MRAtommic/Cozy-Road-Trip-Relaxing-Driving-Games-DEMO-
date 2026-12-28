@@ -13,7 +13,7 @@ import {
 
 export interface WorldHotspot {
   id: string;
-  type: 'shop' | 'fuel' | 'landmark';
+  type: 'shop' | 'fuel' | 'landmark' | 'garage';
   position: THREE.Vector3;
   radius: number;
   label: string;
@@ -23,6 +23,7 @@ export interface WorldHotspot {
 
 export interface OpenWorldResult {
   group: THREE.Group;
+  farGroup: THREE.Group;
   colliders: THREE.Box3[];
   hotspots: WorldHotspot[];
   oceanMesh: THREE.Mesh;
@@ -547,6 +548,8 @@ function buildCoastalLighthouseAndOcean(
 
 export function buildOpenWorld(mats: PBRMaterialSet): OpenWorldResult {
   const group = new THREE.Group();
+  const farGroup = new THREE.Group();
+  group.add(farGroup);
   const colliders: THREE.Box3[] = [];
   const hotspots: WorldHotspot[] = [
     // Walk-In Mini-Mart Shop Hotspot in Zone 1 City!
@@ -558,6 +561,15 @@ export function buildOpenWorld(mats: PBRMaterialSet): OpenWorldResult {
       label: 'เข้ามินิมาร์ท ชานเมือง (ซื้อเสบียง & วัตถุดิบ)',
       sublabel: 'ซื้อข้าวกล่อง น้ำดื่ม กาแฟสด เนื้อย่าง ถ่านก่อไฟ ใส่รถ',
     },
+    // Roadside Overland Garage 360° Customization Hotspot!
+    {
+      id: 'city_garage',
+      type: 'garage',
+      position: new THREE.Vector3(-10.5, 0, 184),
+      radius: 6.4,
+      label: 'แต่งรถที่อู่ Overland 360°',
+      sublabel: 'เปลี่ยนสี ล้อแม็ก ยกสูง เต็นท์หลังคา กันสาด สปอตไลท์',
+    },
   ];
 
   // 1. Continuous Curved 1.5km Highway Ribbon (Z = 210..1720)
@@ -567,16 +579,16 @@ export function buildOpenWorld(mats: PBRMaterialSet): OpenWorldResult {
   group.add(buildSculptedTerrain());
 
   // 3. Zone 2: Gas Station & Rest Stop + Traditional Countryside Thai House + Thai Temple & Golden Buddha!
-  group.add(buildGasStationRestStop(mats, colliders, hotspots));
-  group.add(buildTraditionalThaiHouse(getRoadCenterX(310) - 22, 310, 1, mats, colliders));
-  group.add(buildThaiTempleComplex(mats, colliders, hotspots));
+  farGroup.add(buildGasStationRestStop(mats, colliders, hotspots));
+  farGroup.add(buildTraditionalThaiHouse(getRoadCenterX(310) - 22, 310, 1, mats, colliders));
+  farGroup.add(buildThaiTempleComplex(mats, colliders, hotspots));
 
   // 4. Zone 3: Pine Mountain Overlook Landmark
-  group.add(buildMountainOverlook(mats, hotspots));
+  farGroup.add(buildMountainOverlook(mats, hotspots));
 
   // 5. Zone 4: Reflective Ocean & Coastal Lighthouse Landmark
   const coast = buildCoastalLighthouseAndOcean(mats, colliders, hotspots);
-  group.add(coast.group);
+  farGroup.add(coast.group);
 
   // 6. FAST INSTANCED PINE FOREST & VALLEY TREES (Zero lag, replaces 913MB pine_tree_01!)
   const pines: Array<{ x: number; y: number; z: number; s: number }> = [];
@@ -613,6 +625,7 @@ export function buildOpenWorld(mats: PBRMaterialSet): OpenWorldResult {
 
   return {
     group,
+    farGroup,
     colliders,
     hotspots,
     oceanMesh: coast.oceanMesh,

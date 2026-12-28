@@ -93,8 +93,9 @@ body,
 
 .vehicle-tabs {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 22px;
+  gap: 16px 20px;
 }
 
 .veh-tab {
@@ -146,8 +147,9 @@ body,
 
 .title-btn-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .btn-ghost {
@@ -168,15 +170,21 @@ body,
   border-color: var(--paper);
 }
 
-.hud-settings-btn {
+.hud-top-right {
   position: fixed;
   top: 18px;
-  right: 22px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   pointer-events: auto;
+}
+
+.hud-util-btn {
   border: 1px solid rgba(242, 236, 224, 0.24);
   background: rgba(23, 26, 30, 0.72);
   color: var(--paper);
-  padding: 6px 12px;
+  padding: 6px 11px;
   border-radius: 3px;
   font-family: var(--font-sans);
   font-size: 12px;
@@ -184,12 +192,252 @@ body,
   cursor: pointer;
 }
 
-.hud-settings-btn:hover {
+.hud-util-btn:hover {
   background: rgba(38, 42, 48, 0.9);
 }
 
+.fps-pill {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: rgba(242, 236, 224, 0.68);
+  padding-left: 10px;
+  border-left: 1px solid rgba(242, 236, 224, 0.2);
+}
+
+.drowsy-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at center, transparent 42%, rgba(8, 10, 14, 0.84) 100%);
+  transition: opacity 0.6s ease;
+}
+
+.drowsy-vignette.active {
+  opacity: 1;
+  animation: drowsyPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes drowsyPulse {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 1; }
+}
+
+.camera-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: #ffffff;
+  opacity: 0;
+  transition: opacity 0.18s ease-out;
+  z-index: 40;
+}
+
+.camera-flash.active {
+  opacity: 0.82;
+}
+
+/* 360° Vehicle Customization Garage Drawer (Right side only -> left 65% clear for 3D orbit!) */
+.garage-scrim {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  justify-content: flex-end;
+  padding: 20px;
+  z-index: 30;
+}
+
+.garage-scrim.hidden {
+  display: none;
+}
+
+.garage-drawer {
+  pointer-events: auto;
+  width: min(350px, 92vw);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  background: rgba(22, 26, 30, 0.94);
+  border: 1px solid rgba(242, 236, 224, 0.2);
+  border-top: 4px solid var(--terracotta);
+  border-radius: 3px;
+  padding: 18px 20px;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.55);
+}
+
+.g-sec {
+  margin-top: 14px;
+}
+
+.g-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(242, 236, 224, 0.72);
+  margin-bottom: 8px;
+}
+
+.g-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.g-chip {
+  appearance: none;
+  cursor: pointer;
+  border: 1px solid rgba(242, 236, 224, 0.22);
+  background: rgba(242, 236, 224, 0.05);
+  color: var(--paper);
+  padding: 6px 10px;
+  border-radius: 3px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.g-chip.active {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--paper);
+}
+
+.swatch-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.swatch-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid rgba(242, 236, 224, 0.25);
+  cursor: pointer;
+}
+
+.swatch-dot.active {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px var(--terracotta);
+}
+
+.acc-toggle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.acc-toggle {
+  appearance: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 12px;
+  border: 1px solid rgba(242, 236, 224, 0.18);
+  background: rgba(242, 236, 224, 0.04);
+  color: var(--paper);
+  border-radius: 3px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+}
+
+.acc-toggle.on {
+  background: rgba(30, 86, 59, 0.45);
+  border-color: #46a374;
+}
+
+/* Campfire Cooking Modal */
+.cook-panel {
+  width: min(460px, 92vw);
+  background: var(--paper);
+  color: var(--ink);
+  border-top: 5px solid var(--terracotta);
+  border-radius: 2px;
+  padding: 18px 20px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+
+.cook-panel .modal-title,
+.cook-panel .modal-close-btn {
+  color: var(--ink);
+  border-color: rgba(27, 30, 34, 0.28);
+}
+
+.cook-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cook-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: #ebe4d5;
+  border: 1px solid rgba(27, 30, 34, 0.14);
+  border-radius: 2px;
+}
+
+/* Polaroid Album inside Bag Modal */
+.polaroid-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1.5px dashed rgba(27, 30, 34, 0.22);
+}
+
+.polaroid-head {
+  font-size: 12.5px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.polaroid-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.polaroid-card {
+  flex: 0 0 144px;
+  background: #ffffff;
+  padding: 6px 6px 10px;
+  border: 1px solid rgba(27, 30, 34, 0.16);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.15);
+}
+
+.polaroid-card img {
+  display: block;
+  width: 100%;
+  height: 82px;
+  object-fit: cover;
+}
+
+.polaroid-cap {
+  margin-top: 6px;
+  font-size: 10.5px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.btn-danger-ghost {
+  appearance: none;
+  cursor: pointer;
+  border: 1px solid rgba(200, 90, 50, 0.55);
+  background: transparent;
+  color: #f09574;
+  padding: 8px 12px;
+  border-radius: 3px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+}
+
 @media (max-width: 900px) {
-  .hud-settings-btn {
+  .hud-top-right {
     display: none;
   }
 }

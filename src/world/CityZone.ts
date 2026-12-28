@@ -498,12 +498,38 @@ export function buildCityZone(mats: PBRMaterialSet): CityZoneResult {
   const streetLights: THREE.PointLight[] = [];
   const lampBulbs: THREE.MeshBasicMaterial[] = [];
 
-  // 1. Flat suburban ground plane covering Zone 1 (Z = -260 to +222; OpenWorld sculpted terrain takes over seamlessly from Z = 220!)
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(540, 482), mats.grass);
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(10, 0, -19);
-  ground.receiveShadow = true;
-  group.add(ground);
+  const isMobile =
+    typeof window !== 'undefined' &&
+    (window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)').matches);
+
+  // 1. Guaranteed solid earthy-green safety floor + suburban grass plane (Zone 1: Z = -260 to +222)
+  // On mobile, skip heavy textured grass overlay so VRAM never drops the ground plane!
+  const safetyFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(540, 482),
+    new THREE.MeshStandardMaterial({ color: 0x566c3f, roughness: 0.96, metalness: 0.0 })
+  );
+  safetyFloor.rotation.x = -Math.PI / 2;
+  safetyFloor.position.set(10, isMobile ? 0 : -0.05, -19);
+  safetyFloor.receiveShadow = true;
+  group.add(safetyFloor);
+
+  if (!isMobile) {
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(540, 482), mats.grass);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(10, 0, -19);
+    ground.receiveShadow = true;
+    group.add(ground);
+  }
+
+  // Solid asphalt base strip underneath main road so road is 100% visible on Frame 0 on all GPUs
+  const roadBase = new THREE.Mesh(
+    new THREE.PlaneGeometry(11.4, 305),
+    new THREE.MeshStandardMaterial({ color: 0x383b40, roughness: 0.92 })
+  );
+  roadBase.rotation.x = -Math.PI / 2;
+  roadBase.position.set(0, 0.022, 62.5);
+  roadBase.receiveShadow = true;
+  group.add(roadBase);
 
   // 2. Main straight city asphalt road running along Z (-90 to +215; curved highway ribbon continues seamlessly from Z = 210..1720!)
   const cityRoadMat = mats.asphaltRoad.clone();
@@ -629,18 +655,20 @@ export function buildCityZone(mats: PBRMaterialSet): CityZoneResult {
     });
   }
 
-  for (const [hx, hz] of [[-6.1, 24], [6.1, 58], [-6.1, 110], [6.1, 166]]) {
-    spawnModel(group, '/assets/models/ph/fire_hydrant/fire_hydrant_1k.gltf', {
-      position: new THREE.Vector3(hx, 0.15, hz),
-      targetHeight: 0.85,
-    });
-  }
+  if (!isMobile) {
+    for (const [hx, hz] of [[-6.1, 24], [6.1, 58], [-6.1, 110], [6.1, 166]]) {
+      spawnModel(group, '/assets/models/ph/fire_hydrant/fire_hydrant_1k.gltf', {
+        position: new THREE.Vector3(hx, 0.15, hz),
+        targetHeight: 0.85,
+      });
+    }
 
-  for (const [px, pz] of [[-11.2, 10], [-11.2, 30], [11.2, 60], [-11.2, 114]]) {
-    spawnModel(group, '/assets/models/ph/planter_box_01/planter_box_01_1k.gltf', {
-      position: new THREE.Vector3(px, 0.05, pz),
-      targetHeight: 0.56,
-    });
+    for (const [px, pz] of [[-11.2, 10], [-11.2, 30], [11.2, 60], [-11.2, 114]]) {
+      spawnModel(group, '/assets/models/ph/planter_box_01/planter_box_01_1k.gltf', {
+        position: new THREE.Vector3(px, 0.05, pz),
+        targetHeight: 0.56,
+      });
+    }
   }
 
   // 5. Highway Exit Overhead Gantry Sign at Z = 212

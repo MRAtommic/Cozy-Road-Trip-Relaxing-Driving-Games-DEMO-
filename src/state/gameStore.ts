@@ -4,34 +4,34 @@ export type GameMode = 'title' | 'playing' | 'paused';
 export type ControlMode = 'foot' | 'driving';
 export type FootCameraMode = 'first' | 'third';
 export type VehicleCameraMode = 'chase' | 'chase_far' | 'hood';
-export type VehicleId = 'pickup' | 'campervan' | 'sedan';
-export type ActiveModal = 'none' | 'shop' | 'inventory' | 'phone' | 'settings';
+export type VehicleId = 'pickup' | 'campervan' | 'sedan' | 'van' | 'moto';
+export type ActiveModal = 'none' | 'shop' | 'inventory' | 'phone' | 'settings' | 'garage' | 'cook';
 export type GraphicsQuality = 'low' | 'medium' | 'high';
+export type PaintFinish = 'gloss' | 'metallic' | 'matte';
 
 export interface GameSettings {
   graphics: GraphicsQuality;
-  masterVolume: number; // 0..100
-  engineVolume: number; // 0..100
+  masterVolume: number;
+  engineVolume: number;
   muted: boolean;
 }
 
-function loadSavedSettings(): GameSettings {
-  const isMobile =
-    typeof window !== 'undefined' &&
-    (window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)').matches);
-  const defaults: GameSettings = {
-    graphics: isMobile ? 'low' : 'medium',
-    masterVolume: 75,
-    engineVolume: 75,
-    muted: false,
-  };
-  try {
-    const raw = localStorage.getItem('roadtrip_settings_v1');
-    if (raw) return { ...defaults, ...JSON.parse(raw) };
-  } catch {
-    // ignore storage errors
-  }
-  return defaults;
+export interface VehicleCustomConfig {
+  paintHex: string;
+  finish: PaintFinish;
+  rimHex: string;
+  rooftopTent: boolean;
+  sideAwning: boolean;
+  spotlights: boolean;
+  bullbar: boolean;
+  liftKit: boolean;
+}
+
+export interface PolaroidPhoto {
+  id: number;
+  dataUrl: string;
+  zone: string;
+  timeText: string;
 }
 
 export interface NavPinState {
@@ -40,11 +40,30 @@ export interface NavPinState {
   z: number;
 }
 
+export const PAINT_SWATCHES = [
+  { name: 'เขียวมะกอก', hex: '#284a3a' },
+  { name: 'ส้มดินเผา', hex: '#b84a2b' },
+  { name: 'น้ำเงินนอร์ดิก', hex: '#273c54' },
+  { name: 'ทรายทะเลทราย', hex: '#b8a382' },
+  { name: 'ครีมไข่มุก', hex: '#e6decb' },
+  { name: 'เทาถ่าน', hex: '#282c32' },
+  { name: 'เขียวน้ำทะเล', hex: '#266873' },
+  { name: 'แดงเบอร์กันดี', hex: '#6e2326' },
+];
+
+export const RIM_SWATCHES = [
+  { name: 'เงินอัลลอย', hex: '#b4bac2' },
+  { name: 'กันเมทัล', hex: '#494e54' },
+  { name: 'ทองบรอนซ์', hex: '#b89444' },
+  { name: 'ดำด้าน', hex: '#1d2024' },
+];
+
 export interface VehicleSpec {
   id: VehicleId;
   name: string;
+  shortLabel: string;
   subtitle: string;
-  modelUrl: string;
+  modelUrl: string | null; // null = built procedurally for zero-lag instant swap!
   wheelRadius: number;
   wheelbase: number;
   maxSpeedMs: number;
@@ -53,6 +72,8 @@ export interface VehicleSpec {
   grip: number;
   suspensionSoftness: number;
   cargoCapacity: number;
+  canSleepInside: boolean;
+  isMoto: boolean;
   driverDoorLocal: [number, number, number];
   bedInteractLocal: [number, number, number];
   headlightZ: number;
@@ -66,6 +87,7 @@ export const VEHICLE_CATALOG: Record<VehicleId, VehicleSpec> = {
   pickup: {
     id: 'pickup',
     name: 'Overland 4x4',
+    shortLabel: 'รถกระบะ',
     subtitle: 'รถกระบะยกสูง · บรรทุกเยอะ ลุยทุกสภาพทาง',
     modelUrl: '/assets/models/pickup_overland.glb',
     wheelRadius: 0.41,
@@ -76,6 +98,8 @@ export const VEHICLE_CATALOG: Record<VehicleId, VehicleSpec> = {
     grip: 7.4,
     suspensionSoftness: 1.0,
     cargoCapacity: 12,
+    canSleepInside: false,
+    isMoto: false,
     driverDoorLocal: [-1.55, 0.9, 0.35],
     bedInteractLocal: [0, 0.9, -2.55],
     headlightZ: 2.48,
@@ -87,7 +111,8 @@ export const VEHICLE_CATALOG: Record<VehicleId, VehicleSpec> = {
   campervan: {
     id: 'campervan',
     name: 'Nomad Camper RV',
-    subtitle: 'รถบ้านแคมป์เปอร์ · โซลาร์เซลล์ นุ่มนวล จุสูงสุด',
+    shortLabel: 'รถบ้าน',
+    subtitle: 'รถบ้านแคมป์เปอร์ · นอนในรถได้ โซลาร์เซลล์ จุสูงสุด',
     modelUrl: '/assets/models/campervan_rv.glb',
     wheelRadius: 0.40,
     wheelbase: 3.07,
@@ -97,6 +122,8 @@ export const VEHICLE_CATALOG: Record<VehicleId, VehicleSpec> = {
     grip: 6.2,
     suspensionSoftness: 1.38,
     cargoCapacity: 16,
+    canSleepInside: true,
+    isMoto: false,
     driverDoorLocal: [-1.62, 1.0, 1.35],
     bedInteractLocal: [0, 1.0, -2.75],
     headlightZ: 2.58,
@@ -108,6 +135,7 @@ export const VEHICLE_CATALOG: Record<VehicleId, VehicleSpec> = {
   sedan: {
     id: 'sedan',
     name: 'Nordic Touring GT',
+    shortLabel: 'รถเก๋ง',
     subtitle: 'รถเก๋งทัวร์ริ่ง · อัตราเร่งไว เข้าโค้งหนึบ',
     modelUrl: '/assets/models/touring_sedan.glb',
     wheelRadius: 0.35,
@@ -118,6 +146,8 @@ export const VEHICLE_CATALOG: Record<VehicleId, VehicleSpec> = {
     grip: 9.8,
     suspensionSoftness: 0.65,
     cargoCapacity: 6,
+    canSleepInside: false,
+    isMoto: false,
     driverDoorLocal: [-1.45, 0.75, 0.25],
     bedInteractLocal: [0, 0.8, -2.4],
     headlightZ: 2.34,
@@ -125,6 +155,54 @@ export const VEHICLE_CATALOG: Record<VehicleId, VehicleSpec> = {
     hoodCamLocal: [-0.34, 1.24, 0.3],
     chaseDist: 6.1,
     chaseHeight: 2.2,
+  },
+  van: {
+    id: 'van',
+    name: 'Hi-Roof Camper Van',
+    shortLabel: 'รถตู้',
+    subtitle: 'รถตู้แคมป์ปิ้ง · นอนพักในรถได้ จุของได้จุใจ',
+    modelUrl: null,
+    wheelRadius: 0.375,
+    wheelbase: 2.86,
+    maxSpeedMs: 33.5,
+    accelForce: 9.8,
+    brakeForce: 21.0,
+    grip: 7.0,
+    suspensionSoftness: 1.15,
+    cargoCapacity: 14,
+    canSleepInside: true,
+    isMoto: false,
+    driverDoorLocal: [-1.52, 0.9, 1.0],
+    bedInteractLocal: [0, 0.9, -2.4],
+    headlightZ: 2.38,
+    headlightY: 0.96,
+    hoodCamLocal: [-0.36, 1.72, 1.15],
+    chaseDist: 6.9,
+    chaseHeight: 2.75,
+  },
+  moto: {
+    id: 'moto',
+    name: 'Adventure 1200 GS',
+    shortLabel: 'มอเตอร์ไซค์',
+    subtitle: 'มอเตอร์ไซค์ทัวร์ริ่ง · คล่องตัว เอียงโค้งสมจริง',
+    modelUrl: null,
+    wheelRadius: 0.35,
+    wheelbase: 1.58,
+    maxSpeedMs: 49.0,
+    accelForce: 17.0,
+    brakeForce: 29.0,
+    grip: 10.5,
+    suspensionSoftness: 0.75,
+    cargoCapacity: 4,
+    canSleepInside: false,
+    isMoto: true,
+    driverDoorLocal: [-0.9, 0.8, 0.0],
+    bedInteractLocal: [0, 0.8, -1.0],
+    headlightZ: 0.85,
+    headlightY: 1.10,
+    hoodCamLocal: [0, 1.44, 0.22],
+    chaseDist: 4.5,
+    chaseHeight: 1.95,
   },
 };
 
@@ -140,62 +218,13 @@ export interface ShopItemDef {
 }
 
 export const SHOP_CATALOG: ShopItemDef[] = [
-  {
-    id: 'krapao_box',
-    name: 'ข้าวกล่องกะเพราไข่ดาว',
-    category: 'food',
-    desc: 'อิ่มท้องพร้อมลุย (+34 ความอิ่ม)',
-    price: 55,
-    hungerGain: 34,
-  },
-  {
-    id: 'mineral_water',
-    name: 'น้ำแร่ธรรมชาติ 1.5 ลิตร',
-    category: 'drink',
-    desc: 'ดับกระหายระหว่างทาง (+38 น้ำดื่ม)',
-    price: 25,
-    thirstGain: 38,
-  },
-  {
-    id: 'iced_coffee',
-    name: 'กาแฟสดเย็น (อเมริกาโน่)',
-    category: 'drink',
-    desc: 'แก้ง่วงตอนขับไกล (+20 น้ำ, +32 สดชื่น)',
-    price: 65,
-    thirstGain: 20,
-    energyGain: 32,
-  },
-  {
-    id: 'cup_noodle',
-    name: 'บะหมี่ถ้วยร้อน',
-    category: 'food',
-    desc: 'รองท้องง่าย ๆ (+22 ความอิ่ม)',
-    price: 22,
-    hungerGain: 22,
-  },
-  {
-    id: 'bbq_set',
-    name: 'ชุดเนื้อย่างและผักสดแคมป์ปิ้ง',
-    category: 'ingredient',
-    desc: 'วัตถุดิบสำหรับปิ้งย่างที่ลานกางเต็นท์',
-    price: 240,
-  },
-  {
-    id: 'charcoal_bag',
-    name: 'ถ่านไม้และชุดจุดไฟสนาม',
-    category: 'gear',
-    desc: 'สำหรับก่อกองไฟและทำอาหารกลางแจ้ง',
-    price: 85,
-  },
-  {
-    id: 'snack_trailmix',
-    name: 'ถั่วอบและขนมขบเคี้ยว',
-    category: 'food',
-    desc: 'ทานเล่นตอนขับรถ (+15 ความอิ่ม, +8 สดชื่น)',
-    price: 40,
-    hungerGain: 15,
-    energyGain: 8,
-  },
+  { id: 'krapao_box', name: 'ข้าวกล่องกะเพราไข่ดาว', category: 'food', desc: '+34 ความอิ่ม', price: 55, hungerGain: 34 },
+  { id: 'mineral_water', name: 'น้ำแร่ธรรมชาติ 1.5 ลิตร', category: 'drink', desc: '+38 น้ำดื่ม', price: 25, thirstGain: 38 },
+  { id: 'iced_coffee', name: 'กาแฟสดเย็น (อเมริกาโน่)', category: 'drink', desc: '+20 น้ำ, +32 สดชื่น', price: 65, thirstGain: 20, energyGain: 32 },
+  { id: 'cup_noodle', name: 'บะหมี่ถ้วยร้อน', category: 'food', desc: '+22 ความอิ่ม (ต้มหน้ากองไฟได้)', price: 22, hungerGain: 22 },
+  { id: 'bbq_set', name: 'ชุดเนื้อย่างและผักสดแคมป์ปิ้ง', category: 'ingredient', desc: 'ปิ้งย่างที่กองไฟ (+65 ความอิ่ม)', price: 240 },
+  { id: 'charcoal_bag', name: 'ถ่านไม้และชุดจุดไฟสนาม', category: 'gear', desc: 'ใช้ก่อกองไฟทำอาหารกลางแจ้ง', price: 85 },
+  { id: 'snack_trailmix', name: 'ถั่วอบและขนมขบเคี้ยว', category: 'food', desc: '+15 ความอิ่ม, +8 สดชื่น', price: 40, hungerGain: 15, energyGain: 8 },
 ];
 
 export interface InventoryEntry {
@@ -228,6 +257,58 @@ export interface DialogueNotice {
   text: string;
 }
 
+const SAVE_KEY = 'roadtrip_save_v2';
+const SETTINGS_KEY = 'roadtrip_settings_v1';
+
+const DEFAULT_CUSTOM: VehicleCustomConfig = {
+  paintHex: '#284a3a',
+  finish: 'metallic',
+  rimHex: '#b4bac2',
+  rooftopTent: false,
+  sideAwning: false,
+  spotlights: false,
+  bullbar: false,
+  liftKit: false,
+};
+
+function loadSavedSettings(): GameSettings {
+  const isMobile =
+    typeof window !== 'undefined' &&
+    (window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)').matches);
+  const defaults: GameSettings = {
+    graphics: isMobile ? 'low' : 'medium',
+    masterVolume: 75,
+    engineVolume: 75,
+    muted: false,
+  };
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) return { ...defaults, ...JSON.parse(raw) };
+  } catch {
+    // ignore
+  }
+  return defaults;
+}
+
+function loadSavedProgress(): Partial<GameState> {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return {
+      money: typeof parsed.money === 'number' ? parsed.money : 3500,
+      selectedVehicleId: parsed.selectedVehicleId in VEHICLE_CATALOG ? parsed.selectedVehicleId : 'pickup',
+      custom: { ...DEFAULT_CUSTOM, ...(parsed.custom ?? {}) },
+      inventory: Array.isArray(parsed.inventory) ? parsed.inventory : undefined,
+      visitedLandmarks: Array.isArray(parsed.visitedLandmarks) ? parsed.visitedLandmarks : [],
+      fuel: typeof parsed.fuel === 'number' ? parsed.fuel : 78,
+      odometerKm: typeof parsed.odometerKm === 'number' ? parsed.odometerKm : 1248.6,
+    };
+  } catch {
+    return {};
+  }
+}
+
 export interface GameState {
   gameMode: GameMode;
   controlMode: ControlMode;
@@ -237,17 +318,17 @@ export interface GameState {
   activeModal: ActiveModal;
   activeDialogue: DialogueNotice | null;
   settings: GameSettings;
+  custom: VehicleCustomConfig;
+  campPitched: boolean;
 
-  // Economy & Real Inventory
   money: number;
   inventory: InventoryEntry[];
+  photos: PolaroidPhoto[];
 
-  // Survival (0 - 100)
   hunger: number;
   thirst: number;
   energy: number;
 
-  // Vehicle Telemetry
   speedKmh: number;
   rpm: number;
   fuel: number;
@@ -256,7 +337,6 @@ export interface GameState {
   braking: boolean;
   odometerKm: number;
 
-  // World
   timeHours: number;
   headingDeg: number;
   zoneName: string;
@@ -264,27 +344,31 @@ export interface GameState {
   navPin: NavPinState | null;
   playerX: number;
   playerZ: number;
+  fps: number;
 
-  // Story, Packing & Landmarks
   heldItemId: string | null;
   items: PackableItemDef[];
   leftCityObjectiveDone: boolean;
   visitedLandmarks: string[];
 
-  // UI
   journalOpen: boolean;
   interactionPrompt: InteractionPrompt | null;
   toast: ToastNotice | null;
 
-  // Actions
   setGameMode: (mode: GameMode) => void;
   setControlMode: (mode: ControlMode) => void;
   toggleFootCameraMode: () => void;
   cycleCameraMode: () => void;
   setSelectedVehicle: (id: VehicleId) => void;
+  updateCustom: (patch: Partial<VehicleCustomConfig>) => void;
+  setCampPitched: (v: boolean) => void;
+  addPhoto: (dataUrl: string, zone: string, timeText: string) => void;
+  cookMeal: (recipe: 'bbq' | 'noodle') => void;
+  sleepRest: (placeLabel: string) => void;
   openModal: (modal: ActiveModal) => void;
   closeModal: () => void;
   updateSettings: (patch: Partial<GameSettings>) => void;
+  resetSave: () => void;
   setNavPin: (pin: NavPinState | null) => void;
   setDialogue: (d: DialogueNotice | null) => void;
   setHeldItem: (id: string | null) => void;
@@ -314,6 +398,7 @@ export interface GameState {
         | 'leftCityObjectiveDone'
         | 'playerX'
         | 'playerZ'
+        | 'fps'
       >
     >
   ) => void;
@@ -328,22 +413,47 @@ const INITIAL_ITEMS: PackableItemDef[] = [
 ];
 
 let toastCounter = 1;
+let photoCounter = 1;
+const saved = loadSavedProgress();
+
+function persistProgress(s: GameState): void {
+  try {
+    localStorage.setItem(
+      SAVE_KEY,
+      JSON.stringify({
+        money: s.money,
+        selectedVehicleId: s.selectedVehicleId,
+        custom: s.custom,
+        inventory: s.inventory,
+        visitedLandmarks: s.visitedLandmarks,
+        fuel: Math.round(s.fuel),
+        odometerKm: Number(s.odometerKm.toFixed(1)),
+      })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export const gameStore = createStore<GameState>((set, get) => ({
   gameMode: 'title',
   controlMode: 'foot',
   footCameraMode: 'third',
   cameraMode: 'chase',
-  selectedVehicleId: 'pickup',
+  selectedVehicleId: saved.selectedVehicleId ?? 'pickup',
   activeModal: 'none',
   activeDialogue: null,
   settings: loadSavedSettings(),
+  custom: saved.custom ?? { ...DEFAULT_CUSTOM },
+  campPitched: false,
 
-  money: 3500,
-  inventory: [
+  money: saved.money ?? 3500,
+  inventory: saved.inventory ?? [
     { itemId: 'krapao_box', qty: 1 },
     { itemId: 'mineral_water', qty: 2 },
+    { itemId: 'bbq_set', qty: 1 },
   ],
+  photos: [],
 
   hunger: 88,
   thirst: 84,
@@ -351,11 +461,11 @@ export const gameStore = createStore<GameState>((set, get) => ({
 
   speedKmh: 0,
   rpm: 820,
-  fuel: 72,
+  fuel: saved.fuel ?? 78,
   gear: 'P',
   headlights: false,
   braking: false,
-  odometerKm: 1248.6,
+  odometerKm: saved.odometerKm ?? 1248.6,
 
   timeHours: 8.6,
   headingDeg: 0,
@@ -364,11 +474,12 @@ export const gameStore = createStore<GameState>((set, get) => ({
   navPin: { label: 'วัดผาสนธรรมาราม (องค์พระใหญ่)', x: 50, z: 555 },
   playerX: 18,
   playerZ: -1,
+  fps: 60,
 
   heldItemId: null,
   items: INITIAL_ITEMS.map((i) => ({ ...i })),
   leftCityObjectiveDone: false,
-  visitedLandmarks: [],
+  visitedLandmarks: saved.visitedLandmarks ?? [],
 
   journalOpen: false,
   interactionPrompt: null,
@@ -395,19 +506,80 @@ export const gameStore = createStore<GameState>((set, get) => ({
           ? 'hood'
           : 'chase',
     })),
-  setSelectedVehicle: (selectedVehicleId) => set({ selectedVehicleId }),
+  setSelectedVehicle: (selectedVehicleId) => {
+    set({ selectedVehicleId });
+    persistProgress(get());
+  },
+  updateCustom: (patch) => {
+    set((s) => ({ custom: { ...s.custom, ...patch } }));
+    persistProgress(get());
+  },
+  setCampPitched: (campPitched) => set({ campPitched }),
+  addPhoto: (dataUrl, zone, timeText) =>
+    set((s) => ({
+      photos: [{ id: ++photoCounter, dataUrl, zone, timeText }, ...s.photos].slice(0, 12),
+    })),
+  cookMeal: (recipe) => {
+    const s = get();
+    const needId = recipe === 'bbq' ? 'bbq_set' : 'cup_noodle';
+    const entry = s.inventory.find((e) => e.itemId === needId && e.qty > 0);
+    if (!entry) {
+      s.showToast('วัตถุดิบไม่พอ', 'แวะซื้อมินิมาร์ท ชานเมือง ก่อนนะ');
+      return;
+    }
+    const nextInv = s.inventory
+      .map((e) => (e.itemId === needId ? { ...e, qty: e.qty - 1 } : e))
+      .filter((e) => e.qty > 0);
+
+    if (recipe === 'bbq') {
+      set({
+        inventory: nextInv,
+        hunger: Math.min(100, s.hunger + 65),
+        energy: Math.min(100, s.energy + 20),
+        activeModal: 'none',
+      });
+      s.showToast('ปิ้งย่างหน้ากองไฟหอมกรุ่น!', 'ความอิ่ม +65 · สดชื่น +20');
+    } else {
+      set({
+        inventory: nextInv,
+        hunger: Math.min(100, s.hunger + 38),
+        thirst: Math.min(100, s.thirst + 12),
+        energy: Math.min(100, s.energy + 12),
+        activeModal: 'none',
+      });
+      s.showToast('ต้มบะหมี่ร้อนหน้ากองไฟแล้ว!', 'ความอิ่ม +38 · สดชื่น +12');
+    }
+    persistProgress(get());
+  },
+  sleepRest: (placeLabel) => {
+    set({
+      energy: 100,
+      timeHours: 6.5, // wake up fresh at 06:30 sunrise!
+      activeModal: 'none',
+    });
+    get().showToast(`นอนพักผ่อนที่ ${placeLabel} เต็มอิ่ม`, 'ตื่นเช้าสดชื่น 100% · เวลา 06:30 น.');
+    persistProgress(get());
+  },
   openModal: (activeModal) => set({ activeModal, activeDialogue: null }),
   closeModal: () => set({ activeModal: 'none' }),
   updateSettings: (patch) =>
     set((s) => {
       const next = { ...s.settings, ...patch };
       try {
-        localStorage.setItem('roadtrip_settings_v1', JSON.stringify(next));
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
       } catch {
-        // ignore storage errors
+        // ignore
       }
       return { settings: next };
     }),
+  resetSave: () => {
+    try {
+      localStorage.removeItem(SAVE_KEY);
+    } catch {
+      // ignore
+    }
+    window.location.reload();
+  },
   setNavPin: (navPin) => set({ navPin }),
   setDialogue: (activeDialogue) => set({ activeDialogue }),
   setHeldItem: (heldItemId) => set({ heldItemId }),
@@ -443,7 +615,8 @@ export const gameStore = createStore<GameState>((set, get) => ({
     }
 
     set({ money: s.money - total, inventory: nextInv, activeModal: 'none' });
-    s.showToast(`ชำระเงินเรียบร้อย ฿${total}`, `เก็บสินค้า ${totalUnits} ชิ้นลงกระเป๋าและรถแล้ว (กด [I] เพื่อเปิดดู)`);
+    persistProgress(get());
+    s.showToast(`ชำระเงิน ฿${total}`, `เก็บสินค้า ${totalUnits} ชิ้นลงกระเป๋าแล้ว`);
     return true;
   },
   useInventoryItem: (itemId) => {
@@ -452,7 +625,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
     const entry = s.inventory.find((e) => e.itemId === itemId);
     if (!def || !entry || entry.qty <= 0) return;
     if (!def.hungerGain && !def.thirstGain && !def.energyGain) {
-      s.showToast(`${def.name}`, 'เก็บไว้ใช้ตอนกางเต็นท์ก่อกองไฟ (Sprint 2)');
+      s.showToast(`${def.name}`, 'กด [B] กางเต็นท์ก่อกองไฟเพื่อปรุงอาหารได้เลย!');
       return;
     }
 
@@ -466,6 +639,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
       thirst: Math.min(100, s.thirst + (def.thirstGain ?? 0)),
       energy: Math.min(100, s.energy + (def.energyGain ?? 0)),
     });
+    persistProgress(get());
     s.showToast(`ใช้ "${def.name}" แล้ว`, def.desc);
   },
   refuelVehicle: () => {
@@ -482,16 +656,18 @@ export const gameStore = createStore<GameState>((set, get) => ({
       return;
     }
     set({ fuel: 100, money: s.money - cost });
-    s.showToast(`เติมน้ำมันเต็มถัง (+${liters} ลิตร)`, `ชำระเงิน ฿${cost} · เงินคงเหลือ ฿${s.money - cost}`);
+    persistProgress(get());
+    s.showToast(`เติมน้ำมันเต็มถัง (+${liters} ลิตร)`, `ชำระ ฿${cost}`);
   },
   visitLandmark: (landmarkId, title) => {
     const s = get();
     if (s.visitedLandmarks.includes(landmarkId)) {
-      s.showToast(`เช็กอิน "${title}" แล้ว`, 'บันทึกอยู่ในสมุดเดินทางเรียบร้อย');
+      s.showToast(`เช็กอิน "${title}" แล้ว`, 'กด [P] ถ่ายรูปโพลารอยด์เก็บไว้ได้เลย');
       return;
     }
     set({ visitedLandmarks: [...s.visitedLandmarks, landmarkId] });
-    s.showToast(`เช็กอินแลนด์มาร์คสำเร็จ: ${title}`, 'ประทับตราลงสมุดบันทึกการเดินทางแล้ว!');
+    persistProgress(get());
+    s.showToast(`เช็กอินสำเร็จ: ${title}`, 'ประทับตราลงสมุดเดินทางแล้ว · กด [P] ถ่ายรูปได้!');
   },
   setInteractionPrompt: (interactionPrompt) => set({ interactionPrompt }),
   toggleJournal: () => set((s) => ({ journalOpen: !s.journalOpen })),
@@ -507,15 +683,15 @@ export const gameStore = createStore<GameState>((set, get) => ({
       if (get().toast?.id === id) {
         set({ toast: null });
       }
-    }, 3600);
+    }, 3400);
   },
   updateTelemetry: (patch) => set(patch),
   tickSurvival: (dt, isDriving) =>
     set((s) => {
       if (s.activeModal !== 'none') return s;
-      const hungerRate = isDriving ? 0.14 : 0.1;
-      const thirstRate = isDriving ? 0.2 : 0.15;
-      const energyRate = isDriving ? 0.12 : 0.08;
+      const hungerRate = isDriving ? 0.12 : 0.09;
+      const thirstRate = isDriving ? 0.17 : 0.13;
+      const energyRate = isDriving ? 0.12 : 0.07;
       const nextTime = (s.timeHours + dt * 0.008) % 24;
       return {
         hunger: Math.max(0, s.hunger - hungerRate * dt),

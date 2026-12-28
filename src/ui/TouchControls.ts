@@ -1,5 +1,6 @@
 import { InputManager } from '../core/InputManager';
 import { GameState } from '../state/gameStore';
+import { toggleFullscreenMode } from './HUD';
 
 /**
  * Clean, ergonomic Mobile & Tablet Touch Controls (Multi-touch Joystick + Driving Pedals + Quick Action Pills).
@@ -39,13 +40,15 @@ export class TouchControls {
     wrap.className = 'touch-ui hidden';
     wrap.id = 'touch-ui';
     wrap.innerHTML = `
-      <!-- Top-Right Compact Utility Row (Map, Bag, Camera, Vehicle/Lights, Time, Settings) -->
+      <!-- Top-Right Compact Utility Row -->
       <div class="touch-top-actions">
         <button class="t-pill" id="t-map" aria-label="แผนที่">แผนที่</button>
         <button class="t-pill" id="t-bag" aria-label="กระเป๋า">กระเป๋า</button>
         <button class="t-pill" id="t-view" aria-label="มุมมอง">มุมมอง</button>
-        <button class="t-pill" id="t-sec" aria-label="เปลี่ยนรถ">เปลี่ยนรถ</button>
-        <button class="t-pill" id="t-time" aria-label="เวลา">+2ชม.</button>
+        <button class="t-pill" id="t-sec" aria-label="กางเต็นท์">กางเต็นท์</button>
+        <button class="t-pill" id="t-photo" aria-label="ถ่ายรูป">ถ่ายรูป</button>
+        <button class="t-pill" id="t-garage" aria-label="แต่งรถ">แต่งรถ</button>
+        <button class="t-pill" id="t-fs" aria-label="เต็มจอ">เต็มจอ</button>
         <button class="t-pill" id="t-set" aria-label="ตั้งค่า">ตั้งค่า</button>
       </div>
 
@@ -192,21 +195,23 @@ export class TouchControls {
 
     tap('#t-map', () => this.input.triggerKey('KeyM'));
     tap('#t-bag', () => this.input.triggerKey('KeyI'));
-    tap('#t-time', () => this.input.triggerKey('KeyT'));
+    tap('#t-photo', () => this.input.triggerKey('KeyP'));
+    tap('#t-garage', () => this.input.triggerKey('KeyU'));
+    tap('#t-fs', () => toggleFullscreenMode());
     tap('#t-set', () => this.input.triggerKey('KeyO'));
     tap('#t-interact', () => this.input.triggerKey('KeyE'));
     tap('#t-enter', () => this.input.triggerKey('KeyF'));
     tap('#t-exit', () => this.input.triggerKey('KeyF'));
 
     tap('#t-view', () => {
-      // Triggers V on foot (1st/3rd) OR C while driving (chase/hood)
+      // Triggers V on foot (1st/3rd) OR C while driving (chase/cockpit)
       this.input.triggerKey('KeyV');
       this.input.triggerKey('KeyC');
     });
 
     tap('#t-sec', () => {
-      // Triggers G on foot (switch vehicle) OR L while driving (headlights)
-      this.input.triggerKey('KeyG');
+      // Triggers B on foot (pitch/pack tent) OR L while driving (headlights)
+      this.input.triggerKey('KeyB');
       this.input.triggerKey('KeyL');
     });
 
@@ -243,8 +248,20 @@ export class TouchControls {
     this.footLayer.classList.toggle('hidden', driving);
     this.driveLayer.classList.toggle('hidden', !driving);
 
-    this.btnView.textContent = driving ? 'กล้อง' : s.footCameraMode === 'third' ? '3rd' : '1st';
-    this.btnSecondary.textContent = driving ? (s.headlights ? 'ไฟ:เปิด' : 'ไฟหน้า') : 'เปลี่ยนรถ';
+    this.btnView.textContent = driving
+      ? s.cameraMode === 'hood'
+        ? 'ในรถ'
+        : 'กล้อง'
+      : s.footCameraMode === 'third'
+      ? '3rd'
+      : '1st';
+    this.btnSecondary.textContent = driving
+      ? s.headlights
+        ? 'ไฟ:เปิด'
+        : 'ไฟหน้า'
+      : s.campPitched
+      ? 'เก็บเต็นท์'
+      : 'กางเต็นท์';
 
     if (!driving) {
       const prompt = s.interactionPrompt;

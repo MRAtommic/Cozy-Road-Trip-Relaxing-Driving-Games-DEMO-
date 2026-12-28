@@ -18,8 +18,19 @@ export class WorldEnvironment {
   private morningEnvTex: THREE.Texture | null = null;
   private sunsetBgTex: THREE.Texture | null = null;
   private sunsetEnvTex: THREE.Texture | null = null;
+  private sunsetLoading = false;
   private activeSkyMode: 'morning' | 'sunset' | 'night' | null = null;
+
+  // Pre-allocated scratch objects -> ZERO per-frame garbage collection stutters!
   private readonly sunPos = new THREE.Vector3();
+  private readonly focusXZ = new THREE.Vector3();
+  private readonly cNoon = new THREE.Color(0xfff7ea);
+  private readonly cGolden = new THREE.Color(0xff9d4d);
+  private readonly cMoon = new THREE.Color(0x6d93cc);
+  private readonly cSunTmp = new THREE.Color();
+  private readonly cDayFog = new THREE.Color(0xc2d8ec);
+  private readonly cGoldenFog = new THREE.Color(0xdfa87e);
+  private readonly cNightFog = new THREE.Color(0x0c1424);
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     this.scene = scene;
@@ -27,9 +38,8 @@ export class WorldEnvironment {
     this.pmremGenerator = new THREE.PMREMGenerator(renderer);
     this.pmremGenerator.compileEquirectangularShader();
 
-    // Fallback/night sky dome (hidden when real photorealistic Poly Haven HDRI is active!)
     this.sky = new Sky();
-    this.sky.scale.setScalar(4500);
+    this.sky.scale.setScalar(3500);
     scene.add(this.sky);
 
     const skyUniforms = this.sky.material.uniforms;
@@ -38,40 +48,34 @@ export class WorldEnvironment {
     skyUniforms['mieCoefficient'].value = 0.003;
     skyUniforms['mieDirectionalG'].value = 0.78;
 
-    // Warm, crisp primary sunlight with soft shadows (1024x1024 keeps VRAM lean & 60 FPS locked)
     this.sunLight = new THREE.DirectionalLight(0xfff1db, 3.3);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.mapSize.set(512, 512);
     this.sunLight.shadow.camera.near = 1;
-    this.sunLight.shadow.camera.far = 220;
-    const d = 68;
+    this.sunLight.shadow.camera.far = 190;
+    const d = 56;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.00035;
-    this.sunLight.shadow.normalBias = 0.03;
+    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.normalBias = 0.04;
     scene.add(this.sunLight);
     scene.add(this.sunLight.target);
 
-    // Subtle cool sky bounce rim light from opposite side for dramatic 3D sculpture depth!
     this.fillLight = new THREE.DirectionalLight(0x9bc4f0, 0.55);
     this.fillLight.position.set(-55, 35, -40);
     scene.add(this.fillLight);
 
-    // Natural sky/ground hemisphere fill
     this.hemiLight = new THREE.HemisphereLight(0xaad0f5, 0x564c3d, 0.72);
     scene.add(this.hemiLight);
 
-    // Light atmospheric perspective haze (keeps foreground crisp while distant mountains fade beautifully)
-    this.fog = new THREE.FogExp2(0xcde0f0, 0.00082);
+    this.fog = new THREE.FogExp2(0xcde0f0, 0.0009);
     scene.fog = this.fog;
 
     this.loadPhotorealHDRIs();
     this.update(8.6, new THREE.Vector3(0, 0, 0));
   }
-
-  private sunsetLoading = false;
 
   private loadPhotorealHDRIs(): void {
     const rgbe = new RGBELoader();
@@ -98,7 +102,6 @@ export class WorldEnvironment {
   public update(timeHours: number, focusPos: THREE.Vector3): void {
     const sunAngle = ((timeHours - 6) / 12) * Math.PI;
     const elevationDeg = Math.sin(sunAngle) * 56;
-    // Angled from SW-W in morning so dramatic golden light rakes across the pickup, home, and street!
     const azimuthDeg = 224 - ((timeHours - 6) / 12) * 140;
 
     const phi = THREE.MathUtils.degToRad(90 - Math.max(-8, elevationDeg));
@@ -107,41 +110,30 @@ export class WorldEnvironment {
 
     this.sky.material.uniforms['sunPosition'].value.copy(this.sunPos);
 
-    // Follow focus point so shadows stay razor sharp around player/vehicle
-    this.sunLight.target.position.set(focusPos.x, 0, focusPos.z);
-    this.sunLight.position
-      .copy(this.sunPos)
-      .multiplyScalar(115)
-      .add(new THREE.Vector3(focusPos.x, 0, focusPos.z));
+    // Follow player cleanly with zero allocations
+    this.focusXZ.set(focusPos.x, focusPos.y, focusPos.z);
+    this.sunLight.target.position.copy(this.focusXZ);
+    this.sunLight.position.copy(this.sunPos).multiplyScalar(105).add(this.focusXZ);
 
     const daylight = THREE.MathUtils.clamp((elevationDeg + 4) / 24, 0, 1);
     const golden = THREE.MathUtils.clamp(1 - Math.abs(elevationDeg - 11) / 17, 0, 1);
 
-    const noonColor = new THREE.Color(0xfff7ea);
-    const goldenColor = new THREE.Color(0xff9d4d);
-    const moonColor = new THREE.Color(0x6d93cc);
-
-    const sunColor = noonColor.clone().lerp(goldenColor, golden * 0.78);
+    this.cSunTmp.copy(this.cNoon).lerp(this.cGolden, golden * 0.78);
     if (daylight < 0.15) {
-      sunColor.lerp(moonColor, 1 - daylight / 0.15);
+      this.cSunTmp.lerp(this.cMoon, 1 - daylight / 0.15);
     }
-    this.sunLight.color.copy(sunColor);
-    this.sunLight.intensity = daylight > 0.05 ? 1.1 + daylight * 2.5 : 0.38;
+    this.sunLight.color.copy(this.cSunTmp);
+    this.sunLight.intensity = daylight > 0.05 ? 1.1 + daylight * 2.4 : 0.38;
 
     this.fillLight.intensity = 0.12 + daylight * 0.48;
     this.hemiLight.intensity = 0.22 + daylight * 0.56;
 
-    // Atmospheric distance fog color matching HDRI horizon
-    const dayFog = new THREE.Color(0xc2d8ec);
-    const goldenFog = new THREE.Color(0xdfa87e);
-    const nightFog = new THREE.Color(0x0c1424);
     this.fog.color
-      .copy(dayFog)
-      .lerp(goldenFog, golden * 0.75)
-      .lerp(nightFog, 1 - daylight);
-    this.fog.density = 0.00078 + golden * 0.0003 + (1 - daylight) * 0.0018;
+      .copy(this.cDayFog)
+      .lerp(this.cGoldenFog, golden * 0.75)
+      .lerp(this.cNightFog, 1 - daylight);
+    this.fog.density = 0.00085 + golden * 0.0003 + (1 - daylight) * 0.0018;
 
-    // Choose Photorealistic Poly Haven Sky Dome vs Sunset HDRI vs Starry Night
     const isNight = timeHours >= 19.3 || timeHours < 5.6;
     const isSunset = !isNight && (timeHours >= 16.0 || timeHours < 7.2);
     const wantMode: 'morning' | 'sunset' | 'night' = isNight
@@ -172,9 +164,8 @@ export class WorldEnvironment {
       }
     }
 
-    // Dynamic brightness of sky backdrop & PBR reflections
     this.scene.backgroundIntensity = isNight ? 0.15 : isSunset ? 0.95 : 1.05;
-    this.scene.environmentIntensity = isNight ? 0.14 : 0.92;
+    this.scene.environmentIntensity = isNight ? 0.14 : 0.88;
     this.renderer.toneMappingExposure = isNight ? 0.85 : isSunset ? 1.02 : 1.06;
   }
 }

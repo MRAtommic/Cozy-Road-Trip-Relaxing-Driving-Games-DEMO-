@@ -33,6 +33,8 @@ export class PhoneGPSController {
   private miniCtx: CanvasRenderingContext2D;
   private fullCanvas: HTMLCanvasElement;
   private fullCtx: CanvasRenderingContext2D;
+  public readonly cockpitCanvas: HTMLCanvasElement;
+  private cockpitCtx: CanvasRenderingContext2D;
   private readonly onSelectPin: (pin: NavPin | null) => void;
 
   // Map coordinate bounds for full phone view
@@ -50,6 +52,10 @@ export class PhoneGPSController {
     this.miniCtx = miniCanvas.getContext('2d')!;
     this.fullCanvas = fullCanvas;
     this.fullCtx = fullCanvas.getContext('2d')!;
+    this.cockpitCanvas = document.createElement('canvas');
+    this.cockpitCanvas.width = 256;
+    this.cockpitCanvas.height = 420;
+    this.cockpitCtx = this.cockpitCanvas.getContext('2d')!;
     this.onSelectPin = onSelectPin;
 
     // Allow clicking ANYWHERE on the phone screen map to drop a custom GPS navigation pin!
@@ -195,6 +201,160 @@ export class PhoneGPSController {
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+  }
+
+  /**
+   * Renders a crisp portrait Smartphone GPS UI onto an offscreen CanvasTexture
+   * mounted directly onto the 3D Dashboard Phone Holder inside the vehicle cockpit!
+   */
+  public renderCockpit(
+    playerX: number,
+    playerZ: number,
+    headingDeg: number,
+    pin: NavPin | null,
+    clockText: string,
+    speedKmh: number
+  ): void {
+    const ctx = this.cockpitCtx;
+    const w = this.cockpitCanvas.width;
+    const h = this.cockpitCanvas.height;
+    const scale = 0.72;
+
+    // 1. Warm paper GPS map background
+    ctx.fillStyle = '#ece8dd';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.save();
+    ctx.translate(w / 2, h * 0.56);
+    ctx.rotate((headingDeg * Math.PI) / 180);
+
+    const toLocal = (wx: number, wz: number): [number, number] => [
+      (wx - playerX) * scale,
+      -(wz - playerZ) * scale,
+    ];
+
+    // Coastal turquoise ocean
+    ctx.fillStyle = '#a5d6e2';
+    const [ox1, oy1] = toLocal(getRoadCenterX(1200) + 18, 1180);
+    const [ox2, oy2] = toLocal(400, 1900);
+    ctx.fillRect(ox1, oy2, ox2 - ox1, oy1 - oy2);
+
+    // Highway 104 road ribbon
+    ctx.beginPath();
+    for (let z = -80; z <= 1720; z += 18) {
+      const [rx, ry] = toLocal(getRoadCenterX(z), z);
+      if (z === -80) ctx.moveTo(rx, ry);
+      else ctx.lineTo(rx, ry);
+    }
+    ctx.strokeStyle = '#cfc7b5';
+    ctx.lineWidth = 18;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 14;
+    ctx.stroke();
+
+    // Active blue navigation line
+    if (pin) {
+      const zStart = Math.min(playerZ, pin.z);
+      const zEnd = Math.max(playerZ, pin.z);
+      ctx.beginPath();
+      const [sx, sy] = toLocal(playerX, playerZ);
+      ctx.moveTo(sx, sy);
+      for (let z = zStart; z <= zEnd; z += 16) {
+        const tz = playerZ <= pin.z ? z : zEnd - (z - zStart);
+        const [rx, ry] = toLocal(getRoadCenterX(tz), tz);
+        ctx.lineTo(rx, ry);
+      }
+      const [px, py] = toLocal(pin.x, pin.z);
+      ctx.lineTo(px, py);
+      ctx.strokeStyle = '#1d7fa8';
+      ctx.lineWidth = 7;
+      ctx.stroke();
+
+      ctx.fillStyle = '#c85a32';
+      ctx.beginPath();
+      ctx.arc(px, py, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+
+    // Destination dots
+    for (const d of MAP_DESTINATIONS) {
+      const [dx, dy] = toLocal(d.x, d.z);
+      ctx.fillStyle = d.color;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 2. Center Vehicle Arrow
+    ctx.save();
+    ctx.translate(w / 2, h * 0.56);
+    ctx.fillStyle = '#1b5e43';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.lineTo(10, 11);
+    ctx.lineTo(0, 6);
+    ctx.lineTo(-10, 11);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // 3. Top Phone Status Bar & Turn Banner
+    ctx.fillStyle = '#172026';
+    ctx.fillRect(0, 0, w, 34);
+    ctx.fillStyle = '#f2ece0';
+    ctx.font = 'bold 14px "JetBrains Mono", monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(clockText, 14, 22);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#a9e3b8';
+    ctx.fillText('5G  GPS', w - 14, 22);
+
+    // Top Green Highway Navigation Banner
+    ctx.fillStyle = '#1e563b';
+    ctx.fillRect(10, 42, w - 20, 44);
+    ctx.fillStyle = '#f6f2e9';
+    ctx.font = 'bold 15px "IBM Plex Sans Thai", sans-serif';
+    ctx.textAlign = 'left';
+    const bannerTitle = pin ? pin.label.slice(0, 18) : 'ทางหลวงหมายเลข 104';
+    ctx.fillText(bannerTitle, 20, 69);
+
+    // 4. Bottom Live Distance & Speed Card
+    ctx.fillStyle = 'rgba(20, 24, 28, 0.94)';
+    ctx.fillRect(0, h - 78, w, 78);
+    ctx.fillStyle = '#f4d37e';
+    ctx.font = 'bold 22px "JetBrains Mono", monospace';
+    ctx.textAlign = 'left';
+    if (pin) {
+      const distM = Math.round(Math.hypot(pin.x - playerX, pin.z - playerZ));
+      const dTxt = distM >= 1000 ? `${(distM / 1000).toFixed(1)} กม.` : `${distM} ม.`;
+      ctx.fillText(dTxt, 16, h - 42);
+    } else {
+      ctx.fillText('ฟรีไดรฟ์', 16, h - 42);
+    }
+    ctx.fillStyle = 'rgba(242,236,224,0.72)';
+    ctx.font = '500 13px "IBM Plex Sans Thai", sans-serif';
+    ctx.fillText('กด [M] หรือแตะจอเพื่อปักหมุด', 16, h - 18);
+
+    // Speed Pill on Bottom Right of Phone
+    ctx.fillStyle = '#252b32';
+    ctx.fillRect(w - 74, h - 66, 62, 52);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 22px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(Math.round(speedKmh)), w - 43, h - 38);
+    ctx.fillStyle = '#9aa3ad';
+    ctx.font = '600 10px "JetBrains Mono", monospace';
+    ctx.fillText('KM/H', w - 43, h - 22);
+    ctx.textAlign = 'left';
   }
 
   public renderFull(playerX: number, playerZ: number, pin: NavPin | null): void {

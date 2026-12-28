@@ -2,10 +2,36 @@ import {
   gameStore,
   GameState,
   GraphicsQuality,
+  PAINT_SWATCHES,
+  PaintFinish,
+  RIM_SWATCHES,
   SHOP_CATALOG,
+  VEHICLE_CATALOG,
   VehicleId,
 } from '../state/gameStore';
 import { MAP_DESTINATIONS, PhoneGPSController } from './PhoneMap';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+export function toggleFullscreenMode(): void {
+  const doc = document as Document & {
+    webkitFullscreenElement?: Element;
+    webkitExitFullscreen?: () => Promise<void>;
+  };
+  const el = document.documentElement as HTMLElement & {
+    webkitRequestFullscreen?: () => Promise<void>;
+  };
+  if (!doc.fullscreenElement && !doc.webkitFullscreenElement) {
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  } else {
+    if (doc.exitFullscreen) doc.exitFullscreen().catch(() => {});
+    else if (doc.webkitExitFullscreen) doc.webkitExitFullscreen();
+  }
+}
 
 // Handcrafted SVG Line-Art Icons (Zero generic emojis)
 const ICON_BOWL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M7 19h10"/><path d="M9 7c0-1.5 1-2 1-3.5"/><path d="M14 7c0-1.5 1-2 1-3.5"/></svg>`;
@@ -106,23 +132,24 @@ export class GameHUD {
   private onStartGame: () => void;
   private onResumePointer: () => void;
   private onSelectVehicle: (id: VehicleId) => void;
+  private onCockpitGpsUpdated?: () => void;
+  private deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
 
   // Cached DOM references for 60fps zero-layout-thrash updates
   private titleEl!: HTMLElement;
   private vehCards!: NodeListOf<HTMLButtonElement>;
   private hudLayer!: HTMLElement;
   private clockEl!: HTMLElement;
+  private fpsEl!: HTMLElement;
   private walletEl!: HTMLElement;
-  private compassLeft!: HTMLElement;
-  private compassCenter!: HTMLElement;
-  private compassRight!: HTMLElement;
   private zoneEl!: HTMLElement;
-  private zoneSubEl!: HTMLElement;
   private journalWrap!: HTMLElement;
   private journalPillText!: HTMLElement;
   private checklistEl!: HTMLElement;
   private heldBanner!: HTMLElement;
   private heldText!: HTMLElement;
+  private drowsyEl!: HTMLElement;
+  private flashEl!: HTMLElement;
 
   private hungerFill!: HTMLElement;
   private thirstFill!: HTMLElement;
@@ -164,6 +191,12 @@ export class GameHUD {
   private bagGridEl!: HTMLElement;
   private bagWalletEl!: HTMLElement;
   private bagStampsEl!: HTMLElement;
+  private bagPhotosEl!: HTMLElement;
+
+  private garageScrim!: HTMLElement;
+  private garageBodyEl!: HTMLElement;
+  private cookScrim!: HTMLElement;
+  private cookBodyEl!: HTMLElement;
 
   private phoneDashEl!: HTMLElement;
   private phoneDashDestEl!: HTMLElement;
@@ -185,19 +218,37 @@ export class GameHUD {
   private lastToastId = 0;
   private lastModalState = 'none';
   private lastInvSignature = '';
+  private lastGarageSig = '';
 
   constructor(
     root: HTMLElement,
     onStartGame: () => void,
     onResumePointer: () => void,
-    onSelectVehicle: (id: VehicleId) => void
+    onSelectVehicle: (id: VehicleId) => void,
+    onCockpitGpsUpdated?: () => void
   ) {
     this.root = root;
     this.onStartGame = onStartGame;
     this.onResumePointer = onResumePointer;
     this.onSelectVehicle = onSelectVehicle;
+    this.onCockpitGpsUpdated = onCockpitGpsUpdated;
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      this.deferredInstallPrompt = e as BeforeInstallPromptEvent;
+    });
+
     this.mount();
     this.render(gameStore.getState(), false);
+  }
+
+  public getCockpitGpsCanvas(): HTMLCanvasElement {
+    return this.phoneGps.cockpitCanvas;
+  }
+
+  public flashCamera(): void {
+    this.flashEl.classList.add('active');
+    window.setTimeout(() => this.flashEl.classList.remove('active'), 180);
   }
 
   private mount(): void {
@@ -210,11 +261,15 @@ export class GameHUD {
             <button class="veh-tab active" data-veh="pickup">รถกระบะ</button>
             <button class="veh-tab" data-veh="campervan">รถบ้าน</button>
             <button class="veh-tab" data-veh="sedan">รถเก๋ง</button>
+            <button class="veh-tab" data-veh="van">รถตู้</button>
+            <button class="veh-tab" data-veh="moto">มอเตอร์ไซค์</button>
           </div>
           <div class="title-btn-row">
             <button class="btn-primary" id="btn-start">
               <span>เริ่มเดินทาง</span>
             </button>
+            <button class="btn-ghost" id="btn-title-fs">เต็มจอ</button>
+            <button class="btn-ghost" id="btn-title-install">ติดตั้งแอป</button>
             <button class="btn-ghost" id="btn-title-settings">ตั้งค่า</button>
           </div>
         </div>
@@ -222,15 +277,23 @@ export class GameHUD {
 
       <!-- 2. Quiet, Breathable In-Game HUD -->
       <div class="hud-layer hidden" id="hud-layer">
-        <!-- Top Minimal Strip: Clock · Zone · Wallet -->
+        <div class="drowsy-vignette" id="drowsy-vignette"></div>
+        <div class="camera-flash" id="camera-flash"></div>
+
+        <!-- Top Minimal Strip: Clock · Zone · Wallet · FPS -->
         <header class="top-bar">
           <div class="compass-strip">
             <span class="clock-readout" id="hud-clock">08:36</span>
             <span class="zone-tag" id="hud-zone">บ้านพักชานเมือง</span>
             <span class="wallet-readout" id="hud-wallet">฿3,500</span>
+            <span class="fps-pill" id="hud-fps">60 FPS</span>
           </div>
         </header>
-        <button class="hud-settings-btn" id="btn-hud-settings">ตั้งค่า [O]</button>
+        <div class="hud-top-right">
+          <button class="hud-util-btn" id="btn-hud-garage">แต่งรถ [U]</button>
+          <button class="hud-util-btn" id="btn-hud-fs">เต็มจอ</button>
+          <button class="hud-util-btn" id="btn-hud-settings">ตั้งค่า [O]</button>
+        </div>
 
         <!-- Top Left: 1-line Compact Goal Pill + Foldable [Tab] Memo -->
         <aside class="journal-wrap collapsed" id="journal-wrap">
@@ -339,16 +402,42 @@ export class GameHUD {
           </div>
         </div>
 
-        <!-- Inventory Bag & Landmarks Modal [I] -->
+        <!-- Inventory Bag, Landmarks & Polaroid Photo Album Modal [I] -->
         <div class="modal-scrim hidden" id="bag-scrim">
           <div class="bag-panel">
             <div class="modal-top" style="border-color: rgba(27,30,34,0.16);">
-              <div class="modal-title">กระเป๋าเสบียงและสมุดแลนด์มาร์ค · <span id="bag-wallet">฿3,500</span></div>
+              <div class="modal-title">กระเป๋าเสบียงและสมุดเดินทาง · <span id="bag-wallet">฿3,500</span></div>
               <button class="modal-close-btn" id="bag-close">[I / Esc] ปิด</button>
             </div>
-            <div style="font-size:12px; color:#5a5f64;">คลิกที่อาหารหรือเครื่องดื่มเพื่อทาน/ดื่มจริง (กาแฟสดช่วยแก้ง่วง)</div>
+            <div style="font-size:12px; color:#5a5f64;">คลิกที่อาหารหรือเครื่องดื่มเพื่อทาน/ดื่มจริง · กด [B] กางเต็นท์ก่อกองไฟ · กด [P] ถ่ายรูปโพลารอยด์</div>
             <div class="bag-grid" id="bag-grid"></div>
             <div class="landmark-stamps" id="bag-stamps"></div>
+            <div class="polaroid-section">
+              <div class="polaroid-head">อัลบั้มภาพโพลารอยด์ระหว่างทาง</div>
+              <div class="polaroid-strip" id="bag-photos"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 360° Live Vehicle Customization Garage Modal [U] -->
+        <div class="garage-scrim hidden" id="garage-scrim">
+          <div class="garage-drawer">
+            <div class="modal-top">
+              <div class="modal-title">อู่แต่งรถ 360°</div>
+              <button class="modal-close-btn" id="garage-close">[U / Esc] เสร็จสิ้น</button>
+            </div>
+            <div class="garage-body" id="garage-body"></div>
+          </div>
+        </div>
+
+        <!-- Campfire Cooking Modal -->
+        <div class="modal-scrim hidden" id="cook-scrim">
+          <div class="cook-panel">
+            <div class="modal-top" style="border-color: rgba(27,30,34,0.16);">
+              <div class="modal-title">ทำอาหารหน้ากองไฟ</div>
+              <button class="modal-close-btn" id="cook-close">[Esc] ปิด</button>
+            </div>
+            <div id="cook-body"></div>
           </div>
         </div>
 
@@ -428,6 +517,10 @@ export class GameHUD {
               <span>ปิดเสียงทั้งหมด</span>
             </label>
           </div>
+
+          <div class="setting-group" style="padding-top:10px; border-top:1px solid rgba(242,236,224,0.12);">
+            <button class="btn-danger-ghost" id="btn-reset-save">รีเซ็ตเซฟเกมเริ่มใหม่</button>
+          </div>
         </div>
       </div>
     `;
@@ -442,6 +535,7 @@ export class GameHUD {
     });
     this.hudLayer = document.getElementById('hud-layer')!;
     this.clockEl = document.getElementById('hud-clock')!;
+    this.fpsEl = document.getElementById('hud-fps')!;
     this.walletEl = document.getElementById('hud-wallet')!;
     this.zoneEl = document.getElementById('hud-zone')!;
     this.journalWrap = document.getElementById('journal-wrap')!;
@@ -449,6 +543,8 @@ export class GameHUD {
     this.checklistEl = document.getElementById('checklist-el')!;
     this.heldBanner = document.getElementById('held-banner')!;
     this.heldText = document.getElementById('held-text')!;
+    this.drowsyEl = document.getElementById('drowsy-vignette')!;
+    this.flashEl = document.getElementById('camera-flash')!;
 
     this.hungerFill = document.getElementById('bar-hunger')!;
     this.thirstFill = document.getElementById('bar-thirst')!;
@@ -490,6 +586,12 @@ export class GameHUD {
     this.bagGridEl = document.getElementById('bag-grid')!;
     this.bagWalletEl = document.getElementById('bag-wallet')!;
     this.bagStampsEl = document.getElementById('bag-stamps')!;
+    this.bagPhotosEl = document.getElementById('bag-photos')!;
+
+    this.garageScrim = document.getElementById('garage-scrim')!;
+    this.garageBodyEl = document.getElementById('garage-body')!;
+    this.cookScrim = document.getElementById('cook-scrim')!;
+    this.cookBodyEl = document.getElementById('cook-body')!;
 
     this.phoneDashEl = document.getElementById('phone-dash')!;
     this.phoneDashDestEl = document.getElementById('phone-dash-dest')!;
@@ -545,6 +647,36 @@ export class GameHUD {
     this.masterValEl = document.getElementById('val-master')!;
     this.engineValEl = document.getElementById('val-engine')!;
     this.muteCheck = document.getElementById('check-mute') as HTMLInputElement;
+
+    document.getElementById('btn-title-fs')!.addEventListener('click', () => toggleFullscreenMode());
+    document.getElementById('btn-hud-fs')!.addEventListener('click', () => toggleFullscreenMode());
+    document.getElementById('btn-hud-garage')!.addEventListener('click', () => {
+      gameStore.getState().openModal('garage');
+    });
+    document.getElementById('btn-title-install')!.addEventListener('click', async () => {
+      if (this.deferredInstallPrompt) {
+        await this.deferredInstallPrompt.prompt();
+        this.deferredInstallPrompt = null;
+      } else {
+        const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent);
+        alert(
+          isIos
+            ? 'ติดตั้งบน iPhone/iPad: แตะปุ่ม "แชร์" ด้านล่างของ Safari แล้วเลือก "เพิ่มไปยังหน้าจอโฮม"'
+            : 'ติดตั้งเป็นแอป: เปิดเมนูเบราว์เซอร์ (⋮) แล้วเลือก "ติดตั้งแอป" หรือ "เพิ่มลงหน้าจอหลัก"'
+        );
+      }
+    });
+    document.getElementById('garage-close')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+    });
+    document.getElementById('cook-close')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+    });
+    document.getElementById('btn-reset-save')!.addEventListener('click', () => {
+      if (confirm('ต้องการล้างข้อมูลเซฟเกมและเริ่มทริปใหม่หรือไม่?')) {
+        gameStore.getState().resetSave();
+      }
+    });
 
     document.getElementById('btn-title-settings')!.addEventListener('click', () => {
       gameStore.getState().openModal('settings');
@@ -674,6 +806,145 @@ export class GameHUD {
       <span class="stamp-pill ${mDone ? 'stamped' : ''}">${mDone ? '✓ ' : ''}จุดชมวิวผาสน</span>
       <span class="stamp-pill ${cDone ? 'stamped' : ''}">${cDone ? '✓ ' : ''}แหลมประภาคาร หาดทางไกล</span>
     `;
+
+    if (s.photos.length === 0) {
+      this.bagPhotosEl.innerHTML = `<div style="font-size:12px; color:#6d7278;">ยังไม่มีรูปถ่าย — กด [P] หรือปุ่ม "ถ่ายรูป" ระหว่างเที่ยวเพื่อบันทึกโพลารอยด์!</div>`;
+    } else {
+      this.bagPhotosEl.innerHTML = s.photos
+        .map(
+          (p) => `
+          <div class="polaroid-card">
+            <img src="${p.dataUrl}" alt="${p.zone}" />
+            <div class="polaroid-cap">${p.zone} · ${p.timeText}</div>
+          </div>`
+        )
+        .join('');
+    }
+  }
+
+  private renderGarageModal(s: GameState): void {
+    const c = s.custom;
+    const vehBtns = (Object.keys(VEHICLE_CATALOG) as VehicleId[])
+      .map(
+        (id) =>
+          `<button class="g-chip ${s.selectedVehicleId === id ? 'active' : ''}" data-gveh="${id}">${VEHICLE_CATALOG[id].shortLabel}</button>`
+      )
+      .join('');
+
+    const paintDots = PAINT_SWATCHES.map(
+      (sw) =>
+        `<button class="swatch-dot ${c.paintHex === sw.hex ? 'active' : ''}" data-paint="${sw.hex}" title="${sw.name}" style="background:${sw.hex}"></button>`
+    ).join('');
+
+    const finishBtns: Array<[PaintFinish, string]> = [
+      ['gloss', 'เงา'],
+      ['metallic', 'เมทัลลิก'],
+      ['matte', 'ด้าน'],
+    ];
+
+    const rimDots = RIM_SWATCHES.map(
+      (sw) =>
+        `<button class="swatch-dot ${c.rimHex === sw.hex ? 'active' : ''}" data-rim="${sw.hex}" title="${sw.name}" style="background:${sw.hex}"></button>`
+    ).join('');
+
+    const accList: Array<[keyof typeof c, string]> = [
+      ['liftKit', 'ยกสูงช่วงล่าง (Lift Kit)'],
+      ['rooftopTent', 'เต็นท์พับบนหลังคา'],
+      ['sideAwning', 'กันสาดข้างรถแคมป์ปิ้ง'],
+      ['spotlights', 'ไฟสปอตไลท์หลังคา 4 ดวง'],
+      ['bullbar', 'กันชนเหล็กหน้า Off-Road'],
+    ];
+
+    this.garageBodyEl.innerHTML = `
+      <div class="g-sec">
+        <div class="g-label">เลือกรถ (5 รุ่น)</div>
+        <div class="g-chips">${vehBtns}</div>
+      </div>
+      <div class="g-sec">
+        <div class="g-label">สีตัวถัง</div>
+        <div class="swatch-grid">${paintDots}</div>
+        <div class="g-chips" style="margin-top:8px;">
+          ${finishBtns
+            .map(
+              ([f, lbl]) =>
+                `<button class="g-chip ${c.finish === f ? 'active' : ''}" data-fin="${f}">${lbl}</button>`
+            )
+            .join('')}
+        </div>
+      </div>
+      <div class="g-sec">
+        <div class="g-label">สีล้อแม็ก</div>
+        <div class="swatch-grid">${rimDots}</div>
+      </div>
+      ${
+        s.selectedVehicleId !== 'moto'
+          ? `<div class="g-sec">
+              <div class="g-label">ของแต่งแคมป์ปิ้ง 3D</div>
+              <div class="acc-toggle-list">
+                ${accList
+                  .map(
+                    ([k, lbl]) =>
+                      `<button class="acc-toggle ${c[k] ? 'on' : ''}" data-acc="${k}">
+                        <span>${lbl}</span>
+                        <span>${c[k] ? 'ติดตั้งแล้ว' : 'เพิ่ม'}</span>
+                      </button>`
+                  )
+                  .join('')}
+              </div>
+            </div>`
+          : `<div class="g-sec" style="font-size:12px; color:rgba(242,236,224,0.65);">มอเตอร์ไซค์ทัวร์ริ่งมาพร้อมกระเป๋าอลูมิเนียมข้างคู่ตัวแล้ว</div>`
+      }
+    `;
+
+    this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-gveh]').forEach((b) => {
+      b.addEventListener('click', () => this.onSelectVehicle(b.dataset.gveh as VehicleId));
+    });
+    this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-paint]').forEach((b) => {
+      b.addEventListener('click', () => gameStore.getState().updateCustom({ paintHex: b.dataset.paint! }));
+    });
+    this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-fin]').forEach((b) => {
+      b.addEventListener('click', () =>
+        gameStore.getState().updateCustom({ finish: b.dataset.fin as PaintFinish })
+      );
+    });
+    this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-rim]').forEach((b) => {
+      b.addEventListener('click', () => gameStore.getState().updateCustom({ rimHex: b.dataset.rim! }));
+    });
+    this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-acc]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const k = b.dataset.acc as 'liftKit' | 'rooftopTent' | 'sideAwning' | 'spotlights' | 'bullbar';
+        const cur = gameStore.getState().custom[k];
+        gameStore.getState().updateCustom({ [k]: !cur });
+      });
+    });
+  }
+
+  private renderCookModal(s: GameState): void {
+    const bbqQty = s.inventory.find((i) => i.itemId === 'bbq_set')?.qty ?? 0;
+    const noodleQty = s.inventory.find((i) => i.itemId === 'cup_noodle')?.qty ?? 0;
+    this.cookBodyEl.innerHTML = `
+      <div class="cook-list">
+        <div class="cook-row">
+          <div>
+            <div style="font-weight:700; font-size:14px;">ปิ้งย่างเนื้อแคมป์ปิ้ง</div>
+            <div style="font-size:12px; color:#5a5f64;">ใช้ ชุดเนื้อย่าง (มี ${bbqQty}) · อิ่ม +65, สดชื่น +20</div>
+          </div>
+          <button class="bag-use-btn" data-cook="bbq" ${bbqQty <= 0 ? 'disabled style="opacity:0.4"' : ''}>ปิ้งย่าง</button>
+        </div>
+        <div class="cook-row">
+          <div>
+            <div style="font-weight:700; font-size:14px;">ต้มบะหมี่ร้อนหน้ากองไฟ</div>
+            <div style="font-size:12px; color:#5a5f64;">ใช้ บะหมี่ถ้วยร้อน (มี ${noodleQty}) · อิ่ม +38, น้ำ +12</div>
+          </div>
+          <button class="bag-use-btn" data-cook="noodle" ${noodleQty <= 0 ? 'disabled style="opacity:0.4"' : ''}>ต้มเดือด</button>
+        </div>
+      </div>
+    `;
+    this.cookBodyEl.querySelectorAll<HTMLButtonElement>('[data-cook]').forEach((b) => {
+      b.addEventListener('click', () => {
+        gameStore.getState().cookMeal(b.dataset.cook as 'bbq' | 'noodle');
+      });
+    });
   }
 
   public render(s: GameState, isPointerLocked: boolean): void {
@@ -704,9 +975,14 @@ export class GameHUD {
     if (!isPlaying) return;
 
     // Top minimal bar
-    this.clockEl.textContent = formatClock(s.timeHours);
+    const clockStr = formatClock(s.timeHours);
+    this.clockEl.textContent = clockStr;
+    this.fpsEl.textContent = `${Math.round(s.fps)} FPS`;
     this.walletEl.textContent = `฿${s.money.toLocaleString()}`;
     this.zoneEl.textContent = s.zoneName;
+
+    // Drowsy vignette effect when energy < 28%
+    this.drowsyEl.classList.toggle('active', s.energy < 28 && s.activeModal === 'none');
 
     // 1-line compact goal pill + expandable [Tab] memo
     const packedCount = s.items.filter((i) => i.packed).length;
@@ -811,14 +1087,23 @@ export class GameHUD {
       this.dialogueEl.classList.add('hidden');
     }
 
-    // Shop, Bag & Smartphone GPS Modals
+    // Shop, Bag, Garage, Cook & Smartphone GPS Modals
     this.shopScrim.classList.toggle('hidden', s.activeModal !== 'shop');
     this.bagScrim.classList.toggle('hidden', s.activeModal !== 'inventory');
     this.phoneScrim.classList.toggle('hidden', s.activeModal !== 'phone');
+    this.garageScrim.classList.toggle('hidden', s.activeModal !== 'garage');
+    this.cookScrim.classList.toggle('hidden', s.activeModal !== 'cook');
 
-    // In-Car Dashboard Smartphone Mini-GPS (live update when driving!)
-    this.phoneDashEl.classList.toggle('hidden', !driving || modalOpen);
-    if (driving && !modalOpen) {
+    // Update REAL-TIME 3D Dashboard Mounted Phone GPS screen when in Cockpit ('hood') view!
+    const inCockpit = driving && s.cameraMode === 'hood' && !modalOpen;
+    if (inCockpit) {
+      this.phoneGps.renderCockpit(s.playerX, s.playerZ, s.headingDeg, s.navPin, clockStr, s.speedKmh);
+      this.onCockpitGpsUpdated?.();
+    }
+
+    // In-Car 2D Mini-GPS Overlay (shown in chase views; hidden in cockpit view where real 3D mounted phone shines!)
+    this.phoneDashEl.classList.toggle('hidden', !driving || modalOpen || inCockpit);
+    if (driving && !modalOpen && !inCockpit) {
       this.phoneGps.renderMini(s.playerX, s.playerZ, s.headingDeg, s.navPin);
       if (s.navPin) {
         const distM = Math.round(Math.hypot(s.navPin.x - s.playerX, s.navPin.z - s.playerZ));
@@ -844,7 +1129,11 @@ export class GameHUD {
       '|' +
       s.inventory.map((e) => `${e.itemId}:${e.qty}`).join(',') +
       '|' +
-      s.visitedLandmarks.join(',');
+      s.visitedLandmarks.join(',') +
+      '|' +
+      s.photos.length;
+
+    const garageSig = s.selectedVehicleId + '|' + JSON.stringify(s.custom);
 
     if (s.activeModal === 'shop' && this.lastModalState !== 'shop') {
       this.shopCart = {};
@@ -853,8 +1142,15 @@ export class GameHUD {
     if (s.activeModal === 'inventory' && (this.lastModalState !== 'inventory' || invSig !== this.lastInvSignature)) {
       this.renderBagModal(s);
     }
+    if (s.activeModal === 'garage' && (this.lastModalState !== 'garage' || garageSig !== this.lastGarageSig)) {
+      this.renderGarageModal(s);
+    }
+    if (s.activeModal === 'cook' && (this.lastModalState !== 'cook' || invSig !== this.lastInvSignature)) {
+      this.renderCookModal(s);
+    }
     this.lastModalState = s.activeModal;
     this.lastInvSignature = invSig;
+    this.lastGarageSig = garageSig;
 
     // Toast notification
     if (s.toast) {

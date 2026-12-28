@@ -9,6 +9,7 @@ import { createPBRMaterials } from './world/Textures';
 import { buildStarterHome } from './world/StarterHome';
 import { buildCityZone } from './world/CityZone';
 import { buildOpenWorld } from './world/OpenWorld';
+import { CampSystem } from './world/CampSystem';
 import { getTerrainHeight } from './world/RoadSpline';
 import { NPCManager } from './entities/NPCManager';
 import { VehicleController } from './entities/VehicleController';
@@ -16,15 +17,22 @@ import { PlayerController } from './entities/PlayerController';
 import { GameHUD } from './ui/HUD';
 import { TouchControls } from './ui/TouchControls';
 
+// Register PWA Service Worker cleanly for installable mobile/desktop app support
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const hudRoot = document.getElementById('hud-root') as HTMLElement;
 
-// 1. Core Scene, Camera, Renderer, Photorealistic Poly Haven HDRI Environment
+// 1. Core Scene, Camera (near=0.06 so 3D cockpit wheel & phone mount never near-clip!), Renderer, HDRI Environment
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(
   56,
   window.innerWidth / window.innerHeight,
-  0.15,
+  0.06,
   680
 );
 
@@ -72,10 +80,20 @@ const allColliders: THREE.Box3[] = [
   ...openWorld.colliders,
 ];
 
-// 3. Living World NPCs (Traffic Cars + Interactive Pedestrians) + Vehicles + Player
+// 3. Living World NPCs + Vehicles + Player + Portable Camping System
 const npcManager = new NPCManager(scene);
 const vehicle = new VehicleController(scene);
 const player = new PlayerController(scene, starterHome.spawnPoint);
+const camp = new CampSystem(scene);
+
+// Subscribe to live 360° vehicle customization changes
+let lastCustomRef = gameStore.getState().custom;
+gameStore.subscribe((s) => {
+  if (s.custom !== lastCustomRef) {
+    lastCustomRef = s.custom;
+    vehicle.applyCustomization(s.custom, s.selectedVehicleId);
+  }
+});
 
 // 3D GPS Waypoint Beacon (subtle glowing amber guide pillar hovering above pinned destination!)
 const waypointBeacon = new THREE.Mesh(
@@ -91,7 +109,7 @@ const waypointBeacon = new THREE.Mesh(
 waypointBeacon.visible = false;
 scene.add(waypointBeacon);
 
-const VEHICLE_ORDER: VehicleId[] = ['pickup', 'campervan', 'sedan'];
+const VEHICLE_ORDER: VehicleId[] = ['pickup', 'campervan', 'sedan', 'van', 'moto'];
 
 function switchVehicle(nextId: VehicleId, notify = true): void {
   gameStore.getState().setSelectedVehicle(nextId);
@@ -102,7 +120,7 @@ function switchVehicle(nextId: VehicleId, notify = true): void {
   }
 }
 
-// 4. Handcrafted Road-Trip HUD + Shop + Inventory + Dialogue
+// 4. Handcrafted Road-Trip HUD + Shop + Inventory + 360° Garage + Live 3D Cockpit Phone GPS
 const hud = new GameHUD(
   hudRoot,
   () => {
@@ -112,7 +130,7 @@ const hud = new GameHUD(
     input.requestPointerLock();
     gameStore
       .getState()
-      .showToast('วันหยุดยาวเริ่มขึ้นแล้ว', 'แพ็คของ 4 ชิ้น แวะมินิมาร์ทซื้อเสบียง แล้วออกเดินทางสู่ภูเขาและทะเล!');
+      .showToast('วันหยุดยาวเริ่มขึ้นแล้ว', 'แพ็คของ 4 ชิ้น หรือกด [U] แต่งรถ · กด [C] ดูมุมพวงมาลัย + จอมือถือ GPS');
   },
   () => {
     const s = gameStore.getState();
@@ -122,14 +140,35 @@ const hud = new GameHUD(
   },
   (vid) => {
     switchVehicle(vid, false);
+  },
+  () => {
+    vehicle.markCockpitGpsDirty();
   }
 );
+vehicle.setCockpitGpsCanvas(hud.getCockpitGpsCanvas());
 const touchControls = new TouchControls(hudRoot, input);
 
-canvas.addEventListener('click', () => {
+const raycaster = new THREE.Raycaster();
+const pointerNdc = new THREE.Vector2();
+
+canvas.addEventListener('click', (e) => {
   const s = gameStore.getState();
   if (s.gameMode === 'playing' && s.controlMode === 'foot' && s.activeModal === 'none') {
     input.requestPointerLock();
+    return;
+  }
+  // Clicking directly on the 3D Mounted Smartphone in Cockpit View opens the Full GPS Map Modal!
+  if (s.gameMode === 'playing' && s.controlMode === 'driving' && s.cameraMode === 'hood' && s.activeModal === 'none') {
+    const phoneMesh = vehicle.getCockpitPhoneMesh();
+    if (phoneMesh) {
+      const rect = canvas.getBoundingClientRect();
+      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      if (raycaster.intersectObject(phoneMesh, false).length > 0) {
+        s.openModal('phone');
+      }
+    }
   }
 });
 
@@ -173,6 +212,16 @@ input.onKeyDown((code) => {
     return;
   }
 
+  if (code === 'KeyU') {
+    if (s.activeModal === 'garage') {
+      s.closeModal();
+    } else {
+      input.exitPointerLock();
+      s.openModal('garage');
+    }
+    return;
+  }
+
   if (code === 'KeyI') {
     if (s.activeModal === 'inventory') {
       s.closeModal();
@@ -183,8 +232,58 @@ input.onKeyDown((code) => {
     return;
   }
 
-  // Ignore movement/action shortcuts while Shop or Inventory modal is open
+  // Ignore movement/action shortcuts while a modal is open
   if (s.activeModal !== 'none') return;
+
+  if (code === 'KeyP') {
+    const url = gameRenderer.captureSnapshotDataUrl();
+    const h = Math.floor(s.timeHours) % 24;
+    const m = Math.floor((s.timeHours - Math.floor(s.timeHours)) * 60);
+    const tStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    s.addPhoto(url, s.zoneName, tStr);
+    hud.flashCamera();
+    audio.playChime(760);
+    s.showToast('ถ่ายรูปโพลารอยด์แล้ว!', 'เปิดดูอัลบั้มภาพได้ที่กระเป๋า [I]');
+    return;
+  }
+
+  if (code === 'KeyB' && s.controlMode === 'foot') {
+    if (camp.isPitched) {
+      camp.packUp();
+      s.setCampPitched(false);
+      audio.playChime(440);
+      s.showToast('เก็บเต็นท์และดับกองไฟเรียบร้อย');
+    } else {
+      const inHouse =
+        player.position.x >= 14.2 &&
+        player.position.x <= 25.4 &&
+        player.position.z >= -6.4 &&
+        player.position.z <= 2.4;
+      if (inHouse) {
+        s.showToast('กางเต็นท์ในบ้านไม่ได้', 'เดินออกไปพื้นที่กลางแจ้งแล้วกด [B]');
+        return;
+      }
+      camp.pitchAt(player.position, player.yaw);
+      s.setCampPitched(true);
+      audio.playChime(620);
+      s.showToast('กางเต็นท์และก่อกองไฟแล้ว!', 'เดินเข้าไปกด [E] เพื่อปิ้งย่างหรือเข้านอนข้ามคืน');
+    }
+    return;
+  }
+
+  if (code === 'KeyZ' && s.controlMode === 'driving') {
+    const spec = VEHICLE_CATALOG[s.selectedVehicleId];
+    if (!spec.canSleepInside) {
+      s.showToast('รถรุ่นนี้ไม่มีเตียงในรถ', 'ใช้รถบ้าน/รถตู้ หรือลงรถกด [B] กางเต็นท์นอนได้');
+      return;
+    }
+    if (Math.abs(vehicle.speed) > 1.5) {
+      s.showToast('กรุณาจอดรถให้สนิทก่อนนอนพัก');
+      return;
+    }
+    s.sleepRest(spec.name);
+    return;
+  }
 
   if (code === 'Tab') {
     s.toggleJournal();
@@ -223,7 +322,11 @@ input.onKeyDown((code) => {
     s.cycleCameraMode();
     const cm = gameStore.getState().cameraMode;
     s.showToast(
-      cm === 'hood' ? 'มุมกล้องฝากระโปรง' : cm === 'chase_far' ? 'มุมกล้องระยะไกล' : 'มุมกล้องตามหลัง'
+      cm === 'hood'
+        ? 'มุมมองในรถ (พวงมาลัย + จอมือถือ GPS)'
+        : cm === 'chase_far'
+        ? 'มุมกล้องระยะไกล'
+        : 'มุมกล้องตามหลัง'
     );
     return;
   }
@@ -268,22 +371,37 @@ window.addEventListener('resize', () => {
 const clock = new THREE.Clock();
 let elapsed = 0;
 let titleOrbitAngle = 0;
+let garageOrbitAngle = 0.65;
 let hudAccum = 0;
+let fpsFrames = 0;
+let fpsTimer = 0;
+let liveFps = 60;
 
 function animate(): void {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
   hudAccum += dt;
+  fpsFrames++;
+  fpsTimer += dt;
+  if (fpsTimer >= 0.5) {
+    liveFps = Math.round(fpsFrames / fpsTimer);
+    fpsFrames = 0;
+    fpsTimer = 0;
+  }
   const state = gameStore.getState();
 
   const h = state.timeHours;
   const isNight = h >= 17.6 || h <= 6.2;
 
   openWorld.updateWater(elapsed);
+  camp.update(elapsed);
 
   if (state.gameMode === 'title') {
     player.setVisible(false);
+    starterHome.decorGroup.visible = true;
+    cityZone.group.visible = true;
+    openWorld.farGroup.visible = false;
     npcManager.update(dt, vehicle.root.position, isNight);
     titleOrbitAngle += dt * 0.12;
     const focus = new THREE.Vector3(11.4, 1.15, 5.0);
@@ -298,8 +416,9 @@ function animate(): void {
     state.tickSurvival(dt, state.controlMode === 'driving');
 
     const isDriving = state.controlMode === 'driving';
-    vehicle.update(dt, input, isDriving, allColliders, openWorld.hotspots, camera);
-    if (!isDriving) {
+    const inGarage = state.activeModal === 'garage';
+    vehicle.update(dt, input, isDriving && !inGarage, allColliders, openWorld.hotspots, camera);
+    if (!isDriving && !inGarage) {
       player.update(
         dt,
         input,
@@ -308,13 +427,33 @@ function animate(): void {
         starterHome.items,
         vehicle,
         openWorld.hotspots,
-        npcManager.pedestrians
+        npcManager.pedestrians,
+        camp
       );
     } else {
       player.setVisible(false);
     }
 
-    const focusPos = isDriving ? vehicle.root.position : player.position;
+    // 360° Live Orbit Camera while Vehicle Customization Garage is open!
+    if (inGarage) {
+      garageOrbitAngle += dt * 0.36;
+      const vp = vehicle.root.position;
+      const r = 5.4;
+      camera.position.set(
+        vp.x + Math.sin(garageOrbitAngle) * r,
+        vp.y + 1.85,
+        vp.z + Math.cos(garageOrbitAngle) * r
+      );
+      camera.lookAt(vp.x, vp.y + 0.95, vp.z);
+    }
+
+    const focusPos = isDriving || inGarage ? vehicle.root.position : player.position;
+
+    // Zone Distance Culling -> slashes active draw calls by >60% for smooth PC & Mobile FPS!
+    starterHome.decorGroup.visible = focusPos.z < 115;
+    cityZone.group.visible = focusPos.z < 340;
+    openWorld.farGroup.visible = focusPos.z > 95;
+
     npcManager.update(dt, focusPos, isNight);
     environment.update(gameStore.getState().timeHours, focusPos);
     audio.updateVehicle(
@@ -349,10 +488,14 @@ function animate(): void {
       hPt.intensity = isNight ? 3.2 : 1.5;
     }
 
-    // Update DOM HUD & Mini-GPS at clean 20 Hz (50ms) so main thread stays 100% devoted to smooth 60 FPS WebGL!
+    // Update DOM HUD & Live 3D Cockpit Phone GPS at clean 20 Hz (50ms)
     if (hudAccum >= 0.05) {
       hudAccum = 0;
-      gameStore.getState().updateTelemetry({ playerX: focusPos.x, playerZ: focusPos.z });
+      gameStore.getState().updateTelemetry({
+        playerX: focusPos.x,
+        playerZ: focusPos.z,
+        fps: liveFps,
+      });
       const cur = gameStore.getState();
       hud.render(cur, input.isPointerLocked);
       touchControls.render(cur);

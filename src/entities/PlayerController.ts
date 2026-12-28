@@ -7,6 +7,7 @@ import { getTerrainHeight, getZoneAt } from '../world/RoadSpline';
 import { WorldHotspot } from '../world/OpenWorld';
 import { NPCPedestrian } from './NPCManager';
 import { CharacterInstance, createRiggedCharacter } from './CharacterRig';
+import { CampSystem } from '../world/CampSystem';
 
 export class PlayerController {
   public readonly position = new THREE.Vector3();
@@ -69,7 +70,8 @@ export class PlayerController {
     items: WorldItem[],
     vehicle: VehicleController,
     hotspots: WorldHotspot[],
-    npcs: NPCPedestrian[]
+    npcs: NPCPedestrian[],
+    camp: CampSystem
   ): void {
     const state = gameStore.getState();
     if (state.gameMode !== 'playing' || state.controlMode !== 'foot') {
@@ -219,7 +221,7 @@ export class PlayerController {
     const zone = getZoneAt(this.position.x, this.position.z);
     state.updateTelemetry({ headingDeg, zoneName: zone.name, zoneSub: zone.sub });
 
-    this.scanInteractions(items, vehicle, hotspots, npcs, input);
+    this.scanInteractions(items, vehicle, hotspots, npcs, camp, input);
   }
 
   private pointInCollider(pt: THREE.Vector3, colliders: THREE.Box3[]): boolean {
@@ -247,6 +249,7 @@ export class PlayerController {
     vehicle: VehicleController,
     hotspots: WorldHotspot[],
     npcs: NPCPedestrian[],
+    camp: CampSystem,
     input: InputManager
   ): void {
     const state = gameStore.getState();
@@ -317,6 +320,40 @@ export class PlayerController {
       return;
     }
 
+    // Check pitched Campfire Cooking & Tent Sleeping interactions!
+    if (camp.isPitched && camp.spot) {
+      const distFire = Math.hypot(
+        this.position.x - camp.spot.firePos.x,
+        this.position.z - camp.spot.firePos.z
+      );
+      if (distFire < 2.6) {
+        this.nearbyAction = () => {
+          input.exitPointerLock();
+          state.openModal('cook');
+        };
+        state.setInteractionPrompt({
+          key: 'E',
+          label: 'ก่อกองไฟทำอาหารแคมป์ปิ้ง',
+        });
+        return;
+      }
+
+      const distTent = Math.hypot(
+        this.position.x - camp.spot.tentPos.x,
+        this.position.z - camp.spot.tentPos.z
+      );
+      if (distTent < 2.6) {
+        this.nearbyAction = () => {
+          state.sleepRest('เต็นท์สนาม');
+        };
+        state.setInteractionPrompt({
+          key: 'E',
+          label: 'นอนพักผ่อนในเต็นท์ (ข้ามคืน)',
+        });
+        return;
+      }
+    }
+
     for (const h of hotspots) {
       const d = Math.hypot(this.position.x - h.position.x, this.position.z - h.position.z);
       if (d < h.radius) {
@@ -324,6 +361,9 @@ export class PlayerController {
           if (h.type === 'shop') {
             input.exitPointerLock();
             state.openModal('shop');
+          } else if (h.type === 'garage') {
+            input.exitPointerLock();
+            state.openModal('garage');
           } else if (h.type === 'fuel') {
             state.refuelVehicle();
           } else if (h.type === 'landmark' && h.landmarkId) {

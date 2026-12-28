@@ -131,7 +131,16 @@ export class AudioEngine {
     }
 
     // Distinct acoustic signature per vehicle class!
-    const pitchMult = vehicleId === 'sedan' ? 1.28 : vehicleId === 'campervan' ? 0.86 : 1.0;
+    const pitchMult =
+      vehicleId === 'moto'
+        ? 1.58
+        : vehicleId === 'sedan'
+        ? 1.28
+        : vehicleId === 'van'
+        ? 0.92
+        : vehicleId === 'campervan'
+        ? 0.86
+        : 1.0;
     const baseHz = (34 + (rpm / 5600) * 108) * pitchMult;
     const filterHz = (130 + (rpm / 5600) * 620) * pitchMult;
 

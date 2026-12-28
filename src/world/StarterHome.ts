@@ -14,6 +14,7 @@ export interface WorldItem {
 
 export interface StarterHomeResult {
   group: THREE.Group;
+  decorGroup: THREE.Group;
   items: WorldItem[];
   colliders: THREE.Box3[];
   interiorLights: THREE.PointLight[];
@@ -106,8 +107,13 @@ export function createPackableItemMesh(id: string): THREE.Group {
 
 export function buildStarterHome(mats: PBRMaterialSet): StarterHomeResult {
   const group = new THREE.Group();
+  const decorGroup = new THREE.Group();
+  group.add(decorGroup);
   const colliders: THREE.Box3[] = [];
   const interiorLights: THREE.PointLight[] = [];
+  const isMobile =
+    typeof window !== 'undefined' &&
+    (window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)').matches);
 
   const addBox = (
     w: number,
@@ -222,132 +228,134 @@ export function buildStarterHome(mats: PBRMaterialSet): StarterHomeResult {
     addBox(7.0, 0.09, 0.08, 11.6, 3.10, lz, mats.warmTimber, false);
   }
 
-  // --- 100% PHOTOSCANNED POLY HAVEN INTERIOR FURNITURE (ZERO BLOCKY BOX BED/COUNTER!) ---
-  // 1. Living Area: Sofa, Coffee Table, Armchair, Bookshelf, Framed Wall Art, Clock, Plants, Ceiling Lamp
-  spawnModel(group, '/assets/models/ph/sofa_03/sofa_03_1k.gltf', {
+  // --- 100% PHOTOSCANNED POLY HAVEN INTERIOR FURNITURE (placed inside decorGroup for distance culling!) ---
+  // Core furniture loaded on ALL devices (PC + Mobile)
+  spawnModel(decorGroup, '/assets/models/ph/sofa_03/sofa_03_1k.gltf', {
     position: new THREE.Vector3(18.2, 0.2, -5.05),
     rotationY: 0,
     targetHeight: 0.88,
   });
   colliders.push(new THREE.Box3(new THREE.Vector3(16.9, 0.2, -5.6), new THREE.Vector3(19.5, 1.1, -4.5)));
 
-  spawnModel(group, '/assets/models/ph/CoffeeTable_01/CoffeeTable_01_1k.gltf', {
-    position: new THREE.Vector3(18.2, 0.2, -3.55),
-    rotationY: 0,
-    targetHeight: 0.44,
-  });
-  colliders.push(new THREE.Box3(new THREE.Vector3(17.5, 0.2, -4.0), new THREE.Vector3(18.9, 0.7, -3.1)));
-
-  spawnModel(group, '/assets/models/ph/ArmChair_01/ArmChair_01_1k.gltf', {
-    position: new THREE.Vector3(20.1, 0.2, -3.55),
-    rotationY: -Math.PI / 2,
-    targetHeight: 0.88,
-  });
-
-  spawnModel(group, '/assets/models/ph/wooden_bookshelf_worn/wooden_bookshelf_worn_1k.gltf', {
-    position: new THREE.Vector3(20.9, 0.2, -5.55),
-    rotationY: 0,
-    targetHeight: 1.95,
-  });
-
-  // Framed paintings & wall clock adorning the interior walls!
-  spawnModel(group, '/assets/models/ph/hanging_picture_frame_01/hanging_picture_frame_01_1k.gltf', {
-    position: new THREE.Vector3(18.2, 1.65, -5.82),
-    rotationY: 0,
-    targetHeight: 0.75,
-    castShadow: false,
-  });
-  spawnModel(group, '/assets/models/ph/hanging_picture_frame_02/hanging_picture_frame_02_1k.gltf', {
-    position: new THREE.Vector3(24.82, 1.72, -2.1),
-    rotationY: -Math.PI / 2,
-    targetHeight: 0.72,
-    castShadow: false,
-  });
-  spawnModel(group, '/assets/models/ph/wall_clock/wall_clock_1k.gltf', {
-    position: new THREE.Vector3(24.82, 2.25, 0.2),
-    rotationY: -Math.PI / 2,
-    targetHeight: 0.42,
-    castShadow: false,
-  });
-
-  // 2. Bedroom Corner: Real Poly Haven Day Bed + Classic Nightstand (replaces blocky box bed!)
-  spawnModel(group, '/assets/models/ph/vintage_day_bed/vintage_day_bed_1k.gltf', {
+  spawnModel(decorGroup, '/assets/models/ph/vintage_day_bed/vintage_day_bed_1k.gltf', {
     position: new THREE.Vector3(23.5, 0.2, -4.5),
     rotationY: -Math.PI / 2,
     targetHeight: 1.05,
   });
   colliders.push(new THREE.Box3(new THREE.Vector3(22.4, 0.2, -5.5), new THREE.Vector3(24.6, 1.1, -3.5)));
 
-  spawnModel(group, '/assets/models/ph/ClassicNightstand_01/ClassicNightstand_01_1k.gltf', {
-    position: new THREE.Vector3(24.3, 0.2, -2.95),
-    rotationY: -Math.PI / 2,
-    targetHeight: 0.68,
-  });
-
-  // 3. Kitchen & Dining Corner: Real Poly Haven Wooden Cabinets + Electric Kettle + Dining Table & Chairs!
-  spawnModel(group, '/assets/models/ph/modern_wooden_cabinet/modern_wooden_cabinet_1k.gltf', {
+  spawnModel(decorGroup, '/assets/models/ph/modern_wooden_cabinet/modern_wooden_cabinet_1k.gltf', {
     position: new THREE.Vector3(24.3, 0.2, 0.55),
-    rotationY: -Math.PI / 2,
-    targetHeight: 0.92,
-  });
-  spawnModel(group, '/assets/models/ph/painted_wooden_cabinet/painted_wooden_cabinet_1k.gltf', {
-    position: new THREE.Vector3(24.3, 0.2, -1.15),
     rotationY: -Math.PI / 2,
     targetHeight: 0.92,
   });
   colliders.push(new THREE.Box3(new THREE.Vector3(23.7, 0.2, -1.9), new THREE.Vector3(24.8, 1.1, 1.5)));
 
-  spawnModel(group, '/assets/models/ph/vintage_electric_kettle/vintage_electric_kettle_1k.gltf', {
-    position: new THREE.Vector3(24.25, 1.12, -1.1),
-    rotationY: -Math.PI / 3,
-    targetHeight: 0.28,
-    castShadow: false,
-  });
-
-  spawnModel(group, '/assets/models/ph/WoodenTable_01/WoodenTable_01_1k.gltf', {
+  spawnModel(decorGroup, '/assets/models/ph/WoodenTable_01/WoodenTable_01_1k.gltf', {
     position: new THREE.Vector3(20.6, 0.2, 0.4),
     rotationY: 0,
     targetHeight: 0.78,
   });
-  spawnModel(group, '/assets/models/ph/WoodenChair_01/WoodenChair_01_1k.gltf', {
-    position: new THREE.Vector3(19.6, 0.2, 0.4),
-    rotationY: Math.PI / 2,
-    targetHeight: 0.88,
-  });
-  spawnModel(group, '/assets/models/ph/WoodenChair_01/WoodenChair_01_1k.gltf', {
-    position: new THREE.Vector3(21.6, 0.2, 0.4),
-    rotationY: -Math.PI / 2,
-    targetHeight: 0.88,
-  });
 
-  // Plants, Ceiling Lamp & Porch Decor
-  spawnModel(group, '/assets/models/ph/potted_plant_01/potted_plant_01_1k.gltf', {
-    position: new THREE.Vector3(15.7, 0.2, -5.3),
-    targetHeight: 1.05,
-  });
-  spawnModel(group, '/assets/models/ph/potted_plant_01/potted_plant_01_1k.gltf', {
-    position: new THREE.Vector3(15.7, 0.2, 1.25),
-    rotationY: 1.2,
-    targetHeight: 0.9,
-  });
-  spawnModel(group, '/assets/models/ph/modern_ceiling_lamp_01/modern_ceiling_lamp_01_1k.gltf', {
+  spawnModel(decorGroup, '/assets/models/ph/modern_ceiling_lamp_01/modern_ceiling_lamp_01_1k.gltf', {
     position: new THREE.Vector3(19.4, 2.38, -2.2),
     targetHeight: 0.85,
   });
-  spawnModel(group, '/assets/models/ph/Lantern_01/Lantern_01_1k.gltf', {
-    position: new THREE.Vector3(14.3, 0.2, 0.8),
-    targetHeight: 0.36,
-  });
-  spawnModel(group, '/assets/models/ph/painted_wooden_bench/painted_wooden_bench_1k.gltf', {
-    position: new THREE.Vector3(11.6, 0.08, -5.4),
-    rotationY: 0,
-    targetHeight: 0.88,
-  });
-  spawnModel(group, '/assets/models/ph/planter_box_01/planter_box_01_1k.gltf', {
-    position: new THREE.Vector3(13.8, 0.08, -5.8),
-    rotationY: Math.PI / 2,
-    targetHeight: 0.52,
-  });
+
+  // Extra interior & porch props loaded on Desktop to keep mobile VRAM ultra-lean & smooth!
+  if (!isMobile) {
+    spawnModel(decorGroup, '/assets/models/ph/CoffeeTable_01/CoffeeTable_01_1k.gltf', {
+      position: new THREE.Vector3(18.2, 0.2, -3.55),
+      rotationY: 0,
+      targetHeight: 0.44,
+    });
+    colliders.push(new THREE.Box3(new THREE.Vector3(17.5, 0.2, -4.0), new THREE.Vector3(18.9, 0.7, -3.1)));
+
+    spawnModel(decorGroup, '/assets/models/ph/ArmChair_01/ArmChair_01_1k.gltf', {
+      position: new THREE.Vector3(20.1, 0.2, -3.55),
+      rotationY: -Math.PI / 2,
+      targetHeight: 0.88,
+    });
+
+    spawnModel(decorGroup, '/assets/models/ph/wooden_bookshelf_worn/wooden_bookshelf_worn_1k.gltf', {
+      position: new THREE.Vector3(20.9, 0.2, -5.55),
+      rotationY: 0,
+      targetHeight: 1.95,
+    });
+
+    spawnModel(decorGroup, '/assets/models/ph/hanging_picture_frame_01/hanging_picture_frame_01_1k.gltf', {
+      position: new THREE.Vector3(18.2, 1.65, -5.82),
+      rotationY: 0,
+      targetHeight: 0.75,
+      castShadow: false,
+    });
+    spawnModel(decorGroup, '/assets/models/ph/hanging_picture_frame_02/hanging_picture_frame_02_1k.gltf', {
+      position: new THREE.Vector3(24.82, 1.72, -2.1),
+      rotationY: -Math.PI / 2,
+      targetHeight: 0.72,
+      castShadow: false,
+    });
+    spawnModel(decorGroup, '/assets/models/ph/wall_clock/wall_clock_1k.gltf', {
+      position: new THREE.Vector3(24.82, 2.25, 0.2),
+      rotationY: -Math.PI / 2,
+      targetHeight: 0.42,
+      castShadow: false,
+    });
+
+    spawnModel(decorGroup, '/assets/models/ph/ClassicNightstand_01/ClassicNightstand_01_1k.gltf', {
+      position: new THREE.Vector3(24.3, 0.2, -2.95),
+      rotationY: -Math.PI / 2,
+      targetHeight: 0.68,
+    });
+
+    spawnModel(decorGroup, '/assets/models/ph/painted_wooden_cabinet/painted_wooden_cabinet_1k.gltf', {
+      position: new THREE.Vector3(24.3, 0.2, -1.15),
+      rotationY: -Math.PI / 2,
+      targetHeight: 0.92,
+    });
+
+    spawnModel(decorGroup, '/assets/models/ph/vintage_electric_kettle/vintage_electric_kettle_1k.gltf', {
+      position: new THREE.Vector3(24.25, 1.12, -1.1),
+      rotationY: -Math.PI / 3,
+      targetHeight: 0.28,
+      castShadow: false,
+    });
+
+    spawnModel(decorGroup, '/assets/models/ph/WoodenChair_01/WoodenChair_01_1k.gltf', {
+      position: new THREE.Vector3(19.6, 0.2, 0.4),
+      rotationY: Math.PI / 2,
+      targetHeight: 0.88,
+    });
+    spawnModel(decorGroup, '/assets/models/ph/WoodenChair_01/WoodenChair_01_1k.gltf', {
+      position: new THREE.Vector3(21.6, 0.2, 0.4),
+      rotationY: -Math.PI / 2,
+      targetHeight: 0.88,
+    });
+
+    spawnModel(decorGroup, '/assets/models/ph/potted_plant_01/potted_plant_01_1k.gltf', {
+      position: new THREE.Vector3(15.7, 0.2, -5.3),
+      targetHeight: 1.05,
+    });
+    spawnModel(decorGroup, '/assets/models/ph/potted_plant_01/potted_plant_01_1k.gltf', {
+      position: new THREE.Vector3(15.7, 0.2, 1.25),
+      rotationY: 1.2,
+      targetHeight: 0.9,
+    });
+    spawnModel(decorGroup, '/assets/models/ph/Lantern_01/Lantern_01_1k.gltf', {
+      position: new THREE.Vector3(14.3, 0.2, 0.8),
+      targetHeight: 0.36,
+    });
+    spawnModel(decorGroup, '/assets/models/ph/painted_wooden_bench/painted_wooden_bench_1k.gltf', {
+      position: new THREE.Vector3(11.6, 0.08, -5.4),
+      rotationY: 0,
+      targetHeight: 0.88,
+    });
+    spawnModel(decorGroup, '/assets/models/ph/planter_box_01/planter_box_01_1k.gltf', {
+      position: new THREE.Vector3(13.8, 0.08, -5.8),
+      rotationY: Math.PI / 2,
+      targetHeight: 0.52,
+    });
+  }
 
   // ศาลพระภูมิไทยประจำบ้านพัก (Front-left corner of yard facing the street!)
   const homeSpirit = createThaiSpiritHouse();
@@ -389,6 +397,7 @@ export function buildStarterHome(mats: PBRMaterialSet): StarterHomeResult {
 
   return {
     group,
+    decorGroup,
     items,
     colliders,
     interiorLights,

@@ -1,10 +1,17 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { InputManager } from '../core/InputManager';
-import { gameStore, VEHICLE_CATALOG, VehicleId, VehicleSpec } from '../state/gameStore';
+import { gameStore, VEHICLE_CATALOG, VehicleCustomConfig, VehicleId, VehicleSpec } from '../state/gameStore';
 import { assetUrl } from '../core/assets';
 import { getTerrainHeight, getZoneAt, WORLD_Z_MAX, WORLD_Z_MIN } from '../world/RoadSpline';
 import { WorldHotspot } from '../world/OpenWorld';
+import {
+  buildCockpitRig,
+  buildCustomAccessories,
+  buildProceduralMoto,
+  buildProceduralVan,
+  CockpitRig,
+} from '../world/VehicleModels';
 
 const GEAR_SPEED_THRESHOLDS = [0, 7.2, 13.8, 21.5, 30.5, 50.0]; // m/s per gear 1..5
 const GEAR_TORQUE_MULT = [0, 1.55, 1.18, 0.94, 0.76, 0.62];
@@ -15,6 +22,10 @@ export class VehicleController {
 
   private readonly gltfLoader = new GLTFLoader();
   private activeModel: THREE.Group | null = null;
+  private customAccGroup: THREE.Group | null = null;
+  private cockpitRig: CockpitRig | null = null;
+  private cockpitGpsTexture: THREE.CanvasTexture | null = null;
+  private windshieldMeshes: THREE.Object3D[] = [];
   private activeSpec: VehicleSpec = VEHICLE_CATALOG.pickup;
   private loadGeneration = 0;
 
@@ -77,6 +88,154 @@ export class VehicleController {
     }
   }
 
+  public setCockpitGpsCanvas(canvas: HTMLCanvasElement): void {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    this.cockpitGpsTexture = tex;
+    this.rebuildCockpitRig();
+  }
+
+  public markCockpitGpsDirty(): void {
+    if (this.cockpitGpsTexture) {
+      this.cockpitGpsTexture.needsUpdate = true;
+    }
+  }
+
+  public getCockpitPhoneMesh(): THREE.Mesh | null {
+    if (!this.cockpitRig || !this.cockpitRig.group.visible) return null;
+    return this.cockpitRig.phoneScreenMesh;
+  }
+
+  private rebuildCockpitRig(): void {
+    if (this.cockpitRig) {
+      this.chassisGroup.remove(this.cockpitRig.group);
+      this.cockpitRig = null;
+    }
+    if (!this.cockpitGpsTexture) return;
+    const rig = buildCockpitRig(this.activeSpec.isMoto, this.cockpitGpsTexture);
+    const [hx, hy, hz] = this.activeSpec.hoodCamLocal;
+    rig.group.position.set(hx, hy, hz);
+    rig.group.visible = false;
+    this.chassisGroup.add(rig.group);
+    this.cockpitRig = rig;
+  }
+
+  private setupLoadedModel(model: THREE.Group, vehicleId: VehicleId): void {
+    this.windshieldMeshes = [];
+    model.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        const mat = obj.material;
+        if (obj.name.startsWith('Glass_')) {
+          obj.material = new THREE.MeshPhysicalMaterial({
+            color: 0x16242f,
+            roughness: 0.05,
+            metalness: 0.2,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.03,
+            transparent: true,
+            opacity: 0.56,
+          });
+          this.windshieldMeshes.push(obj);
+        } else if (mat instanceof THREE.MeshStandardMaterial) {
+          if (obj.name.startsWith('Light_Head') || obj.name === 'Light_RoofBarLens') {
+            this.headlightMaterials.push(mat);
+          } else if (obj.name.startsWith('Light_Tail')) {
+            this.taillightMaterials.push(mat);
+          }
+        }
+      }
+    });
+
+    this.activeModel = model;
+    this.chassisGroup.add(model);
+
+    // Wire up wheels from Blender or Procedural hierarchy (Wheel_FL/FR/RL/RR)
+    for (const wName of ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR']) {
+      const wObj = model.getObjectByName(wName);
+      if (!wObj || !wObj.parent) continue;
+
+      if (wName === 'Wheel_FL' || wName === 'Wheel_FR') {
+        const pivot = new THREE.Group();
+        pivot.name = `${wName}_SteerPivot`;
+        pivot.position.copy(wObj.position);
+        wObj.parent.add(pivot);
+        wObj.position.set(0, 0, 0);
+        pivot.add(wObj);
+        this.frontSteerPivots.push(pivot);
+      }
+      this.wheelSpinners.push(wObj);
+    }
+
+    // Gather Cargo Slots & re-attach packed gear
+    for (let i = 1; i <= 4; i++) {
+      const slot = model.getObjectByName(`Bed_CargoSlot_${i}`);
+      if (slot) this.cargoSlots.push(slot);
+    }
+
+    let idx = 0;
+    for (const itemMesh of this.packedItems.values()) {
+      this.placeMeshInSlot(itemMesh, idx++);
+    }
+
+    this.rebuildCockpitRig();
+    this.applyCustomization(gameStore.getState().custom, vehicleId);
+    this.syncLights(gameStore.getState().headlights, false);
+  }
+
+  public applyCustomization(custom: VehicleCustomConfig, vehicleId = this.activeSpec.id): void {
+    const paintColor = new THREE.Color(custom.paintHex);
+    const rimColor = new THREE.Color(custom.rimHex);
+    const metalness = custom.finish === 'metallic' ? 0.65 : custom.finish === 'gloss' ? 0.18 : 0.05;
+    const roughness = custom.finish === 'matte' ? 0.82 : custom.finish === 'gloss' ? 0.14 : 0.28;
+
+    // Suspension Lift Kit height offset (skipped on motorcycle)
+    this.chassisGroup.position.y = custom.liftKit && !this.activeSpec.isMoto ? 0.14 : 0;
+
+    if (this.activeModel) {
+      this.activeModel.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+          const mName = m.name || '';
+          const oName = obj.name || '';
+          if (
+            mName.startsWith('CarPaint') ||
+            oName.startsWith('Body_') ||
+            oName.startsWith('Chassis_') ||
+            oName.startsWith('Hood') ||
+            oName.startsWith('Cab_') ||
+            oName.startsWith('Bed_') ||
+            oName.startsWith('Door_')
+          ) {
+            if (!oName.includes('Glass') && !oName.includes('Light') && !oName.includes('Trim') && !oName.includes('CargoSlot')) {
+              m.color.copy(paintColor);
+              m.metalness = metalness;
+              m.roughness = roughness;
+              m.needsUpdate = true;
+            }
+          } else if (mName.includes('Rim') || oName.endsWith('_Rim') || oName.includes('Spoke')) {
+            m.color.copy(rimColor);
+            m.needsUpdate = true;
+          }
+        }
+      });
+    }
+
+    // Rebuild Modular 3D Accessories (Rooftop Tent, Side Awning, Spotlights, Bullbar)
+    if (this.customAccGroup) {
+      this.chassisGroup.remove(this.customAccGroup);
+      this.customAccGroup = null;
+    }
+    const acc = buildCustomAccessories(vehicleId, custom);
+    this.chassisGroup.add(acc);
+    this.customAccGroup = acc;
+  }
+
   public loadVehicle(vehicleId: VehicleId): void {
     const spec = VEHICLE_CATALOG[vehicleId];
     this.activeSpec = spec;
@@ -104,75 +263,25 @@ export class VehicleController {
     this.cargoSlots = [];
     this.headlightMaterials = [];
     this.taillightMaterials = [];
+    this.windshieldMeshes = [];
 
     // Update SpotLight mounts to match this vehicle's headlights
     this.spotLights.forEach((s, idx) => {
-      const sx = idx === 0 ? -0.65 : 0.65;
+      const sx = spec.isMoto ? 0 : idx === 0 ? -0.65 : 0.65;
       s.position.set(sx, spec.headlightY, spec.headlightZ);
     });
+
+    if (!spec.modelUrl) {
+      const procModel = vehicleId === 'moto' ? buildProceduralMoto() : buildProceduralVan();
+      this.setupLoadedModel(procModel, vehicleId);
+      return;
+    }
 
     this.gltfLoader.load(
       assetUrl(spec.modelUrl),
       (gltf) => {
         if (myGen !== this.loadGeneration) return;
-        const model = gltf.scene;
-        model.traverse((obj) => {
-          if (obj instanceof THREE.Mesh) {
-            obj.castShadow = true;
-            obj.receiveShadow = true;
-            const mat = obj.material;
-            if (obj.name.startsWith('Glass_')) {
-              obj.material = new THREE.MeshPhysicalMaterial({
-                color: 0x16242f,
-                roughness: 0.05,
-                metalness: 0.2,
-                clearcoat: 1.0,
-                clearcoatRoughness: 0.03,
-                transparent: true,
-                opacity: 0.56,
-              });
-            } else if (mat instanceof THREE.MeshStandardMaterial) {
-              if (obj.name.startsWith('Light_Head') || obj.name === 'Light_RoofBarLens') {
-                this.headlightMaterials.push(mat);
-              } else if (obj.name.startsWith('Light_Tail')) {
-                this.taillightMaterials.push(mat);
-              }
-            }
-          }
-        });
-
-        this.activeModel = model;
-        this.chassisGroup.add(model);
-
-        // Wire up wheels from Blender hierarchy (Wheel_FL/FR/RL/RR)
-        for (const wName of ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR']) {
-          const wObj = model.getObjectByName(wName);
-          if (!wObj || !wObj.parent) continue;
-
-          if (wName === 'Wheel_FL' || wName === 'Wheel_FR') {
-            const pivot = new THREE.Group();
-            pivot.name = `${wName}_SteerPivot`;
-            pivot.position.copy(wObj.position);
-            wObj.parent.add(pivot);
-            wObj.position.set(0, 0, 0);
-            pivot.add(wObj);
-            this.frontSteerPivots.push(pivot);
-          }
-          this.wheelSpinners.push(wObj);
-        }
-
-        // Gather Cargo Slots & re-attach packed gear
-        for (let i = 1; i <= 4; i++) {
-          const slot = model.getObjectByName(`Bed_CargoSlot_${i}`);
-          if (slot) this.cargoSlots.push(slot);
-        }
-
-        let idx = 0;
-        for (const itemMesh of this.packedItems.values()) {
-          this.placeMeshInSlot(itemMesh, idx++);
-        }
-
-        this.syncLights(gameStore.getState().headlights, false);
+        this.setupLoadedModel(gltf.scene, vehicleId);
       },
       undefined,
       (err) => {
@@ -420,11 +529,13 @@ export class VehicleController {
       w.rotation.x = this.wheelSpinAngle;
     }
 
-    // 6. Spring-Damper Suspension Weight Transfer + Real Hill Slope Pitch!
+    // 6. Spring-Damper Suspension Weight Transfer + Moto Corner Lean + Real Hill Slope Pitch!
     const soft = spec.suspensionSoftness;
     const targetPitch = THREE.MathUtils.clamp(-longAccel * 0.0024 * soft, -0.042, 0.048);
     const lateralG = vForward * this.yawRate;
-    const targetRoll = THREE.MathUtils.clamp(-lateralG * 0.0055 * soft, -0.075, 0.075);
+    const targetRoll = spec.isMoto
+      ? THREE.MathUtils.clamp(lateralG * 0.022, -0.42, 0.42) // Motorcycles lean INTO the turn!
+      : THREE.MathUtils.clamp(-lateralG * 0.0055 * soft, -0.075, 0.075);
 
     const springK = 36 / soft;
     const dampC = 9.5;
@@ -437,7 +548,25 @@ export class VehicleController {
     this.chassisGroup.rotation.x = -this.smoothTerrainPitch + this.bodyPitch;
     this.chassisGroup.rotation.z = this.bodyRoll;
 
-    // CRITICAL: Refresh matrixWorld immediately AFTER moving & tilting chassis so hood/cockpit camera has ZERO 1-frame jitter!
+    // Show & animate 3D Cockpit Steering Wheel + Live Mounted GPS Phone when in First-Person Cockpit View!
+    const showCockpit = isDriving && state.cameraMode === 'hood' && state.activeModal !== 'garage';
+    if (this.cockpitRig) {
+      this.cockpitRig.group.visible = showCockpit;
+      if (showCockpit) {
+        if (this.cockpitRig.isMoto) {
+          this.cockpitRig.steeringPivot.rotation.y = this.steerAngle * 0.65;
+        } else {
+          // Looking along +Z: negative Z rotation turns top of wheel to +X (LEFT)!
+          this.cockpitRig.steeringPivot.rotation.z = -this.steerAngle * 2.85;
+        }
+      }
+    }
+    // Hide windshield tint mesh from inside cockpit so road view is crystal clear with ZERO gray bar!
+    for (const wm of this.windshieldMeshes) {
+      wm.visible = !showCockpit;
+    }
+
+    // CRITICAL: Refresh matrixWorld immediately AFTER moving & tilting chassis so cockpit camera has ZERO 1-frame jitter!
     this.root.updateMatrixWorld(true);
 
     this.syncLights(state.headlights, isBrakingVisual);
@@ -518,15 +647,15 @@ export class VehicleController {
     const forward = new THREE.Vector3(Math.sin(this.root.rotation.y), 0, Math.cos(this.root.rotation.y));
 
     if (mode === 'hood') {
-      // Lock cockpit/hood camera directly onto updated chassisGroup.matrixWorld -> 100% silky-smooth, ZERO shake!
+      // Driver-Seat Cockpit View locked onto updated chassisGroup.matrixWorld -> ZERO shake, frames wheel + 3D GPS phone + road!
       const [hx, hy, hz] = spec.hoodCamLocal;
       const hoodPos = new THREE.Vector3(hx, hy, hz).applyMatrix4(this.chassisGroup.matrixWorld);
-      const hoodLook = new THREE.Vector3(hx, hy - 0.18, hz + 18).applyMatrix4(
+      const hoodLook = new THREE.Vector3(hx + (spec.isMoto ? 0 : 0.04), hy - 0.19, hz + 12).applyMatrix4(
         this.chassisGroup.matrixWorld
       );
       camera.position.copy(hoodPos);
       camera.lookAt(hoodLook);
-      camera.fov = THREE.MathUtils.lerp(camera.fov, 64, Math.min(1, dt * 6));
+      camera.fov = THREE.MathUtils.lerp(camera.fov, 66, Math.min(1, dt * 6));
       camera.updateProjectionMatrix();
       return;
     }
