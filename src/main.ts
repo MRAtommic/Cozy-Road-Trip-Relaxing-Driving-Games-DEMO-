@@ -15,6 +15,7 @@ import { buildFoliageAndProceduralWorld } from './graphics/FoliageAndProps';
 import { buildVolumetricEffects } from './graphics/VolumetricLight';
 import { WorldParticles } from './graphics/ParticleSystems';
 import { WeatherSystem } from './graphics/WeatherSystem';
+import { ScenicStarManager } from './world/ScenicStars';
 import { NPCManager } from './entities/NPCManager';
 import { VehicleController } from './entities/VehicleController';
 import { PlayerController } from './entities/PlayerController';
@@ -100,6 +101,7 @@ const particles = new WorldParticles(
   getRoadCenterX(1450) + 28
 );
 const weatherSystem = new WeatherSystem(scene);
+const scenicStars = new ScenicStarManager(scene, gameStore.getState().collectedStars);
 
 const allColliders: THREE.Box3[] = [
   ...starterHome.colliders,
@@ -239,7 +241,7 @@ hud.setCampGrillCallbacks(
   () => audio.playSizzle(),
   () => audio.playGuitarStrum()
 );
-hud.setDriveAssistCallbacks(handleToggleCruise, handleToggleHazard);
+hud.setDriveAssistCallbacks(handleToggleCruise, handleToggleHazard, () => audio.playStarCollect());
 touchControls.setRadioCallbacks(handleToggleRadio, handleNextRadio);
 
 // Rising 3D Golden Thai Sky Lanterns (released from Temple courtyard!)
@@ -649,7 +651,13 @@ function animate(): void {
     }
 
     const focusPos = isDriving || inGarage ? vehicle.root.position : player.position;
+    gameStore.getState().tickDeliveryTimer(dt);
     gameStore.getState().completeDeliveryIfAtDest(focusPos.x, focusPos.z);
+    scenicStars.update(elapsed, focusPos, gameStore.getState().collectedStars, (starId, label) => {
+      if (gameStore.getState().collectScenicStar(starId, label)) {
+        audio.playStarCollect();
+      }
+    });
 
     // Spawn rising glowing 3D Sky Lantern above Temple courtyard whenever player releases one!
     const curStateNow = gameStore.getState();

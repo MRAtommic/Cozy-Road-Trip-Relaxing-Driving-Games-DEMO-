@@ -73,6 +73,10 @@ export class VehicleController {
   private bodyRoll = 0;
   private rollVel = 0;
   private smoothTerrainPitch = 0;
+  private garlandSwingZ = 0;
+  private garlandVelZ = 0;
+  private garlandSwingX = 0;
+  private garlandVelX = 0;
 
   // Dynamic Camera & Free-Look State (Mouse Drag / Touch Drag Left-Right-Up-Down!)
   private camPosSmooth = new THREE.Vector3();
@@ -864,6 +868,7 @@ export class VehicleController {
             audio?.playCrash(1.0);
             const crashInfo = npcManager.triggerCarCrash(i);
             gameStore.getState().setCrash(crashInfo);
+            gameStore.getState().damageDeliveryCargo(18);
           }
           break;
         }
@@ -898,7 +903,7 @@ export class VehicleController {
     this.chassisGroup.rotation.x = -this.smoothTerrainPitch + this.bodyPitch;
     this.chassisGroup.rotation.z = this.bodyRoll;
 
-    // Show & animate 3D Cockpit Steering Wheel + Live Mounted GPS Phone when in First-Person Cockpit View!
+    // Show & animate 3D Cockpit Steering Wheel + Physics-Swinging Thai Marigold Garland!
     const showCockpit = isDriving && state.cameraMode === 'hood' && state.activeModal !== 'garage';
     if (this.cockpitRig) {
       this.cockpitRig.group.visible = showCockpit;
@@ -908,6 +913,16 @@ export class VehicleController {
         } else {
           // Looking along +Z: negative Z rotation turns top of wheel to +X (LEFT)!
           this.cockpitRig.steeringPivot.rotation.z = -this.steerAngle * 2.85;
+          if (this.cockpitRig.garlandPivot) {
+            const targetZ = THREE.MathUtils.clamp(-lateralG * 0.055, -0.72, 0.72);
+            const targetX = THREE.MathUtils.clamp((longAccel / 16) * 0.36, -0.45, 0.45);
+            this.garlandVelZ += ((targetZ - this.garlandSwingZ) * 44 - this.garlandVelZ * 4.2) * dt;
+            this.garlandSwingZ += this.garlandVelZ * dt;
+            this.garlandVelX += ((targetX - this.garlandSwingX) * 38 - this.garlandVelX * 4.6) * dt;
+            this.garlandSwingX += this.garlandVelX * dt;
+            this.cockpitRig.garlandPivot.rotation.z = this.garlandSwingZ;
+            this.cockpitRig.garlandPivot.rotation.x = this.garlandSwingX;
+          }
         }
       }
     }
@@ -1058,13 +1073,14 @@ export class VehicleController {
         .applyMatrix4(this.chassisGroup.matrixWorld);
       camera.position.copy(hoodPos);
       camera.lookAt(hoodLook);
-      // Adjustable Cockpit FOV from Settings [O] (55°–95°)!
+      // Adjustable Cockpit FOV from Settings [O] (55°–95°) + exhilarating subtle speed warp (+7° at top speed)!
+      const speedWarp = Math.min(7, (Math.abs(this.speed) / 36) * 7);
       const targetCockpitFov = THREE.MathUtils.clamp(
-        gameStore.getState().settings.cockpitFov ?? 74,
+        (gameStore.getState().settings.cockpitFov ?? 74) + speedWarp,
         55,
-        95
+        102
       );
-      camera.fov = THREE.MathUtils.lerp(camera.fov, targetCockpitFov, Math.min(1, dt * 8));
+      camera.fov = THREE.MathUtils.lerp(camera.fov, targetCockpitFov, Math.min(1, dt * 7));
       camera.updateProjectionMatrix();
       return;
     }

@@ -178,10 +178,12 @@ export class AudioEngine {
 
   private startRadioLoop(): void {
     this.stopRadioLoop();
-    this.playRadioChord();
+    this.musicStep = 0;
+    this.playRadioGrooveStep();
+    // Crisp 8th-note groove sequencer (265ms per step -> ~113 BPM cozy driving groove!)
     this.musicTimer = window.setInterval(() => {
-      if (this.radioPlaying) this.playRadioChord();
-    }, 2400);
+      if (this.radioPlaying) this.playRadioGrooveStep();
+    }, 265);
   }
 
   private stopRadioLoop(): void {
@@ -191,33 +193,115 @@ export class AudioEngine {
     }
   }
 
-  private playRadioChord(): void {
+  private playRadioGrooveStep(): void {
     if (!this.ctx || !this.radioGain || this.muted) return;
     const station = AudioEngine.RADIO_STATIONS[this.radioStationIdx];
-    const chord = station.chords[this.musicStep % station.chords.length];
-    this.musicStep++;
+    const step = this.musicStep++;
+    const bar = Math.floor(step / 8) % station.chords.length;
+    const beat = step % 8; // 0..7 eighth-notes per bar
+    const chord = station.chords[bar];
     const now = this.ctx.currentTime;
 
-    // Soft warm Fender-Rhodes-style electric piano chord pad
-    chord.forEach((freq, idx) => {
-      if (!this.ctx || !this.radioGain) return;
+    // 1. Warm Rhodes / Acoustic Chord Pad on beat 0 (and gentle syncopated stab on beat 5)
+    if (beat === 0 || (this.radioStationIdx === 1 && beat === 3)) {
+      chord.forEach((freq, idx) => {
+        if (!this.ctx || !this.radioGain) return;
+        const osc = this.ctx.createOscillator();
+        const flt = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+        osc.type = idx === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(idx === 0 ? freq * 0.5 : freq, now + idx * 0.035);
+        flt.type = 'lowpass';
+        flt.frequency.setValueAtTime(1150, now);
+        g.gain.setValueAtTime(0.001, now + idx * 0.035);
+        g.gain.linearRampToValueAtTime(idx === 0 ? 0.2 : 0.075, now + idx * 0.035 + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 1.85);
+        osc.connect(flt);
+        flt.connect(g);
+        g.connect(this.radioGain);
+        osc.start(now + idx * 0.035);
+        osc.stop(now + 1.9);
+      });
+    }
+
+    // 2. Soft Warm Lo-Fi Kick Drum on beats 0 & 4 (plus bouncy groove on 5 for Jazz/Indie!)
+    if (beat === 0 || beat === 4 || (this.radioStationIdx === 2 && beat === 5)) {
+      const kOsc = this.ctx.createOscillator();
+      const kG = this.ctx.createGain();
+      kOsc.type = 'sine';
+      kOsc.frequency.setValueAtTime(118, now);
+      kOsc.frequency.exponentialRampToValueAtTime(42, now + 0.12);
+      kG.gain.setValueAtTime(0.24, now);
+      kG.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      kOsc.connect(kG);
+      kG.connect(this.radioGain);
+      kOsc.start(now);
+      kOsc.stop(now + 0.18);
+    }
+
+    // 3. Soft Brushed Snare / Rim-Click on beats 2 & 6
+    if (beat === 2 || beat === 6) {
+      const sOsc = this.ctx.createOscillator();
+      const sG = this.ctx.createGain();
+      sOsc.type = 'triangle';
+      sOsc.frequency.setValueAtTime(this.radioStationIdx === 1 ? 820 : 280, now);
+      sOsc.frequency.exponentialRampToValueAtTime(110, now + 0.06);
+      sG.gain.setValueAtTime(0.07, now);
+      sG.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      sOsc.connect(sG);
+      sG.connect(this.radioGain);
+      sOsc.start(now);
+      sOsc.stop(now + 0.09);
+    }
+
+    // 4. Catchy Pentatonic Lead Melody (Acoustic pluck / Lo-Fi Bell / Thai-Indie groove!)
+    const melodyPattern =
+      this.radioStationIdx === 0
+        ? [0, -1, 2, 3, -1, 2, 1, -1]
+        : this.radioStationIdx === 1
+        ? [0, 1, 2, 3, 2, 1, 3, 2]
+        : [3, -1, 2, 1, 3, 2, -1, 0];
+    const noteIdx = melodyPattern[beat];
+    if (noteIdx >= 0) {
+      const baseFreq = chord[noteIdx % chord.length] * (beat % 3 === 0 ? 2 : 1);
+      const mOsc = this.ctx.createOscillator();
+      const mFlt = this.ctx.createBiquadFilter();
+      const mG = this.ctx.createGain();
+      mOsc.type = this.radioStationIdx === 2 ? 'triangle' : 'sine';
+      mOsc.frequency.setValueAtTime(baseFreq, now);
+      mFlt.type = 'lowpass';
+      mFlt.frequency.setValueAtTime(2200, now);
+      mG.gain.setValueAtTime(0.001, now);
+      mG.gain.linearRampToValueAtTime(0.075, now + 0.018);
+      mG.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+      mOsc.connect(mFlt);
+      mFlt.connect(mG);
+      mG.connect(this.radioGain);
+      mOsc.start(now);
+      mOsc.stop(now + 0.45);
+    }
+  }
+
+  /**
+   * Sparkling ascending arpeggio when collecting an "Unseen Thailand" Scenic Star or Leveling Up!
+   */
+  public playStarCollect(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    [587.33, 739.99, 880.0, 1174.66].forEach((f, i) => {
+      if (!this.ctx || !this.masterGain) return;
       const osc = this.ctx.createOscillator();
-      const flt = this.ctx.createBiquadFilter();
       const g = this.ctx.createGain();
-      osc.type = idx === 0 ? 'triangle' : 'sine';
-      osc.frequency.setValueAtTime(idx === 0 ? freq * 0.5 : freq, now + idx * 0.06);
-      flt.type = 'lowpass';
-      flt.frequency.setValueAtTime(980, now);
-
-      g.gain.setValueAtTime(0.001, now + idx * 0.06);
-      g.gain.linearRampToValueAtTime(idx === 0 ? 0.22 : 0.09, now + idx * 0.06 + 0.14);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 2.35);
-
-      osc.connect(flt);
-      flt.connect(g);
-      g.connect(this.radioGain);
-      osc.start(now + idx * 0.06);
-      osc.stop(now + 2.4);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now + i * 0.065);
+      g.gain.setValueAtTime(0.001, now + i * 0.065);
+      g.gain.linearRampToValueAtTime(0.11 * this.masterVol, now + i * 0.065 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.065 + 0.36);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now + i * 0.065);
+      osc.stop(now + i * 0.065 + 0.38);
     });
   }
 

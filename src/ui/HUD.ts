@@ -204,6 +204,22 @@ export class GameHUD {
   private garageBodyEl!: HTMLElement;
   private cookScrim!: HTMLElement;
   private cookBodyEl!: HTMLElement;
+  private fishScrim!: HTMLElement;
+  private fishBodyEl!: HTMLElement;
+  private fishRafId = 0;
+  private fishPhase = 0;
+  private jobHudEl!: HTMLElement;
+  private jobHudTitle!: HTMLElement;
+  private jobHudMeta!: HTMLElement;
+  private jobHudFill!: HTMLElement;
+  private bannerEl!: HTMLElement;
+  private bannerTagEl!: HTMLElement;
+  private bannerTitleEl!: HTMLElement;
+  private bannerSubEl!: HTMLElement;
+  private lastBannerId = 0;
+  private levelBadgeEl!: HTMLElement;
+  private rainGlassEl!: HTMLElement;
+  private onStarChime?: () => void;
   private crashCardEl!: HTMLElement;
   private crashNameEl!: HTMLElement;
   private crashTextEl!: HTMLElement;
@@ -297,9 +313,17 @@ export class GameHUD {
     this.onPlayGuitar = onPlayGuitar;
   }
 
-  public setDriveAssistCallbacks(onCruise: () => void, onHazard: () => void): void {
+  public setDriveAssistCallbacks(onCruise: () => void, onHazard: () => void, onStarChime?: () => void): void {
     this.onToggleCruise = onCruise;
     this.onToggleHazard = onHazard;
+    this.onStarChime = onStarChime;
+  }
+
+  private stopFishLoop(): void {
+    if (this.fishRafId) {
+      cancelAnimationFrame(this.fishRafId);
+      this.fishRafId = 0;
+    }
   }
 
   public setDriveAssistState(cruiseOn: boolean, hazardOn: boolean): void {
@@ -362,16 +386,33 @@ export class GameHUD {
       <div class="hud-layer hidden" id="hud-layer">
         <div class="drowsy-vignette" id="drowsy-vignette"></div>
         <div class="camera-flash" id="camera-flash"></div>
+        <div class="rain-glass" id="rain-glass"></div>
 
-        <!-- Top Minimal Strip: Clock · Zone · Wallet · FPS -->
+        <!-- Top Minimal Strip: Clock · Zone · Wallet · Level · FPS -->
         <header class="top-bar">
           <div class="compass-strip">
             <span class="clock-readout" id="hud-clock">08:36</span>
             <span class="zone-tag" id="hud-zone">บ้านพักชานเมือง</span>
             <span class="wallet-readout" id="hud-wallet">฿3,500</span>
+            <span class="level-badge" id="hud-level">Lv.1 · ★0/15</span>
             <span class="fps-pill" id="hud-fps">60 FPS</span>
           </div>
+          <!-- Live Active Job Bar (Countdown + Cargo Integrity + Distance!) -->
+          <div class="job-hud hidden" id="job-hud">
+            <div class="job-hud-top">
+              <span id="job-hud-title">งานส่งของ</span>
+              <span id="job-hud-meta">01:20 · 420 ม.</span>
+            </div>
+            <div class="job-hud-track"><div class="job-hud-fill" id="job-hud-fill"></div></div>
+          </div>
         </header>
+
+        <!-- Celebratory Editorial Stamp Banner (Rank S / Level Up / Unseen Star / New Fish Record!) -->
+        <div class="celebration-banner hidden" id="celebration-banner">
+          <div class="cel-tag" id="cel-tag">RANK S</div>
+          <div class="cel-title" id="cel-title">+฿1,200</div>
+          <div class="cel-sub" id="cel-sub">ส่งสินค้าสมบูรณ์ 100%</div>
+        </div>
         <div class="hud-top-right">
           <button class="hud-util-btn" id="btn-hud-garage">แต่งรถ [U]</button>
           <button class="hud-util-btn" id="btn-hud-fs">เต็มจอ</button>
@@ -544,6 +585,17 @@ export class GameHUD {
               <button class="modal-close-btn" id="cook-close">[Esc] ปิด</button>
             </div>
             <div id="cook-body"></div>
+          </div>
+        </div>
+
+        <!-- Interactive Coastal Fishing Mini-Game Modal -->
+        <div class="modal-scrim hidden" id="fish-scrim">
+          <div class="cook-panel">
+            <div class="modal-top" style="border-color: rgba(27,30,34,0.16);">
+              <div class="modal-title">ตกปลาทะเลอ่าวไทย</div>
+              <button class="modal-close-btn" id="fish-close">[Esc] ปิด</button>
+            </div>
+            <div id="fish-body"></div>
           </div>
         </div>
 
@@ -763,6 +815,18 @@ export class GameHUD {
     this.garageBodyEl = document.getElementById('garage-body')!;
     this.cookScrim = document.getElementById('cook-scrim')!;
     this.cookBodyEl = document.getElementById('cook-body')!;
+    this.fishScrim = document.getElementById('fish-scrim')!;
+    this.fishBodyEl = document.getElementById('fish-body')!;
+    this.jobHudEl = document.getElementById('job-hud')!;
+    this.jobHudTitle = document.getElementById('job-hud-title')!;
+    this.jobHudMeta = document.getElementById('job-hud-meta')!;
+    this.jobHudFill = document.getElementById('job-hud-fill')!;
+    this.bannerEl = document.getElementById('celebration-banner')!;
+    this.bannerTagEl = document.getElementById('cel-tag')!;
+    this.bannerTitleEl = document.getElementById('cel-title')!;
+    this.bannerSubEl = document.getElementById('cel-sub')!;
+    this.levelBadgeEl = document.getElementById('hud-level')!;
+    this.rainGlassEl = document.getElementById('rain-glass')!;
 
     this.phoneDashEl = document.getElementById('phone-dash')!;
     this.radioPillEl = document.getElementById('hud-radio-pill')!;
@@ -883,6 +947,10 @@ export class GameHUD {
     });
     document.getElementById('cook-close')!.addEventListener('click', () => {
       this.stopGrillLoop();
+      gameStore.getState().closeModal();
+    });
+    document.getElementById('fish-close')!.addEventListener('click', () => {
+      this.stopFishLoop();
       gameStore.getState().closeModal();
     });
     this.root.querySelectorAll<HTMLButtonElement>('[data-tod]').forEach((b) => {
@@ -1293,6 +1361,56 @@ export class GameHUD {
     });
   }
 
+  private renderFishModal(s: GameState, lastCatch?: { name: string; kg: number; val: number; rarity: string }): void {
+    this.stopFishLoop();
+    const rec = s.bestFishRecord;
+    const recText = rec ? `สถิติสูงสุด: ${rec.name} (${rec.kg} กก.)` : 'ยังไม่มีสถิติ — เหวี่ยงเบ็ดเลย!';
+    const resultHtml = lastCatch
+      ? `<div style="padding:10px 12px; background:#dff2e6; border:1px solid #1e563b; border-radius:4px; margin-bottom:10px;">
+           <div style="font-weight:700; color:#1e563b;">ตกได้ ${lastCatch.name} (${lastCatch.kg} กก.) · [${lastCatch.rarity}]</div>
+           <div style="font-size:12px; color:#2b4739;">ขายให้ชาวประมงรับเงิน +฿${lastCatch.val}!</div>
+         </div>`
+      : '';
+
+    this.fishBodyEl.innerHTML = `
+      ${resultHtml}
+      <div class="grill-stage">
+        <div style="display:flex; justify-content:space-between; font-size:12px; color:#4f5459; margin-bottom:6px;">
+          <span>${recText}</span>
+          <span>จับแล้ว ${s.fishCaughtCount} ตัว</span>
+        </div>
+        <div style="font-weight:700; font-size:14px;">กด <b>"ตวัดเบ็ด!"</b> ตอนทุ่นปลาว่ายเข้าโซนทองตรงกลางเพื่อลุ้นปลาหายาก/ตำนาน!</div>
+        <div class="fish-track">
+          <div class="fish-sweet"></div>
+          <div class="fish-marker" id="fish-marker"><svg width="24" height="16" viewBox="0 0 24 16" fill="#fff7dc" stroke="#14222c" stroke-width="1.3"><path d="M2 8 C6 2 14 2 18 8 C14 14 6 14 2 8 Z"/><polygon points="18,8 23,3 23,13"/><circle cx="7" cy="7" r="1.2" fill="#14222c"/></svg></div>
+        </div>
+        <button class="btn-checkout" id="btn-fish-hook" style="margin-top:10px; background:#1c6078;">ตวัดเบ็ดดึงปลา!</button>
+      </div>
+    `;
+
+    this.fishPhase = Math.random() * 6;
+    const tick = () => {
+      if (gameStore.getState().activeModal !== 'fishing') {
+        this.stopFishLoop();
+        return;
+      }
+      this.fishPhase += 0.055;
+      const pct = 50 + Math.sin(this.fishPhase) * 44;
+      const marker = document.getElementById('fish-marker');
+      if (marker) marker.style.left = `${pct.toFixed(1)}%`;
+      this.fishRafId = requestAnimationFrame(tick);
+    };
+    this.fishRafId = requestAnimationFrame(tick);
+
+    document.getElementById('btn-fish-hook')!.addEventListener('click', () => {
+      const pct = 50 + Math.sin(this.fishPhase) * 44;
+      const perfect = pct >= 38 && pct <= 62;
+      const res = gameStore.getState().claimFishingCatch(perfect);
+      if (perfect) this.onStarChime?.();
+      this.renderFishModal(gameStore.getState(), res);
+    });
+  }
+
   public render(s: GameState, isPointerLocked: boolean): void {
     const isPlaying = s.gameMode === 'playing';
     this.titleEl.classList.toggle('hidden', isPlaying);
@@ -1332,7 +1450,37 @@ export class GameHUD {
     this.clockEl.textContent = clockStr;
     this.fpsEl.textContent = `${Math.round(s.fps)} FPS`;
     this.walletEl.textContent = `฿${s.money.toLocaleString()}`;
+    this.levelBadgeEl.textContent = `Lv.${s.level} · ★${s.collectedStars.length}/15`;
     this.zoneEl.textContent = s.zoneName;
+
+    // Live Active Job HUD (Countdown + Cargo Integrity + Live Distance!)
+    const modalOpenEarly = s.activeModal !== 'none';
+    if (s.deliveryJob && !modalOpenEarly) {
+      const j = s.deliveryJob;
+      const distM = Math.round(Math.hypot(j.destX - s.playerX, j.destZ - s.playerZ));
+      const mm = Math.floor(j.timeLeftSec / 60);
+      const ss = Math.floor(j.timeLeftSec % 60);
+      this.jobHudTitle.textContent = `${j.parcelName} → ${j.destLabel}`;
+      this.jobHudMeta.textContent = `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')} · ${distM} ม. · สภาพ ${j.integrity}%`;
+      this.jobHudFill.style.width = `${j.integrity}%`;
+      this.jobHudFill.style.background = j.integrity >= 70 ? '#4ade80' : j.integrity >= 40 ? '#facc15' : '#ef4444';
+      this.jobHudEl.classList.remove('hidden');
+    } else {
+      this.jobHudEl.classList.add('hidden');
+    }
+
+    // Celebratory Stamp Banner (Rank S / Level Up / Unseen Star / Fish Record!)
+    if (s.banner) {
+      if (s.banner.id !== this.lastBannerId) {
+        this.lastBannerId = s.banner.id;
+        this.bannerTagEl.textContent = s.banner.tag;
+        this.bannerTitleEl.textContent = s.banner.title;
+        this.bannerSubEl.textContent = s.banner.sub;
+      }
+      this.bannerEl.classList.remove('hidden');
+    } else {
+      this.bannerEl.classList.add('hidden');
+    }
 
     // Drowsy vignette effect when energy < 28%
     this.drowsyEl.classList.toggle('active', s.energy < 28 && s.activeModal === 'none');
@@ -1446,12 +1594,16 @@ export class GameHUD {
     this.phoneScrim.classList.toggle('hidden', s.activeModal !== 'phone');
     this.garageScrim.classList.toggle('hidden', s.activeModal !== 'garage');
     this.cookScrim.classList.toggle('hidden', s.activeModal !== 'cook');
+    this.fishScrim.classList.toggle('hidden', s.activeModal !== 'fishing');
 
     // Show clickable Car Radio Pill cleanly whenever driving (hidden in modals & on narrow mobile where TouchControls handles it!)
     this.radioPillEl.classList.toggle('hidden', !driving || modalOpen);
 
     // Update REAL-TIME 3D Dashboard Mounted Phone GPS screen when in Cockpit ('hood') view!
     const inCockpit = driving && s.cameraMode === 'hood' && !modalOpen;
+    const showRainGlass = inCockpit && s.weather === 'rain';
+    this.rainGlassEl.classList.toggle('active', showRainGlass);
+    this.rainGlassEl.classList.toggle('wiped', showRainGlass && s.wipersOn);
     if (inCockpit) {
       this.phoneGps.renderCockpit(s.playerX, s.playerZ, s.headingDeg, s.navPin, clockStr, s.speedKmh);
       this.onCockpitGpsUpdated?.();
@@ -1514,6 +1666,11 @@ export class GameHUD {
     }
     if (s.activeModal === 'cook' && (this.lastModalState !== 'cook' || invSig !== this.lastInvSignature)) {
       this.renderCookModal(s);
+    }
+    if (s.activeModal === 'fishing' && this.lastModalState !== 'fishing') {
+      this.renderFishModal(s);
+    } else if (s.activeModal !== 'fishing' && this.lastModalState === 'fishing') {
+      this.stopFishLoop();
     }
     this.lastModalState = s.activeModal;
     this.lastInvSignature = invSig;

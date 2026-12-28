@@ -302,6 +302,7 @@ export interface CockpitRig {
   group: THREE.Group;
   steeringPivot: THREE.Group;
   wiperPivots: THREE.Group[];
+  garlandPivot: THREE.Group | null;
   phoneScreenMesh: THREE.Mesh;
   radioScreenMesh: THREE.Mesh | null;
   radioCanvas: HTMLCanvasElement | null;
@@ -652,6 +653,7 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
       group,
       steeringPivot,
       wiperPivots: [],
+      garlandPivot: null,
       phoneScreenMesh,
       radioScreenMesh: null,
       radioCanvas: null,
@@ -984,6 +986,38 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   cGlass.position.z = 0.0155;
   centerMirror.add(cGlass);
 
+  // 7a-Thai!) Iconic Thai Golden Marigold Garland (พวงมาลัยดอกดาวเรืองห้อยกระจกมองหลัง — แกว่งตามแรงเลี้ยวจริง!)
+  const garlandPivot = new THREE.Group();
+  garlandPivot.position.set(0.38, 0.186, 0.486);
+  const stringMat = new THREE.MeshStandardMaterial({ color: 0xf4eee0, roughness: 0.9 });
+  const jasmineMat = new THREE.MeshStandardMaterial({ color: 0xfaf7ee, roughness: 0.72 });
+  const marigoldMat = new THREE.MeshStandardMaterial({ color: 0xf4a51c, roughness: 0.65 });
+  const roseMat = new THREE.MeshStandardMaterial({ color: 0xc92a3e, roughness: 0.6 });
+
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 0.048, 6), stringMat);
+  cord.position.y = -0.024;
+  garlandPivot.add(cord);
+
+  const ringJasmine = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.0085, 8, 16), jasmineMat);
+  ringJasmine.position.y = -0.068;
+  garlandPivot.add(ringJasmine);
+
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const fl = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 7, 6), i % 2 === 0 ? marigoldMat : roseMat);
+    fl.position.set(Math.cos(a) * 0.026, -0.068 + Math.sin(a) * 0.026, 0.004);
+    garlandPivot.add(fl);
+  }
+  // Twin hanging marigold & red rose tassel tails (อุบะพวงมาลัย!)
+  for (const tx of [-0.011, 0.011]) {
+    const uba = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.007, 0.046, 7), marigoldMat);
+    uba.position.set(tx, -0.114, 0);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.008, 7, 6), roseMat);
+    tip.position.set(tx, -0.140, 0);
+    garlandPivot.add(uba, tip);
+  }
+  group.add(garlandPivot);
+
   // 7b) Driver-Side Wing Mirror (RIGHT side of Thai RHD car — stalk strictly behind glass so ZERO clipping!)
   const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.024, 0.028), dashMat);
   rArm.position.set(-0.545, -0.095, 0.578); // strictly behind mirror center (+Z > 0.54)
@@ -1131,6 +1165,7 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     group,
     steeringPivot,
     wiperPivots,
+    garlandPivot,
     phoneScreenMesh,
     radioScreenMesh,
     radioCanvas,

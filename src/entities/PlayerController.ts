@@ -372,7 +372,8 @@ export class PlayerController {
           } else if (h.type === 'job') {
             state.startDeliveryJob();
           } else if (h.type === 'fish') {
-            state.goFishing();
+            input.exitPointerLock();
+            state.openModal('fishing');
           } else if (h.type === 'fortune') {
             state.drawFortuneStick();
           } else if (h.type === 'coffee') {

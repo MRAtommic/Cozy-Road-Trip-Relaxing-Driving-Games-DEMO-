@@ -421,6 +421,176 @@ body,
   transform: translateX(-50%);
 }
 
+/* Interactive Fishing Mini-Game Bar */
+.fish-track {
+  position: relative;
+  height: 30px;
+  border-radius: 999px;
+  margin: 14px 0 4px;
+  background: linear-gradient(90deg, #164e63 0%, #247ba0 50%, #164e63 100%);
+  border: 2px solid rgba(27, 30, 34, 0.28);
+  overflow: hidden;
+}
+
+.fish-sweet {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 38%;
+  width: 24%;
+  background: rgba(244, 211, 126, 0.48);
+  border-left: 2px solid #f4d37e;
+  border-right: 2px solid #f4d37e;
+}
+
+.fish-marker {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 18px;
+  line-height: 1;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6));
+}
+
+/* Top Bar Level/Star Badge + Live Active Job HUD */
+.level-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: #f4d37e;
+  padding-left: 10px;
+  border-left: 1px solid rgba(242, 236, 224, 0.22);
+}
+
+.job-hud {
+  margin-top: 6px;
+  min-width: 270px;
+  padding: 6px 12px;
+  background: rgba(20, 24, 28, 0.86);
+  border: 1px solid rgba(244, 211, 126, 0.42);
+  border-radius: 4px;
+  color: var(--paper);
+}
+
+.job-hud.hidden {
+  display: none;
+}
+
+.job-hud-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.job-hud-track {
+  margin-top: 4px;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.job-hud-fill {
+  height: 100%;
+  width: 100%;
+  background: #4ade80;
+  transition: width 0.2s ease;
+}
+
+/* Editorial Celebration Stamp Banner (Rank S / Level Up / Unseen Star!) */
+.celebration-banner {
+  position: fixed;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 290px;
+  max-width: 90vw;
+  text-align: center;
+  padding: 14px 24px;
+  background: var(--paper);
+  color: var(--ink);
+  border-top: 5px solid var(--highway);
+  border-bottom: 3px solid #d4a442;
+  border-radius: 3px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  z-index: 26;
+  animation: bannerPop 0.28s ease-out;
+}
+
+.celebration-banner.hidden {
+  display: none;
+}
+
+.cel-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--highway);
+}
+
+.cel-title {
+  font-size: 22px;
+  font-weight: 700;
+  margin-top: 2px;
+  color: var(--ink);
+}
+
+.cel-sub {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+@keyframes bannerPop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+/* Subtle Cockpit Windshield Raindrop Overlay (clears noticeably when Wipers [K] are ON!) */
+.rain-glass {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  background-image:
+    radial-gradient(2px 6px at 14% 22%, rgba(210, 232, 248, 0.45), transparent),
+    radial-gradient(2px 8px at 38% 48%, rgba(210, 232, 248, 0.42), transparent),
+    radial-gradient(3px 9px at 66% 30%, rgba(210, 232, 248, 0.44), transparent),
+    radial-gradient(2px 7px at 84% 58%, rgba(210, 232, 248, 0.40), transparent),
+    radial-gradient(2px 6px at 26% 74%, rgba(210, 232, 248, 0.36), transparent);
+  background-size: 180px 180px;
+}
+
+.rain-glass.active {
+  opacity: 0.72;
+  animation: rainSlide 0.85s linear infinite;
+}
+
+.rain-glass.active.wiped {
+  opacity: 0.22;
+}
+
+@keyframes rainSlide {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: -14px 180px;
+  }
+}
+
 /* Polaroid Album inside Bag Modal */
 .polaroid-section {
   margin-top: 14px;

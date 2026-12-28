@@ -33,6 +33,10 @@ export class WorldEnvironment {
   private readonly cDayFog = new THREE.Color(0xc2d8ec);
   private readonly cGoldenFog = new THREE.Color(0xdfa87e);
   private readonly cNightFog = new THREE.Color(0x0c1424);
+  private readonly starField: THREE.Points;
+  private readonly moonGroup: THREE.Group;
+  private readonly cloudGroup: THREE.Group;
+  private readonly clouds: Array<{ mesh: THREE.Mesh; speed: number; baseX: number; baseZ: number }> = [];
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     this.scene = scene;
@@ -73,7 +77,107 @@ export class WorldEnvironment {
     scene.add(this.hemiLight);
 
     this.fog = new THREE.FogExp2(0xcde0f0, 0.0009);
+    this.fog = this.fog;
     scene.fog = this.fog;
+
+    // 1. Twinkling 1,400-Star Night Sky Dome + Warm Glowing Moon (Transforms night camping & driving into magic!)
+    const starCount = 1400;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(0.08 + Math.random() * 0.92);
+      const r = 1150;
+      starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      starPos[i * 3 + 1] = r * Math.cos(phi);
+      starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    const starMat = new THREE.PointsMaterial({
+      color: 0xfff6dc,
+      size: 2.6,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.0,
+      fog: false,
+      depthWrite: false,
+    });
+    this.starField = new THREE.Points(starGeo, starMat);
+    scene.add(this.starField);
+
+    this.moonGroup = new THREE.Group();
+    const moonDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfff2c6, fog: false, side: THREE.DoubleSide })
+    );
+    const moonHaloCanvas = document.createElement('canvas');
+    moonHaloCanvas.width = 128;
+    moonHaloCanvas.height = 128;
+    const mhctx = moonHaloCanvas.getContext('2d')!;
+    const mhg = mhctx.createRadialGradient(64, 64, 8, 64, 64, 62);
+    mhg.addColorStop(0, 'rgba(255,240,192,0.55)');
+    mhg.addColorStop(0.5, 'rgba(200,220,255,0.16)');
+    mhg.addColorStop(1, 'rgba(200,220,255,0.0)');
+    mhctx.fillStyle = mhg;
+    mhctx.fillRect(0, 0, 128, 128);
+    const moonHalo = new THREE.Mesh(
+      new THREE.PlaneGeometry(115, 115),
+      new THREE.MeshBasicMaterial({
+        map: new THREE.CanvasTexture(moonHaloCanvas),
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    moonHalo.position.z = -1;
+    this.moonGroup.add(moonDisc, moonHalo);
+    this.moonGroup.visible = false;
+    scene.add(this.moonGroup);
+
+    // 2. Soft Layered Drifting Tropical Clouds (gives tremendous sense of depth & highway speed!)
+    this.cloudGroup = new THREE.Group();
+    const cCanvas = document.createElement('canvas');
+    cCanvas.width = 256;
+    cCanvas.height = 128;
+    const cctx = cCanvas.getContext('2d')!;
+    for (const [cx, cy, rx, ry] of [
+      [128, 70, 74, 34],
+      [82, 76, 52, 26],
+      [176, 76, 52, 26],
+      [112, 52, 46, 26],
+      [154, 54, 42, 24],
+    ]) {
+      const g = cctx.createRadialGradient(cx, cy, 4, cx, cy, rx);
+      g.addColorStop(0, 'rgba(255,252,246,0.52)');
+      g.addColorStop(0.65, 'rgba(244,240,234,0.22)');
+      g.addColorStop(1, 'rgba(244,240,234,0.0)');
+      cctx.fillStyle = g;
+      cctx.beginPath();
+      cctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      cctx.fill();
+    }
+    const cloudTex = new THREE.CanvasTexture(cCanvas);
+    const cloudMat = new THREE.MeshBasicMaterial({
+      map: cloudTex,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+    });
+    for (let i = 0; i < 18; i++) {
+      const w = 130 + (i % 5) * 45;
+      const cm = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.45), cloudMat);
+      const bx = -580 + ((i * 173) % 1160);
+      const bz = -200 + ((i * 239) % 1400);
+      cm.position.set(bx, 185 + (i % 4) * 28, bz);
+      cm.rotation.x = Math.PI / 2;
+      this.cloudGroup.add(cm);
+      this.clouds.push({ mesh: cm, speed: 3.5 + (i % 4) * 1.4, baseX: bx, baseZ: bz });
+    }
+    scene.add(this.cloudGroup);
 
     this.loadPhotorealHDRIs();
     this.update(8.6, new THREE.Vector3(0, 0, 0));
@@ -206,5 +310,30 @@ export class WorldEnvironment {
     this.scene.backgroundIntensity = isNight ? 0.15 : isSunset ? 0.88 : 0.92;
     this.scene.environmentIntensity = isNight ? 0.16 : 0.82;
     this.renderer.toneMappingExposure = isNight ? 0.86 : isSunset ? 0.96 : 0.96;
+
+    // Sync Starfield, Glowing Moon & Drifting Clouds to follow player seamlessly!
+    const starOp = isNight && weather !== 'rain' ? 0.92 : Math.max(0, (0.35 - daylight) * 2.2);
+    (this.starField.material as THREE.PointsMaterial).opacity = starOp;
+    this.starField.visible = starOp > 0.02;
+    this.starField.position.set(focusPos.x, 0, focusPos.z);
+
+    this.moonGroup.visible = isNight && weather !== 'rain';
+    if (this.moonGroup.visible) {
+      this.moonGroup.position.set(focusPos.x - 180, 260, focusPos.z + 520);
+      this.moonGroup.lookAt(focusPos.x, focusPos.y + 4, focusPos.z);
+    }
+
+    this.cloudGroup.position.set(focusPos.x * 0.4, 0, focusPos.z);
+    const tSec = performance.now() * 0.001;
+    for (const c of this.clouds) {
+      c.mesh.position.x = ((c.baseX + tSec * c.speed + 600) % 1200) - 600;
+    }
+    const cloudMat = this.clouds[0]?.mesh.material as THREE.MeshBasicMaterial | undefined;
+    if (cloudMat) {
+      cloudMat.opacity = isNight ? 0.12 : weather === 'rain' ? 0.88 : weather === 'cloudy' ? 0.82 : 0.56;
+      cloudMat.color.setHex(
+        isNight ? 0x26354d : weather === 'rain' ? 0x5c6875 : isSunset ? 0xffcba0 : 0xffffff
+      );
+    }
   }
 }

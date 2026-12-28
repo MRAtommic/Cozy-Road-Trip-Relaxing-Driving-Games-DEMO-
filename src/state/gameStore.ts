@@ -6,7 +6,7 @@ export type FootCameraMode = 'first' | 'third';
 export type VehicleCameraMode = 'chase' | 'chase_far' | 'hood';
 export type VehicleId = 'pickup' | 'campervan' | 'sedan' | 'van' | 'moto' | 'tuktuk';
 export type WeatherMode = 'sunny' | 'cloudy' | 'rain' | 'mist';
-export type ActiveModal = 'none' | 'shop' | 'market' | 'inventory' | 'phone' | 'settings' | 'garage' | 'cook';
+export type ActiveModal = 'none' | 'shop' | 'market' | 'inventory' | 'phone' | 'settings' | 'garage' | 'cook' | 'fishing';
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type ColorPreset = 'natural' | 'warm_film' | 'cinematic_dusk';
 export type PaintFinish = 'gloss' | 'metallic' | 'matte';
@@ -367,6 +367,21 @@ export interface ActiveDeliveryJob {
   destX: number;
   destZ: number;
   reward: number;
+  integrity: number; // 0..100% cargo condition (drops on hard crash!)
+  timeLeftSec: number; // countdown bonus timer!
+}
+
+export interface FishRecord {
+  name: string;
+  kg: number;
+  rarity: 'ธรรมดา' | 'หายาก' | 'ตำนาน!';
+}
+
+export interface CelebrationBanner {
+  id: number;
+  tag: string;
+  title: string;
+  sub: string;
 }
 
 export interface CrashNotice {
@@ -433,6 +448,10 @@ function loadSavedProgress(): Partial<GameState> {
       completedMissions: Array.isArray(parsed.completedMissions) ? parsed.completedMissions : [],
       ownedParts: Array.isArray(parsed.ownedParts) ? parsed.ownedParts : [],
       ownedVehicles: Array.isArray(parsed.ownedVehicles) ? parsed.ownedVehicles : ['pickup'],
+      collectedStars: Array.isArray(parsed.collectedStars) ? parsed.collectedStars : [],
+      xp: typeof parsed.xp === 'number' ? parsed.xp : 0,
+      level: typeof parsed.level === 'number' ? parsed.level : 1,
+      bestFishRecord: parsed.bestFishRecord ?? null,
       fuel: typeof parsed.fuel === 'number' ? Math.max(30, parsed.fuel) : 78,
       odometerKm: typeof parsed.odometerKm === 'number' ? parsed.odometerKm : 1248.6,
     };
@@ -488,6 +507,11 @@ export interface GameState {
   completedMissions: string[];
   ownedParts: string[];
   ownedVehicles: VehicleId[];
+  collectedStars: string[];
+  xp: number;
+  level: number;
+  bestFishRecord: FishRecord | null;
+  banner: CelebrationBanner | null;
   skyLanternPulse: number;
   weather: WeatherMode;
   wipersOn: boolean;
@@ -527,8 +551,14 @@ export interface GameState {
   setCrash: (c: CrashNotice | null) => void;
   settleCrash: () => void;
   startDeliveryJob: () => void;
+  damageDeliveryCargo: (amount: number) => void;
+  tickDeliveryTimer: (dt: number) => void;
   completeDeliveryIfAtDest: (x: number, z: number) => boolean;
   goFishing: () => void;
+  claimFishingCatch: (perfect: boolean) => { name: string; kg: number; val: number; rarity: FishRecord['rarity'] };
+  collectScenicStar: (starId: string, label: string) => boolean;
+  addXp: (amount: number) => void;
+  showBanner: (tag: string, title: string, sub: string) => void;
   drawFortuneStick: () => void;
   drinkCafeCoffee: () => void;
   releaseSkyLantern: () => void;
@@ -593,6 +623,10 @@ function persistProgress(s: GameState): void {
         completedMissions: s.completedMissions,
         ownedParts: s.ownedParts,
         ownedVehicles: s.ownedVehicles,
+        collectedStars: s.collectedStars,
+        xp: s.xp,
+        level: s.level,
+        bestFishRecord: s.bestFishRecord,
         fuel: Math.round(s.fuel),
         odometerKm: Number(s.odometerKm.toFixed(1)),
       })
@@ -653,6 +687,11 @@ export const gameStore = createStore<GameState>((set, get) => ({
   completedMissions: saved.completedMissions ?? [],
   ownedParts: saved.ownedParts ?? [],
   ownedVehicles: saved.ownedVehicles ?? ['pickup'],
+  collectedStars: saved.collectedStars ?? [],
+  xp: saved.xp ?? 0,
+  level: saved.level ?? 1,
+  bestFishRecord: saved.bestFishRecord ?? null,
+  banner: null,
   skyLanternPulse: 0,
   weather: 'sunny',
   wipersOn: false,
@@ -925,7 +964,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
       s.showToast(`กำลังส่ง "${s.deliveryJob.parcelName}"`, `มุ่งหน้าไปที่ ${s.deliveryJob.destLabel} (+฿${s.deliveryJob.reward})`);
       return;
     }
-    const jobs: ActiveDeliveryJob[] = [
+    const jobs: Array<Omit<ActiveDeliveryJob, 'integrity' | 'timeLeftSec'>> = [
       { id: 'job_temple', parcelName: 'กล่องสังฆทานและดอกไม้', destLabel: 'วัดผาสนธรรมาราม', destX: 50, destZ: 555, reward: 420 },
       { id: 'job_taxi_rice', parcelName: 'รับส่งคุณยายไปหมู่บ้านทุ่งนา', destLabel: 'หมู่บ้านทุ่งนา', destX: -28, destZ: 340, reward: 360 },
       { id: 'job_mountain', parcelName: 'เมล็ดกาแฟดริปยอดดอย', destLabel: 'ดอยหมอก คาเฟ่', destX: -2, destZ: 930, reward: 580 },
@@ -934,30 +973,144 @@ export const gameStore = createStore<GameState>((set, get) => ({
       { id: 'job_rescue', parcelName: 'อะไหล่ช่วยรถเสียอ่าวใต้', destLabel: 'ปั๊มชายทะเล อ่าวใต้ #3', destX: 2, destZ: 2720, reward: 1080 },
       { id: 'job_sunset', parcelName: 'รับส่งนักท่องเที่ยวชมตะวัน', destLabel: 'แหลมชมตะวัน อ่าวใต้', destX: 16, destZ: 3150, reward: 1250 },
     ];
-    const pick = jobs[Math.floor(Math.random() * jobs.length)];
+    const base = jobs[Math.floor(Math.random() * jobs.length)];
+    const dist = Math.hypot(base.destX - s.playerX, base.destZ - s.playerZ);
+    const timeSec = Math.max(75, Math.round(dist / 13) + 45);
+    const pick: ActiveDeliveryJob = { ...base, integrity: 100, timeLeftSec: timeSec };
     set({
       deliveryJob: pick,
-      navPin: { label: `ส่งของ: ${pick.destLabel}`, x: pick.destX, z: pick.destZ },
+      navPin: { label: `งาน: ${pick.destLabel}`, x: pick.destX, z: pick.destZ },
     });
-    s.showToast(`รับงานส่งของ: ${pick.parcelName}`, `นำไปส่งที่ ${pick.destLabel} รับ ฿${pick.reward}!`);
+    s.showToast(`เริ่มงาน: ${pick.parcelName}`, `ส่งให้ทันใน ${timeSec} วิ. เพื่อรับ Rank S (+40% โบนัส)!`);
+  },
+  damageDeliveryCargo: (amount) => {
+    const s = get();
+    if (!s.deliveryJob) return;
+    const nextInt = Math.max(15, s.deliveryJob.integrity - amount);
+    set({ deliveryJob: { ...s.deliveryJob, integrity: nextInt } });
+  },
+  tickDeliveryTimer: (dt) => {
+    const s = get();
+    if (!s.deliveryJob || s.activeModal !== 'none') return;
+    const nextT = Math.max(0, s.deliveryJob.timeLeftSec - dt);
+    if (Math.floor(nextT) !== Math.floor(s.deliveryJob.timeLeftSec) || nextT === 0) {
+      set({ deliveryJob: { ...s.deliveryJob, timeLeftSec: nextT } });
+    }
   },
   completeDeliveryIfAtDest: (x, z) => {
     const s = get();
     if (!s.deliveryJob) return false;
     const d = Math.hypot(x - s.deliveryJob.destX, z - s.deliveryJob.destZ);
-    if (d < 22) {
-      const reward = s.deliveryJob.reward;
-      const name = s.deliveryJob.parcelName;
+    if (d < 24) {
+      const j = s.deliveryJob;
+      const isRankS = j.integrity >= 90 && j.timeLeftSec > 10;
+      const isRankA = j.integrity >= 65 && j.timeLeftSec > 0;
+      const rank = isRankS ? 'RANK S' : isRankA ? 'RANK A' : 'RANK B';
+      const mult = isRankS ? 1.4 : isRankA ? 1.15 : 1.0;
+      const totalPay = Math.round(j.reward * mult);
       set({
-        money: s.money + reward,
+        money: s.money + totalPay,
         deliveryJob: null,
         navPin: null,
       });
+      get().addXp(isRankS ? 160 : isRankA ? 110 : 75);
       persistProgress(get());
-      s.showToast(`ส่ง "${name}" สำเร็จ!`, `รับค่าจ้าง +฿${reward} เข้ากระเป๋าแล้ว`);
+      get().showBanner(
+        `${rank} · ส่งงานสำเร็จ!`,
+        `+฿${totalPay.toLocaleString()}`,
+        `${j.parcelName} · สภาพสินค้า ${j.integrity}%`
+      );
       return true;
     }
     return false;
+  },
+  claimFishingCatch: (perfect) => {
+    const s = get();
+    const pool: Array<{ name: string; baseKg: number; val: number; rarity: FishRecord['rarity'] }> = perfect
+      ? [
+          { name: 'ปลามังกรทองอ่าวไทย', baseKg: 8.6, val: 540, rarity: 'ตำนาน!' },
+          { name: 'ปลาเก๋ายักษ์ทะเลลึก', baseKg: 5.4, val: 360, rarity: 'หายาก' },
+          { name: 'ปลากะพงขาวจัมโบ้', baseKg: 4.2, val: 280, rarity: 'หายาก' },
+          { name: 'ปูม้าทองเนื้อแน่น', baseKg: 1.9, val: 240, rarity: 'หายาก' },
+        ]
+      : [
+          { name: 'ปลากะพงขาวสด', baseKg: 2.3, val: 160, rarity: 'ธรรมดา' },
+          { name: 'หมึกกระดองทะเล', baseKg: 1.6, val: 140, rarity: 'ธรรมดา' },
+          { name: 'ปลาทูอ่าวไทยตัวโต', baseKg: 0.9, val: 95, rarity: 'ธรรมดา' },
+        ];
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const kg = Number((pick.baseKg * (0.85 + Math.random() * 0.45)).toFixed(1));
+    const isNewRecord = !s.bestFishRecord || kg > s.bestFishRecord.kg;
+    set({
+      money: s.money + pick.val,
+      fishCaughtCount: s.fishCaughtCount + 1,
+      energy: Math.max(0, s.energy - 3),
+      bestFishRecord: isNewRecord ? { name: pick.name, kg, rarity: pick.rarity } : s.bestFishRecord,
+    });
+    get().addXp(perfect ? 95 : 45);
+    get().completeMission('catch_fish');
+    persistProgress(get());
+    if (pick.rarity === 'ตำนาน!' || isNewRecord) {
+      get().showBanner(
+        isNewRecord ? 'สถิติใหม่! NEW RECORD' : 'จับปลาระดับตำนาน!',
+        `${pick.name} (${kg} กก.)`,
+        `ขายได้ +฿${pick.val} · ระดับความหายาก: ${pick.rarity}`
+      );
+    }
+    return { name: pick.name, kg, val: pick.val, rarity: pick.rarity };
+  },
+  collectScenicStar: (starId, label) => {
+    const s = get();
+    if (s.collectedStars.includes(starId)) return false;
+    const nextStars = [...s.collectedStars, starId];
+    set({
+      collectedStars: nextStars,
+      money: s.money + 200,
+    });
+    get().addXp(80);
+    persistProgress(get());
+    get().showBanner(
+      `UNSEEN THAILAND ★ ${nextStars.length}/15`,
+      label,
+      'รับรางวัลนักสำรวจ +฿200 และ +80 XP!'
+    );
+    return true;
+  },
+  addXp: (amount) => {
+    const s = get();
+    let xp = s.xp + amount;
+    let level = s.level;
+    let leveledUp = false;
+    while (xp >= level * 250) {
+      xp -= level * 250;
+      level++;
+      leveledUp = true;
+    }
+    set({ xp, level, money: leveledUp ? get().money + 500 : get().money });
+    if (leveledUp) {
+      const titles = [
+        'มือใหม่หัดขับ',
+        'นักเที่ยววันหยุด',
+        'สิงห์ทางหลวง 104',
+        'เซียนแคมป์ปิ้ง',
+        'ราชาถนนเมืองไทย',
+      ];
+      const rankTitle = titles[Math.min(titles.length - 1, Math.floor((level - 1) / 2))];
+      get().showBanner(
+        `LEVEL UP! เลเวล ${level}`,
+        rankTitle,
+        'รับโบนัสเลื่อนระดับ +฿500 เข้ากระเป๋า!'
+      );
+    }
+  },
+  showBanner: (tag, title, sub) => {
+    const id = ++toastCounter;
+    set({ banner: { id, tag, title, sub } });
+    window.setTimeout(() => {
+      if (get().banner?.id === id) {
+        set({ banner: null });
+      }
+    }, 3800);
   },
   goFishing: () => {
     const s = get();
