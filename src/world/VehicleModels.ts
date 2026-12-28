@@ -675,7 +675,8 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
 
   const infotainGroup = new THREE.Group();
   infotainGroup.position.set(0.46, -0.235, 0.382);
-  infotainGroup.lookAt(0, -0.06, 0);
+  // Straight & flush centered parallel to the dashboard (subtle 6° upward tilt, ZERO sideways skew!)
+  infotainGroup.rotation.set(-0.10, Math.PI, 0);
   group.add(infotainGroup);
 
   // Slim aluminum & carbon tablet housing sitting strictly behind the live screen face
