@@ -221,6 +221,10 @@ export class GameHUD {
   private rainGlassEl!: HTMLElement;
   private speedLinesEl!: HTMLElement;
   private driftPillEl!: HTMLElement;
+  private polaroidPopEl!: HTMLElement;
+  private polaroidPopImg!: HTMLImageElement;
+  private polaroidPopCap!: HTMLElement;
+  private polaroidTimer = 0;
   private onStarChime?: () => void;
   private crashCardEl!: HTMLElement;
   private crashNameEl!: HTMLElement;
@@ -369,6 +373,17 @@ export class GameHUD {
     window.setTimeout(() => this.flashEl.classList.remove('active'), 180);
   }
 
+  public showPolaroidPreview(dataUrl: string, caption: string): void {
+    if (!this.polaroidPopEl) return;
+    this.polaroidPopImg.src = dataUrl;
+    this.polaroidPopCap.textContent = caption;
+    this.polaroidPopEl.classList.remove('hidden');
+    if (this.polaroidTimer) window.clearTimeout(this.polaroidTimer);
+    this.polaroidTimer = window.setTimeout(() => {
+      this.polaroidPopEl.classList.add('hidden');
+    }, 3400);
+  }
+
   private mount(): void {
     this.root.innerHTML = `
       <!-- 1. Ultra-Clean Minimalist Title Screen -->
@@ -401,6 +416,10 @@ export class GameHUD {
         <div class="rain-glass" id="rain-glass"></div>
         <div class="speed-lines" id="speed-lines"></div>
         <div class="drift-pill hidden" id="drift-pill">DRIFT · 0</div>
+        <div class="polaroid-pop hidden" id="polaroid-pop">
+          <img id="polaroid-pop-img" alt="Snapshot" />
+          <div class="polaroid-pop-cap" id="polaroid-pop-cap">ทางหลวง 104</div>
+        </div>
 
         <!-- Top Minimal Strip: Clock · Zone · Wallet · Level · FPS -->
         <header class="top-bar">
@@ -843,6 +862,9 @@ export class GameHUD {
     this.rainGlassEl = document.getElementById('rain-glass')!;
     this.speedLinesEl = document.getElementById('speed-lines')!;
     this.driftPillEl = document.getElementById('drift-pill')!;
+    this.polaroidPopEl = document.getElementById('polaroid-pop')!;
+    this.polaroidPopImg = document.getElementById('polaroid-pop-img') as HTMLImageElement;
+    this.polaroidPopCap = document.getElementById('polaroid-pop-cap')!;
 
     this.phoneDashEl = document.getElementById('phone-dash')!;
     this.radioPillEl = document.getElementById('hud-radio-pill')!;

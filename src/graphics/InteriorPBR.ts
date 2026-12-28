@@ -123,7 +123,8 @@ export function drawInstrumentCluster(
   speedKmh: number,
   rpm: number,
   gear: string,
-  fuelPct: number
+  fuelPct: number,
+  indicators?: { headlights?: boolean; cruise?: boolean; hazard?: boolean; wipers?: boolean }
 ): void {
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = '#0c0f13';
@@ -181,24 +182,35 @@ export function drawInstrumentCluster(
   drawDial(128, 102, 68, 'RPM ×1000', 8, rpm / 6000, '#e6a23c');
   drawDial(384, 102, 68, `${Math.round(speedKmh)} KM/H`, 10, speedKmh / 140, '#c85a32');
 
-  // Center Multi-Info LCD Display
+  // Center Multi-Info LCD Display + Live Automotive Indicator LEDs!
   ctx.fillStyle = '#141a1e';
-  ctx.fillRect(216, 42, 80, 108);
+  ctx.fillRect(210, 32, 92, 126);
   ctx.strokeStyle = '#2e3f3a';
   ctx.lineWidth = 2;
-  ctx.strokeRect(216, 42, 80, 108);
-  ctx.fillStyle = '#73d6a2';
-  ctx.font = 'bold 28px "JetBrains Mono", monospace';
+  ctx.strokeRect(210, 32, 92, 126);
+
+  // Top Tell-Tale LEDs (Headlights Blue, Cruise Green, Wiper Cyan, Hazard Amber!)
+  const blink = Math.floor(performance.now() / 450) % 2 === 0;
+  ctx.font = 'bold 11px "JetBrains Mono", monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(gear, 256, 82);
-  ctx.fillStyle = '#e8e2d5';
-  ctx.font = 'bold 14px "JetBrains Mono", monospace';
-  ctx.fillText('24°C', 256, 108);
+  ctx.fillStyle = indicators?.headlights ? '#60a5fa' : '#263038';
+  ctx.fillText('HI', 226, 48);
+  ctx.fillStyle = indicators?.cruise ? '#4ade80' : '#263038';
+  ctx.fillText('CRZ', 256, 48);
+  ctx.fillStyle = indicators?.hazard && blink ? '#fbbf24' : '#263038';
+  ctx.fillText('▲', 286, 48);
+
+  ctx.fillStyle = '#73d6a2';
+  ctx.font = 'bold 30px "JetBrains Mono", monospace';
+  ctx.fillText(gear, 256, 92);
+  ctx.fillStyle = indicators?.wipers ? '#67e8f9' : '#e8e2d5';
+  ctx.font = 'bold 12px "JetBrains Mono", monospace';
+  ctx.fillText(indicators?.wipers ? 'WIPER ON' : '24°C TH', 256, 118);
   // Fuel bar
   ctx.fillStyle = '#262d33';
-  ctx.fillRect(226, 126, 60, 8);
+  ctx.fillRect(222, 134, 68, 8);
   ctx.fillStyle = fuelPct < 20 ? '#d94d2f' : '#e6a23c';
-  ctx.fillRect(226, 126, Math.max(2, (fuelPct / 100) * 60), 8);
+  ctx.fillRect(222, 134, Math.max(2, (fuelPct / 100) * 68), 8);
 }
 
 function createInstrumentClusterCanvas(): { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture } {

@@ -71,6 +71,13 @@ export class WorldParticles {
   private dustSpawnTimer = 0;
   private emberSpawnTimer = 0;
 
+  // 9. Persistent Rubber Tire Skidmarks Ring-Buffer (1 InstancedMesh Draw Call = 0 FPS drop!)
+  private skidInst: THREE.InstancedMesh;
+  private skidCursor = 0;
+  private skidTimer = 0;
+  private readonly skidDummy = new THREE.Object3D();
+  private readonly skidMax = 140;
+
   constructor(
     scene: THREE.Scene,
     templeIncensePos: THREE.Vector3,
@@ -156,6 +163,28 @@ export class WorldParticles {
     );
     this.emberPoints.frustumCulled = false;
     this.group.add(this.emberPoints);
+
+    // 9. Persistent Dark Rubber Skidmark Quad Decals (painted onto asphalt during handbrake/drifts!)
+    const skidGeo = new THREE.PlaneGeometry(0.32, 0.92);
+    skidGeo.rotateX(-Math.PI / 2);
+    this.skidInst = new THREE.InstancedMesh(
+      skidGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0x121315,
+        transparent: true,
+        opacity: 0.46,
+        depthWrite: false,
+      }),
+      this.skidMax
+    );
+    this.skidDummy.position.set(0, -100, 0);
+    this.skidDummy.updateMatrix();
+    for (let i = 0; i < this.skidMax; i++) {
+      this.skidInst.setMatrixAt(i, this.skidDummy.matrix);
+    }
+    this.skidInst.instanceMatrix.needsUpdate = true;
+    this.skidInst.frustumCulled = false;
+    this.group.add(this.skidInst);
 
     // 4. Temple Incense Smoke Plume at วัดผาสนธรรมาราม
     const incArr = new Float32Array(this.incenseCount * 3);
@@ -270,7 +299,9 @@ export class WorldParticles {
     isNight: boolean,
     vehiclePos: THREE.Vector3,
     vehicleSpeedKmh: number,
-    campFirePos: THREE.Vector3 | null
+    campFirePos: THREE.Vector3 | null,
+    isDrifting = false,
+    vehicleYaw = 0
   ): void {
     // 1. Ambient dust motes / fireflies follow focus position smoothly
     this.ambientPoints.position.set(focusPos.x, focusPos.y, focusPos.z);
@@ -292,18 +323,45 @@ export class WorldParticles {
     this.ambientMat.opacity = isNight ? 0.65 + Math.sin(elapsed * 2.4) * 0.25 : 0.42;
 
     // 2. Tire Road Dust Puff when driving > 16 km/h
+    // 2. Tire Dust / Thick White Drift Smoke Trail + Real Black Rubber Skidmarks when drifting!
     this.dustSpawnTimer += dt;
-    if (vehicleSpeedKmh > 16 && this.dustSpawnTimer > 0.06) {
+    const spawnRate = isDrifting ? 0.022 : 0.06;
+    if ((vehicleSpeedKmh > 16 || isDrifting) && this.dustSpawnTimer > spawnRate) {
       this.dustSpawnTimer = 0;
       const p = this.dustPool[this.dustCursor++ % this.dustPool.length];
-      p.px = vehiclePos.x + (Math.random() - 0.5) * 1.6;
+      p.px = vehiclePos.x + (Math.random() - 0.5) * 1.5;
       p.py = vehiclePos.y + 0.28;
-      p.pz = vehiclePos.z + (Math.random() - 0.5) * 1.6;
-      p.vx = (Math.random() - 0.5) * 0.8;
-      p.vy = 0.65 + Math.random() * 0.6;
-      p.vz = (Math.random() - 0.5) * 0.8;
+      p.pz = vehiclePos.z + (Math.random() - 0.5) * 1.5;
+      p.vx = (Math.random() - 0.5) * (isDrifting ? 1.5 : 0.8);
+      p.vy = (isDrifting ? 1.1 : 0.65) + Math.random() * 0.6;
+      p.vz = (Math.random() - 0.5) * (isDrifting ? 1.5 : 0.8);
       p.life = 0;
-      p.maxLife = 0.95 + Math.random() * 0.4;
+      p.maxLife = isDrifting ? 1.25 : 0.95 + Math.random() * 0.4;
+    }
+    (this.dustPoints.material as THREE.PointsMaterial).color.setHex(isDrifting ? 0xebeae6 : 0xc8bfa8);
+    (this.dustPoints.material as THREE.PointsMaterial).opacity = isDrifting ? 0.62 : 0.42;
+
+    if (isDrifting && vehicleSpeedKmh > 18) {
+      this.skidTimer += dt;
+      if (this.skidTimer > 0.035) {
+        this.skidTimer = 0;
+        const rx = Math.cos(vehicleYaw);
+        const rz = -Math.sin(vehicleYaw);
+        const fx = Math.sin(vehicleYaw);
+        const fz = Math.cos(vehicleYaw);
+        for (const side of [-0.78, 0.78]) {
+          this.skidDummy.position.set(
+            vehiclePos.x + rx * side - fx * 1.35,
+            vehiclePos.y + 0.075,
+            vehiclePos.z + rz * side - fz * 1.35
+          );
+          this.skidDummy.rotation.set(0, vehicleYaw, 0);
+          this.skidDummy.scale.setScalar(1);
+          this.skidDummy.updateMatrix();
+          this.skidInst.setMatrixAt(this.skidCursor++ % this.skidMax, this.skidDummy.matrix);
+        }
+        this.skidInst.instanceMatrix.needsUpdate = true;
+      }
     }
     const dAttr = this.dustPoints.geometry.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < this.dustPool.length; i++) {

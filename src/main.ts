@@ -16,6 +16,7 @@ import { buildVolumetricEffects } from './graphics/VolumetricLight';
 import { WorldParticles } from './graphics/ParticleSystems';
 import { WeatherSystem } from './graphics/WeatherSystem';
 import { ScenicStarManager } from './world/ScenicStars';
+import { SpeedTrapManager } from './world/SpeedTraps';
 import { NPCManager } from './entities/NPCManager';
 import { VehicleController } from './entities/VehicleController';
 import { PlayerController } from './entities/PlayerController';
@@ -102,6 +103,7 @@ const particles = new WorldParticles(
 );
 const weatherSystem = new WeatherSystem(scene);
 const scenicStars = new ScenicStarManager(scene, gameStore.getState().collectedStars);
+const speedTraps = new SpeedTrapManager(scene);
 
 const allColliders: THREE.Box3[] = [
   ...starterHome.colliders,
@@ -364,6 +366,7 @@ input.onKeyDown((code) => {
     const prevMissions = s.completedMissions.length;
     s.addPhoto(url, s.zoneName, tStr);
     hud.flashCamera();
+    hud.showPolaroidPreview(url, `${s.zoneName} · ${tStr}`);
     audio.playChime(760);
     if (gameStore.getState().completedMissions.length === prevMissions) {
       s.showToast('ถ่ายรูปโพลารอยด์แล้ว!', 'เปิดดูอัลบั้มภาพได้ที่กระเป๋า [I]');
@@ -560,6 +563,7 @@ let liveFps = 60;
 let lastBonusOdoKm = gameStore.getState().odometerKm;
 let lastMoneyTrack = gameStore.getState().money;
 let templeBellCooldown = 0;
+let autoLanternTimer = 0;
 
 function animate(): void {
   requestAnimationFrame(animate);
@@ -685,6 +689,39 @@ function animate(): void {
       }
     }
 
+    // Auto-drifting romantic golden Thai sky lanterns over Temple & Sunset Bay at Dusk/Night!
+    if (isNight && skyLanterns.length < 14) {
+      autoLanternTimer += dt;
+      if (autoLanternTimer > 2.2) {
+        autoLanternTimer = 0;
+        const nearBay = focusPos.z > 2400;
+        const lm = new THREE.Mesh(lanternGeo, lanternMat);
+        lm.position.set(
+          (nearBay ? getRoadCenterX(3150) + 32 : openWorld.templePos.x) + (Math.random() - 0.5) * 34,
+          (nearBay ? 4 : openWorld.templePos.y + 3),
+          (nearBay ? 3150 : 555) + (Math.random() - 0.5) * 36
+        );
+        scene.add(lm);
+        skyLanterns.push({ mesh: lm, speed: 1.4 + Math.random() * 0.7, driftX: (Math.random() - 0.5) * 0.5, life: 26 });
+      }
+    }
+
+    // Highway Speed Trap Radar Challenge!
+    if (isDriving) {
+      speedTraps.update(dt, vehicle.root.position, curStateNow.speedKmh, (label, kmh, isRecord) => {
+        const pay = Math.min(240, Math.round(kmh * 1.4));
+        hud.flashCamera();
+        audio.playStarCollect();
+        gameStore.getState().grantBonus(pay, '', '');
+        gameStore.getState().addXp(65);
+        gameStore.getState().showBanner(
+          isRecord ? 'SPEED TRAP · NEW RECORD!' : 'SPEED TRAP PASSED!',
+          `${kmh} KM/H`,
+          `${label} · รับโบนัสความเร็ว +฿${pay} และ +65 XP!`
+        );
+      });
+    }
+
     // Reward chime whenever player earns Baht (missions, delivery, fishing, clean driving!)
     if (curStateNow.money > lastMoneyTrack) {
       audio.playReward();
@@ -721,7 +758,9 @@ function animate(): void {
       isNight,
       vehicle.root.position,
       gameStore.getState().speedKmh,
-      camp.isPitched && camp.spot ? camp.spot.firePos : null
+      camp.isPitched && camp.spot ? camp.spot.firePos : null,
+      vehicle.isDriftingNow,
+      vehicle.root.rotation.y
     );
     audio.updateVehicle(
       isDriving && gameStore.getState().activeModal === 'none',

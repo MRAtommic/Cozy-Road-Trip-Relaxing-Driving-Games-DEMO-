@@ -64,6 +64,7 @@ export class VehicleController {
   public cruiseTargetMs = 0;
   public hazardActive = false;
   public activeDriftPoints = 0;
+  public isDriftingNow = false;
   private driftGraceTimer = 0;
   private hazardLight!: THREE.PointLight;
   private hazardBlinkOn = false;
@@ -764,7 +765,10 @@ export class VehicleController {
     vLateral = THREE.MathUtils.lerp(vLateral, 0, Math.min(1, dt * latGrip));
 
     // Exhilarating Mountain/Coastal Drift Scoring! Hold a smooth slide (>28 km/h) -> banks into Baht & XP!
-    if (isDriving && Math.abs(vForward) > 7.8 && (Math.abs(vLateral) > 1.75 || (handbrake && Math.abs(this.yawRate) > 0.6))) {
+    const driftingThisFrame =
+      isDriving && Math.abs(vForward) > 7.8 && (Math.abs(vLateral) > 1.75 || (handbrake && Math.abs(this.yawRate) > 0.6));
+    this.isDriftingNow = driftingThisFrame;
+    if (driftingThisFrame) {
       this.activeDriftPoints += (Math.abs(vLateral) * 24 + Math.abs(this.yawRate) * 40) * dt;
       this.driftGraceTimer = 0.75;
     } else if (this.activeDriftPoints > 0) {
@@ -1034,7 +1038,12 @@ export class VehicleController {
       if (state.cameraMode === 'hood' && !spec.isMoto && this.clusterUpdateAccum >= 0.08) {
         this.clusterUpdateAccum = 0;
         const pbr = getInteriorPBRSet();
-        drawInstrumentCluster(pbr.clusterCanvas, speedKmh, this.smoothRpm, gearLabel, state.fuel);
+        drawInstrumentCluster(pbr.clusterCanvas, speedKmh, this.smoothRpm, gearLabel, state.fuel, {
+          headlights: state.headlights,
+          cruise: this.cruiseActive,
+          hazard: this.hazardActive,
+          wipers: state.wipersOn,
+        });
         pbr.clusterTex.needsUpdate = true;
       }
 

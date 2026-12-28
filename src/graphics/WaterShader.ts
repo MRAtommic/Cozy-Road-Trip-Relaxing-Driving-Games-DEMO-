@@ -129,17 +129,19 @@ export function createWaterShaderMaterial(opts: {
         float specBroad = pow(max(dot(N, H), 0.0001), 18.0) * 0.20;
         color += uSunColor * (spec * 1.95 + specBroad);
 
-        // Animated shoreline foam ribbons + gentle crest whitecaps
+        // Animated dual shoreline surf wave crests rolling cleanly toward the sandy beach!
         float foam = 0.0;
         if (uIsPond < 0.5) {
-          float shoreBand = 1.0 - smoothstep(0.0, 26.0, abs(vWorldPos.x - uFoamEdgeX));
-          float waveLap = smoothstep(0.42, 0.86, sin(vWorldPos.x * 0.55 - uTime * 2.2 + sin(vWorldPos.z * 0.12) * 2.2) * 0.5 + 0.5);
-          float crestFoam = smoothstep(0.16, 0.30, vWaveH) * 0.48;
-          foam = clamp(shoreBand * waveLap * 0.82 + crestFoam, 0.0, 0.88);
+          float dShore = abs(vWorldPos.x - uFoamEdgeX);
+          float shoreBand = 1.0 - smoothstep(0.0, 28.0, dShore);
+          float surfA = smoothstep(0.58, 0.92, sin(dShore * 0.65 + uTime * 2.5 + sin(vWorldPos.z * 0.09) * 1.8) * 0.5 + 0.5);
+          float surfB = smoothstep(0.72, 0.96, sin(dShore * 1.15 + uTime * 1.85 - cos(vWorldPos.z * 0.14) * 1.4) * 0.5 + 0.5);
+          float crestFoam = smoothstep(0.15, 0.28, vWaveH) * 0.52;
+          foam = clamp(shoreBand * (surfA * 0.68 + surfB * 0.44) + crestFoam, 0.0, 0.92);
         } else {
           foam = smoothstep(0.05, 0.12, vWaveH) * 0.16;
         }
-        color = mix(color, vec3(0.95, 0.98, 1.0), foam);
+        color = mix(color, vec3(0.96, 0.98, 1.0), foam);
 
         // Integrate scene FogExp2 so ocean blends seamlessly into distant horizon
         float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);

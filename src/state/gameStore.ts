@@ -832,7 +832,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
   grantBonus: (amount, title, sub) => {
     set((s) => ({ money: s.money + amount }));
     persistProgress(get());
-    get().showToast(title, sub);
+    if (title) get().showToast(title, sub);
   },
   setCampPitched: (campPitched) => set({ campPitched }),
   addPhoto: (dataUrl, zone, timeText) => {

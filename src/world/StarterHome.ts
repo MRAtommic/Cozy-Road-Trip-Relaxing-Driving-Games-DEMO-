@@ -363,6 +363,21 @@ export function buildStarterHome(mats: PBRMaterialSet): StarterHomeResult {
   homeSpirit.rotation.y = -Math.PI / 2;
   group.add(homeSpirit);
 
+  // Warm Golden Fairy String Lights strung across the Carport Pergola (Cozy Title Screen & First Impression!)
+  const fairyMat = new THREE.MeshStandardMaterial({
+    color: 0xffefc6,
+    emissive: 0xffb84d,
+    emissiveIntensity: 2.2,
+  });
+  for (let i = 0; i < 8; i++) {
+    const t = i / 7;
+    const fz = 1.6 + t * 6.8;
+    const sag = Math.sin(t * Math.PI) * 0.22;
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), fairyMat);
+    bulb.position.set(9.1, 3.05 - sag, fz);
+    group.add(bulb);
+  }
+
   // Warm interior & porch lights
   for (const pos of [new THREE.Vector3(19.4, 2.7, -2.2), new THREE.Vector3(14.3, 2.7, -1.0)]) {
     const pt = new THREE.PointLight(0xffcb85, 1.8, 13, 1.5);
