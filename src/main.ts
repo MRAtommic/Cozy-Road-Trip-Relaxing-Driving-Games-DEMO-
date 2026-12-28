@@ -185,17 +185,32 @@ canvas.addEventListener('click', (e) => {
     input.requestPointerLock();
     return;
   }
-  // Clicking directly on the 3D Mounted Smartphone in Cockpit View opens the Full GPS Map Modal!
+  // Clicking directly on the 3D Mounted Smartphone (GPS) OR Center Console Touchscreen (Radio Music!) in Cockpit View!
   if (s.gameMode === 'playing' && s.controlMode === 'driving' && s.cameraMode === 'hood' && s.activeModal === 'none') {
-    const phoneMesh = vehicle.getCockpitPhoneMesh();
-    if (phoneMesh) {
-      const rect = canvas.getBoundingClientRect();
-      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointerNdc, camera);
-      if (raycaster.intersectObject(phoneMesh, false).length > 0) {
-        s.openModal('phone');
+    const rect = canvas.getBoundingClientRect();
+    pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointerNdc, camera);
+
+    const radioMesh = vehicle.getCockpitRadioMesh();
+    if (radioMesh) {
+      const rHits = raycaster.intersectObject(radioMesh, false);
+      if (rHits.length > 0) {
+        const uv = rHits[0].uv;
+        if (uv && uv.x > 0.64) {
+          const stName = audio.nextRadioStation();
+          s.showToast(`เปลี่ยนคลื่นวิทยุ: ${stName}`);
+        } else {
+          const on = audio.toggleRadio();
+          s.showToast(on ? `เปิดเพลงในรถ: ${AudioEngine.RADIO_STATIONS[audio.radioStationIdx].name}` : 'ปิดเพลงวิทยุในรถแล้ว');
+        }
+        return;
       }
+    }
+
+    const phoneMesh = vehicle.getCockpitPhoneMesh();
+    if (phoneMesh && raycaster.intersectObject(phoneMesh, false).length > 0) {
+      s.openModal('phone');
     }
   }
 });
@@ -343,6 +358,18 @@ input.onKeyDown((code) => {
   if (code === 'KeyL') {
     s.toggleHeadlights();
     s.showToast(gameStore.getState().headlights ? 'เปิดไฟหน้าและไฟเสริม' : 'ปิดไฟหน้ารถ');
+    return;
+  }
+
+  if (code === 'KeyN' && s.controlMode === 'driving') {
+    const on = audio.toggleRadio();
+    s.showToast(on ? `เปิดเพลงในรถ: ${AudioEngine.RADIO_STATIONS[audio.radioStationIdx].name}` : 'ปิดเพลงวิทยุในรถแล้ว', 'กด [J] เปลี่ยนคลื่นวิทยุ · หรือแตะจอในรถได้');
+    return;
+  }
+
+  if (code === 'KeyJ' && s.controlMode === 'driving') {
+    const stName = audio.nextRadioStation();
+    s.showToast(`เปลี่ยนคลื่นวิทยุ: ${stName}`);
     return;
   }
 
@@ -562,6 +589,19 @@ function animate(): void {
       const cur = gameStore.getState();
       hud.render(cur, input.isPointerLocked);
       touchControls.render(cur);
+      if (isDriving && cur.cameraMode === 'hood') {
+        const st = AudioEngine.RADIO_STATIONS[audio.radioStationIdx];
+        const hh = Math.floor(cur.timeHours) % 24;
+        const mm = Math.floor((cur.timeHours - Math.floor(cur.timeHours)) * 60);
+        vehicle.updateRadioScreen(
+          audio.radioPlaying,
+          st.name,
+          st.freq,
+          st.color,
+          `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`,
+          elapsed
+        );
+      }
     }
   }
 

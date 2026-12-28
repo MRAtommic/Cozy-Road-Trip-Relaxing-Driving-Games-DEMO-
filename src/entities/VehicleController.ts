@@ -11,6 +11,7 @@ import {
   buildProceduralMoto,
   buildProceduralVan,
   CockpitRig,
+  drawRadioScreen,
 } from '../world/VehicleModels';
 import { createVolumetricConeMaterial } from '../graphics/VolumetricLight';
 import { drawInstrumentCluster, getInteriorPBRSet } from '../graphics/InteriorPBR';
@@ -240,6 +241,25 @@ export class VehicleController {
   public getCockpitPhoneMesh(): THREE.Mesh | null {
     if (!this.cockpitRig || !this.cockpitRig.group.visible) return null;
     return this.cockpitRig.phoneScreenMesh;
+  }
+
+  public getCockpitRadioMesh(): THREE.Mesh | null {
+    if (!this.cockpitRig || !this.cockpitRig.group.visible) return null;
+    return this.cockpitRig.radioScreenMesh;
+  }
+
+  public updateRadioScreen(
+    playing: boolean,
+    stationName: string,
+    freq: string,
+    accentHex: string,
+    clockText: string,
+    elapsed: number
+  ): void {
+    const rig = this.cockpitRig;
+    if (!rig || !rig.group.visible || !rig.radioCanvas || !rig.radioTex) return;
+    drawRadioScreen(rig.radioCanvas, playing, stationName, freq, accentHex, clockText, elapsed);
+    rig.radioTex.needsUpdate = true;
   }
 
   private rebuildCockpitRig(): void {

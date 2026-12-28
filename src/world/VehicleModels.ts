@@ -302,10 +302,81 @@ export interface CockpitRig {
   group: THREE.Group;
   steeringPivot: THREE.Group;
   phoneScreenMesh: THREE.Mesh;
+  radioScreenMesh: THREE.Mesh | null;
+  radioCanvas: HTMLCanvasElement | null;
+  radioTex: THREE.CanvasTexture | null;
   mirrorLeftMat: THREE.ShaderMaterial;
   mirrorRightMat: THREE.ShaderMaterial;
   mirrorCenterMat: THREE.ShaderMaterial;
   isMoto: boolean;
+}
+
+/**
+ * Renders the live 8-inch Center Console Touchscreen Car Radio & Music Player UI!
+ */
+export function drawRadioScreen(
+  canvas: HTMLCanvasElement,
+  playing: boolean,
+  stationName: string,
+  freq: string,
+  accentHex: string,
+  clockText: string,
+  elapsed: number
+): void {
+  const ctx = canvas.getContext('2d')!;
+  const w = canvas.width;
+  const h = canvas.height;
+
+  // Deep glossy automotive OLED background
+  ctx.fillStyle = '#0e1318';
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle top status bar
+  ctx.fillStyle = '#182028';
+  ctx.fillRect(0, 0, w, 40);
+  ctx.fillStyle = '#e8e2d5';
+  ctx.font = 'bold 18px "JetBrains Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(clockText, 18, 26);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = playing ? '#7ee39b' : '#8c96a0';
+  ctx.fillText(playing ? 'ON AIR · ' + freq : 'PAUSED · ' + freq, w - 18, 26);
+
+  // Station Title
+  ctx.textAlign = 'left';
+  ctx.fillStyle = accentHex;
+  ctx.font = 'bold 16px "IBM Plex Sans Thai", sans-serif';
+  ctx.fillText('วิทยุในรถ · กด [N] เปิด/ปิด · [J] เปลี่ยนคลื่น', 22, 76);
+
+  ctx.fillStyle = '#f6f2e9';
+  ctx.font = 'bold 34px "IBM Plex Sans Thai", sans-serif';
+  ctx.fillText(stationName, 22, 122);
+
+  // Animated Equalizer Bars (alive when music playing, flat when paused!)
+  for (let i = 0; i < 16; i++) {
+    const amp = playing
+      ? 10 + Math.abs(Math.sin(elapsed * 5.2 + i * 0.72) * Math.cos(elapsed * 3.1 + i * 0.45)) * 42
+      : 6;
+    ctx.fillStyle = playing ? accentHex : '#323c46';
+    ctx.fillRect(22 + i * 16, 190 - amp, 10, amp);
+  }
+
+  // Two clear touch buttons along bottom: LEFT = Play/Pause, RIGHT = Next Station!
+  ctx.fillStyle = playing ? '#1e563b' : '#c85a32';
+  ctx.fillRect(20, 212, 290, 56);
+  ctx.fillStyle = '#f6f2e9';
+  ctx.font = 'bold 22px "IBM Plex Sans Thai", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(playing ? '❚❚  ปิดเพลง' : '▶  เปิดเพลง', 165, 248);
+
+  ctx.fillStyle = '#252d36';
+  ctx.fillRect(326, 212, 166, 56);
+  ctx.strokeStyle = 'rgba(242,236,224,0.28)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(326, 212, 166, 56);
+  ctx.fillStyle = '#f6f2e9';
+  ctx.fillText('คลื่นถัดไป ⏭', 409, 248);
+  ctx.textAlign = 'left';
 }
 
 /**
@@ -493,6 +564,9 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
       group,
       steeringPivot,
       phoneScreenMesh,
+      radioScreenMesh: null,
+      radioCanvas: null,
+      radioTex: null,
       mirrorLeftMat,
       mirrorRightMat,
       mirrorCenterMat,
@@ -506,7 +580,6 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   const doorCardMat = pbr.dashboardVinyl;
   const seatLeatherMat = pbr.steeringLeather;
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd0d4da, metalness: 0.92, roughness: 0.16 });
-  const screenGlowMat = new THREE.MeshBasicMaterial({ color: 0x1b3a44 });
 
   // 1. SEALED FLOOR TUB, FIREWALL, REAR BULKHEAD & ROOF HEADLINER (ZERO sky leaking through floor!)
   const floorTub = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.08, 2.2), carpetMat);
@@ -566,51 +639,73 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   gloveLatch.position.set(0.62, -0.44, 0.50);
   group.add(gloveLatch);
 
-  // Continuous Terracotta Contrast Stitching Strip along Dashboard Edge
+  // Continuous Terracotta Contrast Stitching Strip cleanly along dash upper-front edge (z=0.435 — never touches wheel!)
   const dashStitch = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.008, 0.008), accentMat);
-  dashStitch.position.set(0.26, -0.266, 0.405);
+  dashStitch.position.set(0.26, -0.266, 0.435);
   group.add(dashStitch);
 
-  // Sculpted Instrument Cluster Hood behind Steering Wheel
-  const binnacle = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.15, 0.24), dashMat);
-  binnacle.position.set(0.0, -0.23, 0.65);
+  // Sculpted Instrument Cluster Hood raised into the OPEN TOP WINDOW of the steering wheel (100% unobstructed!)
+  const binnacle = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.24), dashMat);
+  binnacle.position.set(0.0, -0.188, 0.64);
   group.add(binnacle);
 
-  const binnacleTrim = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.125, 0.014), silverMat);
-  binnacleTrim.position.set(0.0, -0.23, 0.53);
+  const binnacleTrim = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.118, 0.014), silverMat);
+  binnacleTrim.position.set(0.0, -0.188, 0.526);
   group.add(binnacleTrim);
 
-  // High-Res Live OLED Instrument Cluster Gauges inside the hood!
-  const clusterFace = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.112), pbr.clusterGaugeMat);
-  clusterFace.position.set(0.0, -0.23, 0.521);
+  // High-Res Live OLED Instrument Cluster Gauges (visible cleanly above steering horn boss!)
+  const clusterFace = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.104), pbr.clusterGaugeMat);
+  clusterFace.position.set(0.0, -0.188, 0.517);
   clusterFace.rotation.y = Math.PI;
   group.add(clusterFace);
 
-  // 2x2 Twill Carbon Fiber Center Stack Fascia, Infotainment Display & 3 Brushed Aluminum Climate Knobs
-  const centerStack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.08), trimMat);
-  centerStack.position.set(0.36, -0.42, 0.49);
-  centerStack.rotation.x = -0.18;
-  group.add(centerStack);
+  // Interactive 8-inch Center Console Touchscreen Infotainment Display (angled straight at driver!)
+  const radioCanvas = document.createElement('canvas');
+  radioCanvas.width = 512;
+  radioCanvas.height = 288;
+  drawRadioScreen(radioCanvas, false, 'Lo-Fi ยามเช้า', '91.5 FM', '#e6a23c', '08:36', 0);
+  const radioTex = new THREE.CanvasTexture(radioCanvas);
+  radioTex.colorSpace = THREE.SRGBColorSpace;
+  radioTex.anisotropy = 4;
 
-  const infotain = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.135), screenGlowMat);
-  infotain.position.set(0.36, -0.34, 0.442);
-  infotain.rotation.set(0.18, Math.PI, 0);
-  group.add(infotain);
+  const infotainGroup = new THREE.Group();
+  infotainGroup.position.set(0.49, -0.325, 0.435);
+  infotainGroup.lookAt(0, -0.12, 0);
+  group.add(infotainGroup);
 
-  for (const kx of [0.27, 0.36, 0.45]) {
-    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.024, 14), silverMat);
-    knob.rotation.x = Math.PI / 2 - 0.18;
-    knob.position.set(kx, -0.47, 0.442);
+  // Brushed aluminum & carbon bezel frame around touchscreen
+  const radioBezel = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.182, 0.022), trimMat);
+  infotainGroup.add(radioBezel);
+  const radioTrim = new THREE.Mesh(new THREE.BoxGeometry(0.308, 0.188, 0.012), silverMat);
+  radioTrim.position.z = -0.006;
+  infotainGroup.add(radioTrim);
+
+  const radioScreenMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.278, 0.156),
+    new THREE.MeshBasicMaterial({ map: radioTex, toneMapped: false })
+  );
+  radioScreenMesh.position.z = 0.012;
+  radioScreenMesh.name = 'CockpitRadioScreen';
+  infotainGroup.add(radioScreenMesh);
+
+  // Lower Console Climate Knobs cleanly under touchscreen
+  const knobPlate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.068, 0.022), trimMat);
+  knobPlate.position.set(0.49, -0.455, 0.46);
+  group.add(knobPlate);
+  for (const kx of [0.40, 0.49, 0.58]) {
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.023, 0.022, 14), silverMat);
+    knob.rotation.x = Math.PI / 2;
+    knob.position.set(kx, -0.455, 0.448);
     group.add(knob);
   }
 
-  // Horizontal AC Vent Strip with brushed aluminum louvers
-  const ventStrip = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.052, 0.026), trimMat);
-  ventStrip.position.set(0.76, -0.32, 0.408);
+  // Horizontal AC Vent Strip strictly on passenger side (clear of phone & radio screen!)
+  const ventStrip = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.048, 0.024), trimMat);
+  ventStrip.position.set(0.84, -0.32, 0.408);
   group.add(ventStrip);
   for (const vy of [-0.308, -0.32, -0.332]) {
-    const louver = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.004, 0.032), silverMat);
-    louver.position.set(0.76, vy, 0.404);
+    const louver = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.004, 0.030), silverMat);
+    louver.position.set(0.84, vy, 0.404);
     group.add(louver);
   }
 
@@ -832,68 +927,67 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   lGlass.position.z = 0.0195;
   leftMirror.add(lGlass);
 
-  // 2. Steering Column + Animated 3-Spoke Leather Steering Wheel (pulled cleanly OUT of dashboard — ZERO sinking!)
-  // dashTop cabin edge is z = 0.40, so wheel sits at z = 0.345, y = -0.155 (100% clear from top to bottom!)
-  const colShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.046, 0.22, 12), dashMat);
-  colShaft.rotation.x = Math.PI / 2 + 0.34;
-  colShaft.position.set(0, -0.19, 0.435);
+  // 2. Steering Column + Compact Sport 3-Spoke Wheel (LOWERED to leave HUGE open window for OLED Cluster!)
+  const colShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.044, 0.22, 12), dashMat);
+  colShaft.rotation.x = Math.PI / 2 + 0.32;
+  colShaft.position.set(0, -0.23, 0.425);
   group.add(colShaft);
 
-  // Tilt pivot so steering wheel rotates cleanly around its own angled shaft!
+  // Tilt pivot cleanly outside dashTop (z=0.335 < 0.40) and low enough that BOTH dials sit 100% clear above boss!
   const wheelTiltHolder = new THREE.Group();
-  wheelTiltHolder.position.set(0, -0.155, 0.345);
-  wheelTiltHolder.rotation.x = 0.34;
+  wheelTiltHolder.position.set(0, -0.222, 0.335);
+  wheelTiltHolder.rotation.x = 0.32;
   group.add(wheelTiltHolder);
 
   wheelTiltHolder.add(steeringPivot);
 
-  // Leather outer rim
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.017, 12, 32), leatherMat);
+  // Leather outer rim (slightly slimmer 0.158 radius -> wide clean top viewing arch!)
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.015, 12, 32), leatherMat);
   steeringPivot.add(rim);
 
-  // Terracotta 12-o'clock top centering marker so wheel turn is unmistakably clear!
-  const topBand = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.0185, 10, 8, 0.24), accentMat);
+  // Terracotta 12-o'clock top centering marker
+  const topBand = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.0165, 10, 8, 0.24), accentMat);
   topBand.rotation.z = Math.PI / 2 - 0.12;
   steeringPivot.add(topBand);
 
-  // Center horn boss + brushed emblem ring
-  const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.060, 0.034, 18), leatherMat);
+  // Compact Horn Boss (lowered visual profile so cluster gauges NEVER hide behind it!)
+  const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.030, 18), leatherMat);
   boss.rotation.x = Math.PI / 2;
   steeringPivot.add(boss);
 
-  const emblemRing = new THREE.Mesh(new THREE.TorusGeometry(0.021, 0.0035, 8, 18), silverMat);
-  emblemRing.position.z = -0.019;
+  const emblemRing = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.003, 8, 18), silverMat);
+  emblemRing.position.z = -0.017;
   steeringPivot.add(emblemRing);
 
-  // 3 Sculpted Spokes (Left, Right, Bottom)
-  const spokeL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.030, 0.015), trimMat);
-  spokeL.position.set(0.092, -0.01, -0.004);
-  spokeL.rotation.z = -0.1;
+  // 3 Sculpted Sport Spokes tilted slightly downward (keeps upper half 100% open!)
+  const spokeL = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.024, 0.014), trimMat);
+  spokeL.position.set(0.088, -0.022, -0.004);
+  spokeL.rotation.z = -0.24;
   steeringPivot.add(spokeL);
 
-  const spokeR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.030, 0.015), trimMat);
-  spokeR.position.set(-0.092, -0.01, -0.004);
-  spokeR.rotation.z = 0.1;
+  const spokeR = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.024, 0.014), trimMat);
+  spokeR.position.set(-0.088, -0.022, -0.004);
+  spokeR.rotation.z = 0.24;
   steeringPivot.add(spokeR);
 
-  const spokeB = new THREE.Mesh(new THREE.BoxGeometry(0.040, 0.12, 0.015), silverMat);
-  spokeB.position.set(0, -0.095, -0.004);
+  const spokeB = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.115, 0.014), silverMat);
+  spokeB.position.set(0, -0.092, -0.004);
   steeringPivot.add(spokeB);
 
-  // 3. 3D Dashboard Suction-Cup Phone Mount + Real-Time GPS Smartphone (clipped right beside wheel on center console!)
-  const mountBase = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.018, 14), clampMat);
-  mountBase.position.set(0.255, -0.265, 0.56);
+  // 3. 3D Dashboard Suction-Cup Phone Mount + Real-Time GPS Smartphone (cleanly between wheel & touchscreen!)
+  const mountBase = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.016, 12), clampMat);
+  mountBase.position.set(0.245, -0.262, 0.54);
   group.add(mountBase);
 
-  const mountArm = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.15, 10), clampMat);
-  mountArm.position.set(0.245, -0.195, 0.52);
-  mountArm.rotation.x = -0.45;
+  const mountArm = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.012, 0.13, 10), clampMat);
+  mountArm.position.set(0.242, -0.198, 0.505);
+  mountArm.rotation.x = -0.42;
   group.add(mountArm);
 
   // Angled Phone Cradle aimed directly at the driver's eye via lookAt!
   const phoneCradle = new THREE.Group();
-  phoneCradle.position.set(0.235, -0.115, 0.475);
-  phoneCradle.lookAt(0, -0.02, 0);
+  phoneCradle.position.set(0.238, -0.138, 0.472);
+  phoneCradle.lookAt(0, -0.03, 0);
   group.add(phoneCradle);
 
   // Back clamp plate & spring-loaded side grip jaws holding the phone!
@@ -924,6 +1018,9 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     group,
     steeringPivot,
     phoneScreenMesh,
+    radioScreenMesh,
+    radioCanvas,
+    radioTex,
     mirrorLeftMat,
     mirrorRightMat,
     mirrorCenterMat,

@@ -20,6 +20,18 @@ export class AudioEngine {
   private engineVol = 0.75;
   private muted = false;
 
+  // Cozy Procedural Car Radio / Lo-Fi Music Player (0 KB file bloat!)
+  public radioPlaying = false;
+  public radioStationIdx = 0;
+  public static readonly RADIO_STATIONS = [
+    { name: 'Lo-Fi ยามเช้า', freq: '91.5 FM', color: '#e6a23c', chords: [[261.6, 329.6, 392.0, 493.9], [220.0, 261.6, 329.6, 392.0], [174.6, 220.0, 261.6, 329.6], [196.0, 246.9, 293.7, 349.2]] },
+    { name: 'อะคูสติกริมทะเล', freq: '98.0 FM', color: '#4cb5ab', chords: [[293.7, 370.0, 440.0, 554.4], [246.9, 293.7, 370.0, 440.0], [196.0, 246.9, 293.7, 370.0], [220.0, 277.2, 329.6, 392.0]] },
+    { name: 'แจ๊สยามค่ำ', freq: '104.5 FM', color: '#c85a32', chords: [[233.1, 293.7, 349.2, 440.0], [196.0, 233.1, 293.7, 349.2], [155.6, 196.0, 233.1, 293.7], [174.6, 220.0, 261.6, 311.1]] },
+  ];
+  private musicTimer: number | null = null;
+  private musicStep = 0;
+  private radioGain: GainNode | null = null;
+
   public unlock(): void {
     if (this.started) {
       if (this.ctx?.state === 'suspended') {
@@ -101,7 +113,79 @@ export class AudioEngine {
     noiseSrc.start();
     this.roadGain = roadGain;
 
+    // 3. Dedicated Car Radio Music Bus
+    const rGain = ctx.createGain();
+    rGain.gain.value = 0.24;
+    rGain.connect(master);
+    this.radioGain = rGain;
+
     this.started = true;
+  }
+
+  public toggleRadio(): boolean {
+    this.unlock();
+    this.radioPlaying = !this.radioPlaying;
+    if (this.radioPlaying) {
+      this.startRadioLoop();
+    } else {
+      this.stopRadioLoop();
+    }
+    return this.radioPlaying;
+  }
+
+  public nextRadioStation(): string {
+    this.unlock();
+    this.radioStationIdx = (this.radioStationIdx + 1) % AudioEngine.RADIO_STATIONS.length;
+    if (!this.radioPlaying) {
+      this.radioPlaying = true;
+      this.startRadioLoop();
+    }
+    return AudioEngine.RADIO_STATIONS[this.radioStationIdx].name;
+  }
+
+  private startRadioLoop(): void {
+    this.stopRadioLoop();
+    this.playRadioChord();
+    this.musicTimer = window.setInterval(() => {
+      if (this.radioPlaying) this.playRadioChord();
+    }, 2400);
+  }
+
+  private stopRadioLoop(): void {
+    if (this.musicTimer !== null) {
+      window.clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+  }
+
+  private playRadioChord(): void {
+    if (!this.ctx || !this.radioGain || this.muted) return;
+    const station = AudioEngine.RADIO_STATIONS[this.radioStationIdx];
+    const chord = station.chords[this.musicStep % station.chords.length];
+    this.musicStep++;
+    const now = this.ctx.currentTime;
+
+    // Soft warm Fender-Rhodes-style electric piano chord pad
+    chord.forEach((freq, idx) => {
+      if (!this.ctx || !this.radioGain) return;
+      const osc = this.ctx.createOscillator();
+      const flt = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = idx === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(idx === 0 ? freq * 0.5 : freq, now + idx * 0.06);
+      flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(980, now);
+
+      g.gain.setValueAtTime(0.001, now + idx * 0.06);
+      g.gain.linearRampToValueAtTime(idx === 0 ? 0.22 : 0.09, now + idx * 0.06 + 0.14);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 2.35);
+
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(this.radioGain);
+      osc.start(now + idx * 0.06);
+      osc.stop(now + 2.4);
+    });
   }
 
   public setVolumes(master: number, engine: number, muted: boolean): void {
