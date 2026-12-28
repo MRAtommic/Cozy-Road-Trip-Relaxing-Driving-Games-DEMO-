@@ -4,6 +4,7 @@ import {
   GameState,
   GraphicsQuality,
   MARKET_CATALOG,
+  MEAT_RECIPES,
   PAINT_SWATCHES,
   PaintFinish,
   RIM_SWATCHES,
@@ -208,9 +209,22 @@ export class GameHUD {
   private onUnstuckCar?: () => void;
   private onToggleRadio?: () => void;
   private onNextRadio?: () => void;
+  private onGrillVisual?: (active: boolean, rawHex?: number, progress?: number) => void;
+  private onPlaySizzle?: () => void;
+  private onToggleCruise?: () => void;
+  private onToggleHazard?: () => void;
   private radioPillEl!: HTMLElement;
   private radioToggleBtn!: HTMLButtonElement;
   private radioStationEl!: HTMLElement;
+  private chipCruise!: HTMLButtonElement;
+  private chipHazard!: HTMLButtonElement;
+
+  // Live Interactive Campfire BBQ Grill State
+  private activeGrillItemId: string | null = null;
+  private grillStartMs = 0;
+  private grillDurationMs = 4000;
+  private grillRawHex = 0xc4483a;
+  private grillRafId = 0;
 
   private phoneDashEl!: HTMLElement;
   private phoneDashDestEl!: HTMLElement;
@@ -266,6 +280,34 @@ export class GameHUD {
   public setRadioCallbacks(onToggle: () => void, onNext: () => void): void {
     this.onToggleRadio = onToggle;
     this.onNextRadio = onNext;
+  }
+
+  public setCampGrillCallbacks(
+    onGrillVisual: (active: boolean, rawHex?: number, progress?: number) => void,
+    onPlaySizzle: () => void
+  ): void {
+    this.onGrillVisual = onGrillVisual;
+    this.onPlaySizzle = onPlaySizzle;
+  }
+
+  public setDriveAssistCallbacks(onCruise: () => void, onHazard: () => void): void {
+    this.onToggleCruise = onCruise;
+    this.onToggleHazard = onHazard;
+  }
+
+  public setDriveAssistState(cruiseOn: boolean, hazardOn: boolean): void {
+    if (!this.chipCruise || !this.chipHazard) return;
+    this.chipCruise.classList.toggle('active', cruiseOn);
+    this.chipHazard.classList.toggle('hazard-on', hazardOn);
+  }
+
+  private stopGrillLoop(): void {
+    if (this.grillRafId) {
+      cancelAnimationFrame(this.grillRafId);
+      this.grillRafId = 0;
+    }
+    this.activeGrillItemId = null;
+    this.onGrillVisual?.(false);
   }
 
   public setRadioState(playing: boolean, stationLabel: string): void {
@@ -359,10 +401,12 @@ export class GameHUD {
           </div>
         </section>
 
-        <!-- Compact In-Car Radio Controller Pill (PC & Quick Click) -->
+        <!-- Compact In-Car Radio + Road-Trip Assist Pill (PC & Quick Click) -->
         <div class="radio-pill hidden" id="hud-radio-pill">
           <button class="radio-btn" id="btn-radio-toggle" title="เปิด/ปิดเพลงในรถ [N]">เปิดเพลง</button>
           <button class="radio-station-btn" id="btn-radio-next" title="เปลี่ยนคลื่นวิทยุ [J]">วิทยุรถ [N]</button>
+          <button class="drive-chip" id="btn-chip-cruise" title="ล็อกความเร็ว [G]">Cruise [G]</button>
+          <button class="drive-chip" id="btn-chip-hazard" title="ไฟผ่าหมาก/ฉุกเฉิน [X]">ฉุกเฉิน [X]</button>
         </div>
 
         <!-- Bottom Right: Analog Mechanical Vehicle Gauges -->
@@ -551,6 +595,18 @@ export class GameHUD {
 
           <div class="setting-group">
             <div class="setting-label">
+              <span>ข้ามช่วงเวลา (Time of Day)</span>
+            </div>
+            <div class="quality-seg" style="grid-template-columns: repeat(4, 1fr);">
+              <button class="q-btn" data-tod="6.5">เช้า</button>
+              <button class="q-btn" data-tod="12.0">เที่ยง</button>
+              <button class="q-btn" data-tod="17.75">เย็น</button>
+              <button class="q-btn" data-tod="21.0">กลางคืน</button>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="setting-label">
               <span>โทนสีภาพ (Color Grading)</span>
             </div>
             <div class="quality-seg">
@@ -684,6 +740,8 @@ export class GameHUD {
     this.radioPillEl = document.getElementById('hud-radio-pill')!;
     this.radioToggleBtn = document.getElementById('btn-radio-toggle') as HTMLButtonElement;
     this.radioStationEl = document.getElementById('btn-radio-next')!;
+    this.chipCruise = document.getElementById('btn-chip-cruise') as HTMLButtonElement;
+    this.chipHazard = document.getElementById('btn-chip-hazard') as HTMLButtonElement;
     this.radioToggleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.onToggleRadio?.();
@@ -691,6 +749,14 @@ export class GameHUD {
     this.radioStationEl.addEventListener('click', (e) => {
       e.stopPropagation();
       this.onNextRadio?.();
+    });
+    this.chipCruise.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onToggleCruise?.();
+    });
+    this.chipHazard.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onToggleHazard?.();
     });
     this.phoneDashDestEl = document.getElementById('phone-dash-dest')!;
     this.phoneDashDistEl = document.getElementById('phone-dash-dist')!;
@@ -771,7 +837,13 @@ export class GameHUD {
       gameStore.getState().closeModal();
     });
     document.getElementById('cook-close')!.addEventListener('click', () => {
+      this.stopGrillLoop();
       gameStore.getState().closeModal();
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-tod]').forEach((b) => {
+      b.addEventListener('click', () => {
+        gameStore.getState().setTimeOfDay(parseFloat(b.dataset.tod!));
+      });
     });
     document.getElementById('btn-unstuck-car')!.addEventListener('click', () => {
       this.onUnstuckCar?.();
@@ -1041,30 +1113,125 @@ export class GameHUD {
   }
 
   private renderCookModal(s: GameState): void {
-    const bbqQty = s.inventory.find((i) => i.itemId === 'bbq_set')?.qty ?? 0;
+    const hasCharcoal = s.inventory.some((i) => i.itemId === 'charcoal_bag' && i.qty > 0);
     const noodleQty = s.inventory.find((i) => i.itemId === 'cup_noodle')?.qty ?? 0;
-    this.cookBodyEl.innerHTML = `
-      <div class="cook-list">
-        <div class="cook-row">
-          <div>
-            <div style="font-weight:700; font-size:14px;">ปิ้งย่างเนื้อแคมป์ปิ้ง</div>
-            <div style="font-size:12px; color:#5a5f64;">ใช้ ชุดเนื้อย่าง (มี ${bbqQty}) · อิ่ม +65, สดชื่น +20</div>
+
+    // If actively grilling meat on the 3D campfire grate -> show Live Sizzle Mini-Game!
+    if (this.activeGrillItemId) {
+      const rec = MEAT_RECIPES.find((r) => r.itemId === this.activeGrillItemId)!;
+      this.cookBodyEl.innerHTML = `
+        <div class="grill-stage">
+          <div style="font-weight:700; font-size:15px;">กำลังย่าง: ${rec.label}</div>
+          <div style="font-size:12px; color:#5a5f64; margin-top:2px;">
+            กด <b>"ยกลงจากเตา!"</b> ตอนเข็มอยู่ในโซนสีเขียว (สุกกำลังดี +15 พลังงาน)
           </div>
-          <button class="bag-use-btn" data-cook="bbq" ${bbqQty <= 0 ? 'disabled style="opacity:0.4"' : ''}>ปิ้งย่าง</button>
+          <div class="grill-track">
+            <div class="grill-zone"></div>
+            <div class="grill-cursor" id="grill-cursor"></div>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:11px; color:#6b6f75; margin-bottom:10px;">
+            <span>ดิบ</span><span style="color:#1e563b; font-weight:700;">สุกกำลังดี!</span><span>เกรียม</span>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn-checkout" id="btn-pull-meat" style="margin-top:0;">ยกลงจากเตา!</button>
+            <button class="modal-close-btn" id="btn-cancel-grill" style="color:#1b1e22;">ยกเลิก</button>
+          </div>
         </div>
+      `;
+      const pullBtn = document.getElementById('btn-pull-meat')!;
+      pullBtn.addEventListener('click', () => {
+        const p = Math.min(1, (performance.now() - this.grillStartMs) / this.grillDurationMs);
+        const itemId = this.activeGrillItemId!;
+        this.stopGrillLoop();
+        const isPerfect = p >= 0.56 && p <= 0.84;
+        gameStore.getState().grillMeat(itemId, isPerfect);
+      });
+      document.getElementById('btn-cancel-grill')!.addEventListener('click', () => {
+        this.stopGrillLoop();
+        this.renderCookModal(gameStore.getState());
+      });
+      return;
+    }
+
+    const meatRows = MEAT_RECIPES.map((rec) => {
+      const qty = s.inventory.find((i) => i.itemId === rec.itemId)?.qty ?? 0;
+      return `
         <div class="cook-row">
           <div>
-            <div style="font-weight:700; font-size:14px;">ต้มบะหมี่ร้อนหน้ากองไฟ</div>
-            <div style="font-size:12px; color:#5a5f64;">ใช้ บะหมี่ถ้วยร้อน (มี ${noodleQty}) · อิ่ม +38, น้ำ +12</div>
+            <div style="font-weight:700; font-size:13.5px;">${rec.label}</div>
+            <div style="font-size:11.5px; color:#5a5f64;">มีในกระเป๋า ${qty} · อิ่ม +${rec.hunger}, สดชื่น +${rec.energy}</div>
           </div>
-          <button class="bag-use-btn" data-cook="noodle" ${noodleQty <= 0 ? 'disabled style="opacity:0.4"' : ''}>ต้มเดือด</button>
+          <button class="bag-use-btn" data-grill="${rec.itemId}" ${qty <= 0 ? 'disabled style="opacity:0.38"' : ''}>วางย่าง</button>
+        </div>`;
+    }).join('');
+
+    const nightTag =
+      s.timeHours >= 17.5 || s.timeHours < 6.5
+        ? '<span style="color:#1e563b; font-weight:700;">แคมป์ยามค่ำ! ย่างตอนนี้รับโบนัส +฿150</span>'
+        : 'ย่างช่วง 17:30–06:30 น. รับโบนัสแคมป์ยามค่ำ +฿150';
+
+    this.cookBodyEl.innerHTML = `
+      <div style="font-size:12px; margin-bottom:8px; color:#5a5f64; display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px;">
+        <span>ถ่านไม้จุดไฟ: <b style="color:${hasCharcoal ? '#1e563b' : '#9c2c1e'}">${hasCharcoal ? 'มี (+10 พลังงาน!)' : 'ไม่มี (ซื้อเพิ่มได้)'}</b></span>
+        <span>${nightTag}</span>
+      </div>
+      <div class="cook-list" style="max-height:48vh; overflow-y:auto;">
+        ${meatRows}
+        <div class="cook-row">
+          <div>
+            <div style="font-weight:700; font-size:13.5px;">ต้มบะหมี่ร้อนหน้ากองไฟ</div>
+            <div style="font-size:11.5px; color:#5a5f64;">มี ${noodleQty} · อิ่ม +38, น้ำ +12</div>
+          </div>
+          <button class="bag-use-btn" data-cook="noodle" ${noodleQty <= 0 ? 'disabled style="opacity:0.38"' : ''}>ต้มเดือด</button>
         </div>
       </div>
+      <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
+        <button class="modal-close-btn" id="btn-camp-night" style="flex:1; color:#1b1e22; border-color:rgba(27,30,34,0.28);">ข้ามเป็นค่ำ 21:00 น.</button>
+        <button class="modal-close-btn" id="btn-camp-morning" style="flex:1; color:#1b1e22; border-color:rgba(27,30,34,0.28);">ข้ามเป็นเช้า 06:30 น.</button>
+      </div>
     `;
+
+    this.cookBodyEl.querySelectorAll<HTMLButtonElement>('[data-grill]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const rec = MEAT_RECIPES.find((r) => r.itemId === b.dataset.grill);
+        if (!rec) return;
+        this.activeGrillItemId = rec.itemId;
+        this.grillRawHex = rec.rawHex;
+        this.grillDurationMs = rec.cookSec * 1000;
+        this.grillStartMs = performance.now();
+        this.onPlaySizzle?.();
+        this.onGrillVisual?.(true, this.grillRawHex, 0);
+        this.renderCookModal(gameStore.getState());
+        const tick = () => {
+          if (!this.activeGrillItemId) return;
+          const p = (performance.now() - this.grillStartMs) / this.grillDurationMs;
+          const cursor = document.getElementById('grill-cursor');
+          if (cursor) cursor.style.left = `${Math.min(100, p * 100).toFixed(1)}%`;
+          this.onGrillVisual?.(true, this.grillRawHex, Math.min(1, p));
+          if (p >= 1) {
+            const doneId = this.activeGrillItemId;
+            this.stopGrillLoop();
+            gameStore.getState().grillMeat(doneId, false);
+            return;
+          }
+          this.grillRafId = requestAnimationFrame(tick);
+        };
+        this.grillRafId = requestAnimationFrame(tick);
+      });
+    });
+
     this.cookBodyEl.querySelectorAll<HTMLButtonElement>('[data-cook]').forEach((b) => {
       b.addEventListener('click', () => {
         gameStore.getState().cookMeal(b.dataset.cook as 'bbq' | 'noodle');
       });
+    });
+    document.getElementById('btn-camp-night')?.addEventListener('click', () => {
+      gameStore.getState().setTimeOfDay(21.0);
+      this.renderCookModal(gameStore.getState());
+    });
+    document.getElementById('btn-camp-morning')?.addEventListener('click', () => {
+      gameStore.getState().setTimeOfDay(6.5);
+      this.renderCookModal(gameStore.getState());
     });
   }
 

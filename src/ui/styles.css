@@ -380,6 +380,47 @@ body,
   border-radius: 2px;
 }
 
+/* Interactive Campfire BBQ Sizzle Bar */
+.grill-stage {
+  background: #ebe4d5;
+  border: 1px solid rgba(27, 30, 34, 0.16);
+  border-radius: 4px;
+  padding: 16px;
+}
+
+.grill-track {
+  position: relative;
+  height: 20px;
+  border-radius: 999px;
+  margin: 14px 0 6px;
+  background: linear-gradient(90deg, #d97a6b 0%, #c98838 48%, #2e7d4e 68%, #2d201c 100%);
+  overflow: hidden;
+  border: 1.5px solid rgba(27, 30, 34, 0.28);
+}
+
+.grill-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 56%;
+  width: 28%;
+  background: rgba(74, 222, 128, 0.34);
+  border-left: 2px solid #166534;
+  border-right: 2px solid #166534;
+}
+
+.grill-cursor {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 0%;
+  width: 6px;
+  background: #ffffff;
+  border: 1px solid #111;
+  border-radius: 2px;
+  transform: translateX(-50%);
+}
+
 /* Polaroid Album inside Bag Modal */
 .polaroid-section {
   margin-top: 14px;
@@ -1656,6 +1697,31 @@ body,
 
 .radio-station-btn:hover {
   text-decoration: underline;
+}
+
+.drive-chip {
+  appearance: none;
+  border: 1px solid rgba(242, 236, 224, 0.22);
+  background: rgba(242, 236, 224, 0.08);
+  color: rgba(242, 236, 224, 0.85);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.drive-chip.active {
+  background: #247ba0;
+  border-color: #6bc5e8;
+  color: #fff;
+}
+
+.drive-chip.hazard-on {
+  background: #d97706;
+  border-color: #fcd34d;
+  color: #111;
 }
 
 .touch-top-wrap {

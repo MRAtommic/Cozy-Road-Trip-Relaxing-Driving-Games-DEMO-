@@ -61,6 +61,8 @@ export const TRIP_MISSIONS: TripMissionDef[] = [
   { id: 'beachcomb', title: 'เก็บเปลือกหอยริมหาด', reward: 250, hint: 'เดินเก็บของที่หาด กม.1.69 กด [E]' },
   { id: 'visit_bay', title: 'สุดทางแหลมชมตะวัน อ่าวใต้', reward: 1000, hint: 'ขับครบ 3.4 กม. ถึงปลายทาง' },
   { id: 'visit_island', title: 'นั่งเรือไปเกาะทางไกล', reward: 700, hint: 'ขึ้นเรือหางยาวที่อ่าวใต้ กด [E]' },
+  { id: 'buy_meat', title: 'ซื้อเนื้อสดเตรียมตั้งแคมป์', reward: 200, hint: 'ซื้อเนื้อวัว/หมูสามชั้น/หมูปิ้งที่มินิมาร์ทหรือตลาดสด' },
+  { id: 'camp_grill', title: 'กางเต็นท์ & ย่างเนื้อบนกองไฟ', reward: 450, hint: 'กด [B] กางเต็นท์ แล้วเดินไปกด [E] ที่กองไฟ' },
 ];
 
 export interface PolaroidPhoto {
@@ -253,13 +255,32 @@ export interface ShopItemDef {
   energyGain?: number;
 }
 
+export const MEAT_RECIPES: Array<{
+  itemId: string;
+  label: string;
+  hunger: number;
+  energy: number;
+  rawHex: number;
+  cookSec: number;
+}> = [
+  { itemId: 'ribeye_steak', label: 'สเต๊กเนื้อโคขุนย่างไฟ', hunger: 72, energy: 25, rawHex: 0xb83838, cookSec: 4.4 },
+  { itemId: 'pork_belly', label: 'หมูสามชั้นย่างเตาถ่าน', hunger: 56, energy: 18, rawHex: 0xd97d75, cookSec: 4.0 },
+  { itemId: 'pork_skewer', label: 'หมูปิ้งหอมกระเทียม (4 ไม้)', hunger: 44, energy: 15, rawHex: 0xc96b4d, cookSec: 3.4 },
+  { itemId: 'river_prawn', label: 'กุ้งแม่น้ำเผาเตาถ่าน', hunger: 58, energy: 30, rawHex: 0x7c8c8a, cookSec: 3.6 },
+  { itemId: 'bbq_set', label: 'ชุดเนื้อย่างและผักสดแคมป์ปิ้ง', hunger: 65, energy: 20, rawHex: 0xc4483a, cookSec: 4.2 },
+];
+
 export const SHOP_CATALOG: ShopItemDef[] = [
   { id: 'krapao_box', name: 'ข้าวกล่องกะเพราไข่ดาว', category: 'food', desc: '+34 ความอิ่ม', price: 55, hungerGain: 34 },
   { id: 'mineral_water', name: 'น้ำแร่ธรรมชาติ 1.5 ลิตร', category: 'drink', desc: '+38 น้ำดื่ม', price: 25, thirstGain: 38 },
   { id: 'iced_coffee', name: 'กาแฟสดเย็น (อเมริกาโน่)', category: 'drink', desc: '+20 น้ำ, +32 สดชื่น', price: 65, thirstGain: 20, energyGain: 32 },
   { id: 'cup_noodle', name: 'บะหมี่ถ้วยร้อน', category: 'food', desc: '+22 ความอิ่ม (ต้มหน้ากองไฟได้)', price: 22, hungerGain: 22 },
+  { id: 'ribeye_steak', name: 'เนื้อโคขุนสเต๊กสด', category: 'ingredient', desc: 'ย่างหน้ากองไฟ (+72 อิ่ม, +25 สดชื่น)', price: 190 },
+  { id: 'pork_belly', name: 'หมูสามชั้นสดสไลซ์', category: 'ingredient', desc: 'ย่างหน้ากองไฟ (+56 อิ่ม, +18 สดชื่น)', price: 110 },
+  { id: 'pork_skewer', name: 'หมูปิ้งหมักกระเทียม (4 ไม้)', category: 'ingredient', desc: 'ย่างหน้ากองไฟ (+44 อิ่ม, +15 สดชื่น)', price: 65 },
+  { id: 'river_prawn', name: 'กุ้งแม่น้ำสดพร้อมเผา', category: 'ingredient', desc: 'เผาหน้ากองไฟ (+58 อิ่ม, +30 สดชื่น)', price: 160 },
   { id: 'bbq_set', name: 'ชุดเนื้อย่างและผักสดแคมป์ปิ้ง', category: 'ingredient', desc: 'ปิ้งย่างที่กองไฟ (+65 ความอิ่ม)', price: 240 },
-  { id: 'charcoal_bag', name: 'ถ่านไม้และชุดจุดไฟสนาม', category: 'gear', desc: 'ใช้ก่อกองไฟทำอาหารกลางแจ้ง', price: 85 },
+  { id: 'charcoal_bag', name: 'ถ่านไม้และชุดจุดไฟสนาม', category: 'gear', desc: 'เพิ่มความหอม & พลังงาน +10 ตอนย่าง', price: 85 },
   { id: 'snack_trailmix', name: 'ถั่วอบและขนมขบเคี้ยว', category: 'food', desc: '+15 ความอิ่ม, +8 สดชื่น', price: 40, hungerGain: 15, energyGain: 8 },
 ];
 
@@ -293,6 +314,11 @@ export const MARKET_CATALOG: ShopItemDef[] = [
   { id: 'coconut_fresh', name: 'น้ำมะพร้าวอ่อนสดทั้งลูก', category: 'drink', desc: '+45 น้ำดื่ม, +12 สดชื่น', price: 35, thirstGain: 45, energyGain: 12 },
   { id: 'thai_tea', name: 'ชาไทยเย็นหวานมัน', category: 'drink', desc: '+28 น้ำดื่ม, +28 สดชื่น', price: 30, thirstGain: 28, energyGain: 28 },
   { id: 'durian_pack', name: 'ทุเรียนหมอนทองคัดเกรด', category: 'food', desc: '+60 ความอิ่ม, +25 สดชื่น', price: 180, hungerGain: 60, energyGain: 25 },
+  { id: 'ribeye_steak', name: 'เนื้อโคขุนสเต๊กสด (เขียงตลาด)', category: 'ingredient', desc: 'ย่างหน้ากองไฟ (+72 อิ่ม, +25 สดชื่น)', price: 175 },
+  { id: 'pork_belly', name: 'หมูสามชั้นสด (เขียงหมู)', category: 'ingredient', desc: 'ย่างหน้ากองไฟ (+56 อิ่ม, +18 สดชื่น)', price: 95 },
+  { id: 'pork_skewer', name: 'หมูปิ้งเสียบไม้สด (4 ไม้)', category: 'ingredient', desc: 'ย่างหน้ากองไฟ (+44 อิ่ม, +15 สดชื่น)', price: 55 },
+  { id: 'river_prawn', name: 'กุ้งแม่น้ำสด (ตัวใหญ่)', category: 'ingredient', desc: 'เผาหน้ากองไฟ (+58 อิ่ม, +30 สดชื่น)', price: 145 },
+  { id: 'charcoal_bag', name: 'ถ่านไม้ก้อนใหญ่', category: 'gear', desc: 'เพิ่มความหอม & พลังงาน +10 ตอนย่าง', price: 75 },
   { id: 'thai_dessert', name: 'ขนมไทยรวม (ทองหยิบ ทองหยอด)', category: 'food', desc: '+24 ความอิ่ม, +14 สดชื่น', price: 45, hungerGain: 24, energyGain: 14 },
 ];
 
@@ -441,6 +467,8 @@ export interface GameState {
   setCampPitched: (v: boolean) => void;
   addPhoto: (dataUrl: string, zone: string, timeText: string) => void;
   cookMeal: (recipe: 'bbq' | 'noodle') => void;
+  grillMeat: (itemId: string, isPerfect: boolean) => void;
+  setTimeOfDay: (hours: number) => void;
   sleepRest: (placeLabel: string) => void;
   openModal: (modal: ActiveModal) => void;
   closeModal: () => void;
@@ -694,6 +722,45 @@ export const gameStore = createStore<GameState>((set, get) => ({
     }
     persistProgress(get());
   },
+  grillMeat: (itemId, isPerfect) => {
+    const s = get();
+    const rec = MEAT_RECIPES.find((r) => r.itemId === itemId);
+    const entry = s.inventory.find((e) => e.itemId === itemId && e.qty > 0);
+    if (!rec || !entry) {
+      s.showToast('ไม่มีเนื้อชนิดนี้ในกระเป๋า', 'แวะซื้อได้ที่มินิมาร์ท หรือตลาดสดชาวบ้าน!');
+      return;
+    }
+    const hasCharcoal = s.inventory.some((e) => e.itemId === 'charcoal_bag' && e.qty > 0);
+    const nextInv = s.inventory
+      .map((e) => (e.itemId === itemId ? { ...e, qty: e.qty - 1 } : e))
+      .filter((e) => e.qty > 0);
+    const energyBonus = (isPerfect ? 15 : 0) + (hasCharcoal ? 10 : 0);
+    const nightBonus = s.timeHours >= 17.5 || s.timeHours < 6.5 ? 150 : 0;
+
+    set({
+      inventory: nextInv,
+      hunger: Math.min(100, s.hunger + rec.hunger),
+      energy: Math.min(100, s.energy + rec.energy + energyBonus),
+      money: s.money + nightBonus,
+      activeModal: 'none',
+    });
+    const done = get().completeMission('camp_grill');
+    persistProgress(get());
+    if (!done) {
+      const tag = isPerfect ? 'สุกกำลังดีเป๊ะ!' : 'หอมกลิ่นควันถ่าน!';
+      const sub =
+        `อิ่ม +${rec.hunger} · สดชื่น +${rec.energy + energyBonus}` +
+        (hasCharcoal ? ' (ถ่านไม้ +10)' : '') +
+        (nightBonus > 0 ? ` · โบนัสแคมป์ยามค่ำ +฿${nightBonus}!` : '');
+      s.showToast(`${rec.label} — ${tag}`, sub);
+    }
+  },
+  setTimeOfDay: (hours) => {
+    set({ timeHours: hours });
+    const lbl =
+      hours < 9 ? 'ยามเช้า 06:30 น.' : hours < 15 ? 'กลางวันแดดใส 12:00 น.' : hours < 19 ? 'แสงทองยามเย็น 17:45 น.' : 'ค่ำคืนชมดาว 21:00 น.';
+    get().showToast(`เปลี่ยนบรรยากาศเป็น ${lbl}`, 'ลองถ่ายรูป [P] หรือตั้งแคมป์ชมดาวได้เลย!');
+  },
   sleepRest: (placeLabel) => {
     set({
       energy: 100,
@@ -912,9 +979,18 @@ export const gameStore = createStore<GameState>((set, get) => ({
     }
 
     set({ money: s.money - total, inventory: nextInv, activeModal: 'none' });
-    const completedMarket = s.activeModal === 'market' ? get().completeMission('visit_market') : false;
+    const boughtMeat = Object.entries(cart).some(
+      ([id, q]) => q > 0 && MEAT_RECIPES.some((r) => r.itemId === id)
+    );
+    let showedMission = false;
+    if (s.activeModal === 'market') {
+      showedMission = get().completeMission('visit_market') || showedMission;
+    }
+    if (boughtMeat) {
+      showedMission = get().completeMission('buy_meat') || showedMission;
+    }
     persistProgress(get());
-    if (!completedMarket) {
+    if (!showedMission) {
       s.showToast(`ชำระเงิน ฿${total}`, `เก็บสินค้า ${totalUnits} ชิ้นลงกระเป๋าแล้ว`);
     }
     return true;

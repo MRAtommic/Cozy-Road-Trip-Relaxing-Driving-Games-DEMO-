@@ -309,6 +309,52 @@ export class AudioEngine {
   }
 
   /**
+   * Authentic crackling BBQ sizzle burst when meat hits the hot campfire grate!
+   */
+  public playSizzle(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * 1.15);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const env = Math.sin((i / len) * Math.PI);
+      ch[i] = (Math.random() * 2 - 1) * env * (Math.random() > 0.92 ? 1.4 : 0.45);
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.setValueAtTime(3200, now);
+    hp.Q.value = 0.9;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.09 * this.masterVol, now);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+  }
+
+  /**
+   * Subtle dashboard relay tick for Hazard Lights [X].
+   */
+  public playHazardTick(): void {
+    if (!this.started || !this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(680, now);
+    g.gain.setValueAtTime(0.018 * this.masterVol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.03);
+  }
+
+  /**
    * Crunchy metallic thud + scrape audio when crashing into an NPC car or solid roadside prop!
    */
   public playCrash(intensity = 1.0): void {

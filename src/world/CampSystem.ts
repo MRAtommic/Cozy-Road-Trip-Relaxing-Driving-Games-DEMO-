@@ -17,6 +17,12 @@ export class CampSystem {
 
   private flameMesh: THREE.Mesh;
   private fireLight: THREE.PointLight;
+  private grillMeatGroup = new THREE.Group();
+  private grillMeatMat: THREE.MeshStandardMaterial;
+  private grillingActive = false;
+  private rawMeatColor = new THREE.Color(0xc4483a);
+  private cookedMeatColor = new THREE.Color(0x6e3a1c);
+  private charredMeatColor = new THREE.Color(0x261710);
 
   constructor(scene: THREE.Scene) {
     this.group.visible = false;
@@ -53,7 +59,27 @@ export class CampSystem {
 
     this.group.add(tentGroup);
 
-    // 2. Campfire Stone Ring + Crossed Logs + Flickering Flame (in front of tent at local Z = +3.0)
+    // 1b. Cozy Overhead Warm String Lights (Camp Lantern Poles!)
+    const bulbMat = new THREE.MeshStandardMaterial({
+      color: 0xffeec2,
+      emissive: 0xffb84d,
+      emissiveIntensity: 2.3,
+    });
+    for (const px of [-2.1, 2.1]) {
+      const lPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 2.2, 6), poleMat);
+      lPole.position.set(px, 1.1, 2.3);
+      this.group.add(lPole);
+    }
+    for (let i = 0; i < 7; i++) {
+      const t = i / 6;
+      const bx = -2.0 + t * 4.0;
+      const sag = Math.sin(t * Math.PI) * 0.28;
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 6), bulbMat);
+      bulb.position.set(bx, 2.15 - sag, 2.3);
+      this.group.add(bulb);
+    }
+
+    // 2. Campfire Stone Ring + Crossed Logs + Flickering Flame + Steel BBQ Grill Grate!
     const fireGroup = new THREE.Group();
     fireGroup.position.set(0, 0, 3.1);
 
@@ -74,6 +100,47 @@ export class CampSystem {
       fireGroup.add(log);
     }
 
+    // Steel BBQ Grill Stand & Grate Bars
+    for (const [lx, lz] of [[-0.4, -0.35], [0.4, -0.35], [-0.4, 0.35], [0.4, 0.35]]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.5, 6), poleMat);
+      leg.position.set(lx, 0.25, lz);
+      fireGroup.add(leg);
+    }
+    const frameRing = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.03, 0.76), poleMat);
+    frameRing.position.y = 0.50;
+    frameRing.visible = false;
+    fireGroup.add(frameRing);
+    for (let i = -3; i <= 3; i++) {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.84, 5), poleMat);
+      bar.rotation.z = Math.PI / 2;
+      bar.position.set(0, 0.50, i * 0.10);
+      fireGroup.add(bar);
+    }
+
+    // Live 3D Sizzling Meat Pieces directly on the BBQ Grate!
+    this.grillMeatMat = new THREE.MeshStandardMaterial({ color: 0xc4483a, roughness: 0.42 });
+    const cutOffsets: Array<[number, number, number, number]> = [
+      [-0.2, 0.02, 0.32, 0.22],
+      [0.16, -0.06, 0.26, 0.2],
+      [0.02, 0.18, 0.22, 0.16],
+    ];
+    for (const [mx, mz, sx, sz] of cutOffsets) {
+      const meat = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.055, sz), this.grillMeatMat);
+      meat.position.set(mx, 0.535, mz);
+      meat.rotation.y = mx * 1.4;
+      this.grillMeatGroup.add(meat);
+    }
+    this.grillMeatGroup.visible = false;
+    fireGroup.add(this.grillMeatGroup);
+
+    // Classic Camp Drip Kettle resting beside the stones
+    const kettle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.1, 0.13, 0.18, 10),
+      new THREE.MeshStandardMaterial({ color: 0x3b6e68, metalness: 0.35, roughness: 0.4 })
+    );
+    kettle.position.set(0.76, 0.09, -0.25);
+    fireGroup.add(kettle);
+
     this.flameMesh = new THREE.Mesh(
       new THREE.ConeGeometry(0.24, 0.62, 7),
       new THREE.MeshBasicMaterial({ color: 0xff9b38 })
@@ -81,8 +148,8 @@ export class CampSystem {
     this.flameMesh.position.y = 0.36;
     fireGroup.add(this.flameMesh);
 
-    this.fireLight = new THREE.PointLight(0xff9a3c, 3.2, 14, 1.5);
-    this.fireLight.position.set(0, 0.7, 0);
+    this.fireLight = new THREE.PointLight(0xff9a3c, 3.4, 15, 1.4);
+    this.fireLight.position.set(0, 0.78, 0);
     fireGroup.add(this.fireLight);
 
     this.group.add(fireGroup);
@@ -106,6 +173,18 @@ export class CampSystem {
       ch.position.set(cx, 0, cz);
       ch.rotation.y = ry;
       this.group.add(ch);
+    }
+  }
+
+  public setGrillingVisual(active: boolean, rawHex = 0xc4483a, progress = 0): void {
+    this.grillingActive = active;
+    this.grillMeatGroup.visible = active;
+    if (!active) return;
+    this.rawMeatColor.setHex(rawHex);
+    if (progress <= 0.72) {
+      this.grillMeatMat.color.copy(this.rawMeatColor).lerp(this.cookedMeatColor, progress / 0.72);
+    } else {
+      this.grillMeatMat.color.copy(this.cookedMeatColor).lerp(this.charredMeatColor, (progress - 0.72) / 0.28);
     }
   }
 
@@ -135,8 +214,12 @@ export class CampSystem {
 
   public update(elapsed: number): void {
     if (!this.isPitched) return;
-    const flicker = 0.88 + Math.sin(elapsed * 11) * 0.12 + Math.cos(elapsed * 17) * 0.06;
+    const boost = this.grillingActive ? 1.25 : 1.0;
+    const flicker = (0.88 + Math.sin(elapsed * 11) * 0.12 + Math.cos(elapsed * 17) * 0.06) * boost;
     this.flameMesh.scale.set(0.95 + Math.sin(elapsed * 9) * 0.08, flicker, 0.95);
-    this.fireLight.intensity = 2.8 + flicker * 1.1;
+    this.fireLight.intensity = 2.8 + flicker * 1.2;
+    if (this.grillingActive) {
+      this.grillMeatGroup.position.y = Math.sin(elapsed * 22) * 0.008;
+    }
   }
 }

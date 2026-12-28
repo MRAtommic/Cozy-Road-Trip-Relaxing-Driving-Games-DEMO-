@@ -58,6 +58,14 @@ export class VehicleController {
   private shiftTimer = 0;
   private smoothRpm = 820;
 
+  // Road-Trip Fun Extras: Cruise Control [G] & Hazard Lights [X]
+  public cruiseActive = false;
+  public cruiseTargetMs = 0;
+  public hazardActive = false;
+  private hazardLight!: THREE.PointLight;
+  private hazardBlinkOn = false;
+  private hazardTimer = 0;
+
   // Spring-Damper Suspension Dynamics
   private bodyPitch = 0;
   private pitchVel = 0;
@@ -119,7 +127,42 @@ export class VehicleController {
     this.mirrorCenterRT = new THREE.WebGLRenderTarget(256, 72, { depthBuffer: true });
 
     this.setupHeadlightSpots();
+    this.hazardLight = new THREE.PointLight(0xffa726, 0, 14, 1.5);
+    this.hazardLight.position.set(0, 1.05, 0);
+    this.root.add(this.hazardLight);
     this.loadVehicle(gameStore.getState().selectedVehicleId);
+  }
+
+  public toggleCruise(): boolean {
+    if (this.cruiseActive) {
+      this.cruiseActive = false;
+      return false;
+    }
+    if (this.speed < 6.5) return false;
+    this.cruiseActive = true;
+    this.cruiseTargetMs = this.speed;
+    return true;
+  }
+
+  public toggleHazard(): boolean {
+    this.hazardActive = !this.hazardActive;
+    if (!this.hazardActive) {
+      this.hazardLight.intensity = 0;
+      this.hazardBlinkOn = false;
+    }
+    return this.hazardActive;
+  }
+
+  public updateHazardBlink(dt: number): boolean {
+    if (!this.hazardActive) return false;
+    this.hazardTimer += dt;
+    if (this.hazardTimer >= 0.48) {
+      this.hazardTimer = 0;
+      this.hazardBlinkOn = !this.hazardBlinkOn;
+      this.hazardLight.intensity = this.hazardBlinkOn ? 3.8 : 0;
+      return this.hazardBlinkOn;
+    }
+    return false;
   }
 
   public resetCameraLook(): void {
@@ -630,6 +673,11 @@ export class VehicleController {
     const effMaxSpeed = spec.maxSpeedMs * (hasTurbo ? 1.24 : 1.0);
     const effAccel = spec.accelForce * (hasTurbo ? 1.32 : 1.0);
 
+    // Cancel cruise control naturally on brake/handbrake/exit or low fuel
+    if (this.cruiseActive && (!isDriving || brakeInput > 0 || handbrake || !hasFuel)) {
+      this.cruiseActive = false;
+    }
+
     if (throttle > 0 && hasFuel) {
       if (vForward < -0.6) {
         longAccel = spec.brakeForce;
@@ -640,6 +688,9 @@ export class VehicleController {
         const topSpeedTaper = Math.max(0, 1 - Math.pow(speedRatio, 2.2));
         longAccel = effAccel * GEAR_TORQUE_MULT[this.currentGear] * shiftFactor * topSpeedTaper;
       }
+    } else if (this.cruiseActive && hasFuel) {
+      const err = this.cruiseTargetMs - vForward;
+      longAccel = THREE.MathUtils.clamp(err * 2.2, -6, effAccel * 0.55);
     } else if (brakeInput > 0) {
       if (vForward > 0.5) {
         longAccel = -spec.brakeForce;

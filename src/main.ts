@@ -213,7 +213,28 @@ const handleNextRadio = () => {
   gameStore.getState().showToast(`เปลี่ยนคลื่นวิทยุ: ${stName}`, st.freq);
 };
 
+const handleToggleCruise = () => {
+  const on = vehicle.toggleCruise();
+  const kmh = Math.round(vehicle.cruiseTargetMs * 3.6);
+  gameStore
+    .getState()
+    .showToast(
+      on ? `เปิดล็อกความเร็ว: ${kmh} กม./ชม.` : 'ปิดล็อกความเร็ว (Cruise Control)',
+      on ? 'ชมวิวและฟังเพลงสบาย ๆ · กดเบรกหรือ [G] เพื่อปลด' : ''
+    );
+};
+
+const handleToggleHazard = () => {
+  const on = vehicle.toggleHazard();
+  gameStore.getState().showToast(on ? 'เปิดไฟผ่าหมาก / ไฟฉุกเฉิน [X]' : 'ปิดไฟฉุกเฉินแล้ว');
+};
+
 hud.setRadioCallbacks(handleToggleRadio, handleNextRadio);
+hud.setCampGrillCallbacks(
+  (active, rawHex, progress) => camp.setGrillingVisual(active, rawHex, progress),
+  () => audio.playSizzle()
+);
+hud.setDriveAssistCallbacks(handleToggleCruise, handleToggleHazard);
 touchControls.setRadioCallbacks(handleToggleRadio, handleNextRadio);
 
 // Rising 3D Golden Thai Sky Lanterns (released from Temple courtyard!)
@@ -423,6 +444,16 @@ input.onKeyDown((code) => {
     return;
   }
 
+  if (code === 'KeyG' && s.controlMode === 'driving') {
+    handleToggleCruise();
+    return;
+  }
+
+  if (code === 'KeyX' && s.controlMode === 'driving') {
+    handleToggleHazard();
+    return;
+  }
+
   if (code === 'KeyN' && s.controlMode === 'driving') {
     const on = audio.toggleRadio();
     s.showToast(on ? `เปิดเพลงในรถ: ${AudioEngine.RADIO_STATIONS[audio.radioStationIdx].name}` : 'ปิดเพลงวิทยุในรถแล้ว', 'กด [J] เปลี่ยนคลื่นวิทยุ · หรือแตะจอในรถได้');
@@ -535,6 +566,9 @@ function animate(): void {
   worldProps.update(elapsed, isNight);
   volumetric.update(elapsed, environment.daylight, environment.golden, environment.sunPos);
   camp.update(elapsed);
+  if (vehicle.updateHazardBlink(dt) && state.controlMode === 'driving') {
+    audio.playHazardTick();
+  }
   gameRenderer.updateColorGrading(
     environment.golden,
     environment.daylight,
@@ -702,6 +736,7 @@ function animate(): void {
       const cur = gameStore.getState();
       const st = AudioEngine.RADIO_STATIONS[audio.radioStationIdx];
       hud.setRadioState(audio.radioPlaying, `${st.freq} · ${st.name}`);
+      hud.setDriveAssistState(vehicle.cruiseActive, vehicle.hazardActive);
       touchControls.setRadioPlaying(audio.radioPlaying);
       hud.render(cur, input.isPointerLocked);
       touchControls.render(cur);
