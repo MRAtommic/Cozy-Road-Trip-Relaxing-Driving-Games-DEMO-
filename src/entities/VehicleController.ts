@@ -14,6 +14,7 @@ import {
   CockpitRig,
   drawRadioScreen,
 } from '../world/VehicleModels';
+import { buildThaiGhostMesh } from '../world/ThaiGhostSystem';
 import { createVolumetricConeMaterial } from '../graphics/VolumetricLight';
 import { drawInstrumentCluster, getInteriorPBRSet } from '../graphics/InteriorPBR';
 import { NPCManager } from './NPCManager';
@@ -100,6 +101,8 @@ export class VehicleController {
   private clusterUpdateAccum = 0;
   private contactShadowMesh!: THREE.Mesh;
   private brakeGlowMat!: THREE.MeshBasicMaterial;
+  private exteriorCrawlerGhost!: THREE.Group;
+  private mirrorBackseatGhost!: THREE.Group;
 
   constructor(scene: THREE.Scene) {
     // Park cleanly under the sunlit carport facing the main road (-X)
@@ -162,6 +165,19 @@ export class VehicleController {
     this.hazardLight = new THREE.PointLight(0xffa726, 0, 14, 1.5);
     this.hazardLight.position.set(0, 1.05, 0);
     this.root.add(this.hazardLight);
+
+    // Exterior Hood/Windshield Crawler (visible in 3rd-person Chase view!) + Mirror Backseat Ghost (shows inside Center Mirror!)
+    this.exteriorCrawlerGhost = buildThaiGhostMesh('crawler');
+    this.exteriorCrawlerGhost.scale.setScalar(1.15);
+    this.exteriorCrawlerGhost.rotation.y = Math.PI;
+    this.exteriorCrawlerGhost.visible = false;
+    this.chassisGroup.add(this.exteriorCrawlerGhost);
+
+    this.mirrorBackseatGhost = buildThaiGhostMesh('bust');
+    this.mirrorBackseatGhost.scale.setScalar(1.2);
+    this.mirrorBackseatGhost.visible = false;
+    this.chassisGroup.add(this.mirrorBackseatGhost);
+
     this.loadVehicle(gameStore.getState().selectedVehicleId);
   }
 
@@ -637,6 +653,56 @@ export class VehicleController {
     const targetZ = active ? -0.58 + Math.sin(elapsed * 4.8) * 0.64 : -1.22;
     for (const wp of rig.wiperPivots) {
       wp.rotation.z = THREE.MathUtils.lerp(wp.rotation.z, targetZ, 0.22);
+    }
+  }
+
+  /**
+   * Animates both Cockpit AND Exterior Chase/Rearview-Mirror Ghost Hauntings cleanly!
+   */
+  public updateGhostVisuals(
+    elapsed: number,
+    backseatVisible: boolean,
+    crawlerProgress: number,
+    inCockpit: boolean
+  ): void {
+    const rig = this.cockpitRig;
+    const sway = Math.sin(elapsed * 3.1) * 0.045;
+    const headTilt = Math.sin(elapsed * 2.2) * 0.14;
+
+    if (rig?.backseatGhost) {
+      rig.backseatGhost.visible = backseatVisible && inCockpit;
+      if (rig.backseatGhost.visible) {
+        rig.backseatGhost.position.x = 0.24 + sway;
+        rig.backseatGhost.rotation.z = headTilt;
+      }
+    }
+    if (rig?.windshieldGhost) {
+      rig.windshieldGhost.visible = crawlerProgress > 0.02 && inCockpit;
+      if (rig.windshieldGhost.visible) {
+        rig.windshieldGhost.position.y = THREE.MathUtils.lerp(-0.56, -0.06, crawlerProgress);
+        rig.windshieldGhost.position.x = 0.06 + sway * 1.4;
+        rig.windshieldGhost.rotation.z = headTilt * 1.2;
+      }
+    }
+
+    // 3rd-Person Chase View Hood Crawler (clings right on top of the hood facing the windshield!)
+    this.exteriorCrawlerGhost.visible = crawlerProgress > 0.02 && !inCockpit;
+    if (this.exteriorCrawlerGhost.visible) {
+      const [, hy, hz] = this.activeSpec.hoodCamLocal;
+      this.exteriorCrawlerGhost.position.set(
+        sway,
+        hy - 0.35 + crawlerProgress * 0.32,
+        hz + 0.85
+      );
+      this.exteriorCrawlerGhost.rotation.z = headTilt;
+    }
+
+    // Mirror Backseat Ghost sits right behind the center rearview mirror camera so you SEE IT IN THE MIRROR!
+    this.mirrorBackseatGhost.visible = backseatVisible && inCockpit;
+    if (this.mirrorBackseatGhost.visible) {
+      const rearY = Math.max(1.58, this.activeSpec.hoodCamLocal[1] + 0.06);
+      this.mirrorBackseatGhost.position.set(0.08 + sway, rearY - 0.36, -2.55);
+      this.mirrorBackseatGhost.rotation.z = headTilt;
     }
   }
 

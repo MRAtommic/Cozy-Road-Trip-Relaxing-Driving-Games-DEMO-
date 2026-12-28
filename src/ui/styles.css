@@ -582,6 +582,21 @@ body,
   opacity: 0.22;
 }
 
+/* Eerie Cold Pale-Teal Haunting Vignette when Night Ghost Appears! */
+.ghost-chill {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+  background: radial-gradient(circle at center, transparent 42%, rgba(8, 28, 30, 0.72) 100%);
+  z-index: 12;
+}
+
+.ghost-chill.active {
+  opacity: 1;
+}
+
 @keyframes rainSlide {
   from {
     background-position: 0 0;

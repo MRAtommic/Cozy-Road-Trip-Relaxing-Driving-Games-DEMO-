@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { VehicleCustomConfig, VehicleId } from '../state/gameStore';
 import { getInteriorPBRSet } from '../graphics/InteriorPBR';
+import { buildThaiGhostMesh } from './ThaiGhostSystem';
 
 /**
  * Lightweight, zero-lag procedural 3D vehicles for #4 Adventure Camper Van & #5 Adventure Touring Motorcycle
@@ -303,6 +304,8 @@ export interface CockpitRig {
   steeringPivot: THREE.Group;
   wiperPivots: THREE.Group[];
   garlandPivot: THREE.Group | null;
+  backseatGhost: THREE.Group | null;
+  windshieldGhost: THREE.Group | null;
   phoneScreenMesh: THREE.Mesh;
   radioScreenMesh: THREE.Mesh | null;
   radioCanvas: HTMLCanvasElement | null;
@@ -654,6 +657,8 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
       steeringPivot,
       wiperPivots: [],
       garlandPivot: null,
+      backseatGhost: null,
+      windshieldGhost: null,
       phoneScreenMesh,
       radioScreenMesh: null,
       radioCanvas: null,
@@ -1161,11 +1166,28 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     wiperPivots.push(wp);
   }
 
+  // 5. Night-Time Haunting Ghost Rigs (Hidden unless night ghost event triggers!)
+  // 5a) Backseat Ghost sitting quietly right behind driver & passenger headrests (turn head around to see!)
+  const backseatGhost = buildThaiGhostMesh('bust');
+  backseatGhost.position.set(0.26, -0.14, -0.52);
+  backseatGhost.rotation.y = 0; // faces +Z straight at the back of the driver's head!
+  backseatGhost.visible = false;
+  group.add(backseatGhost);
+
+  // 5b) Windshield Crawler peeking pale head & hands up right outside the front glass!
+  const windshieldGhost = buildThaiGhostMesh('crawler');
+  windshieldGhost.position.set(0.08, -0.58, 0.88);
+  windshieldGhost.rotation.y = Math.PI; // faces -Z straight into the driver's eyes!
+  windshieldGhost.visible = false;
+  group.add(windshieldGhost);
+
   return {
     group,
     steeringPivot,
     wiperPivots,
     garlandPivot,
+    backseatGhost,
+    windshieldGhost,
     phoneScreenMesh,
     radioScreenMesh,
     radioCanvas,

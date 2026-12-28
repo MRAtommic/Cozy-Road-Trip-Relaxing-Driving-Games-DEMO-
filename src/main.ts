@@ -18,6 +18,7 @@ import { WeatherSystem } from './graphics/WeatherSystem';
 import { ScenicStarManager } from './world/ScenicStars';
 import { SpeedTrapManager } from './world/SpeedTraps';
 import { buildScenicWonders } from './world/ScenicWonders';
+import { GhostCallbacks, ThaiGhostManager } from './world/ThaiGhostSystem';
 import { NPCManager } from './entities/NPCManager';
 import { VehicleController } from './entities/VehicleController';
 import { PlayerController } from './entities/PlayerController';
@@ -107,6 +108,38 @@ const scenicStars = new ScenicStarManager(scene, gameStore.getState().collectedS
 const speedTraps = new SpeedTrapManager(scene);
 const scenicWonders = buildScenicWonders(openWorld.hotspots);
 scene.add(scenicWonders.group);
+const ghostManager = new ThaiGhostManager(scene);
+
+const ghostCallbacks: GhostCallbacks = {
+  onStartEvent: (kind) => {
+    const s = gameStore.getState();
+    if (kind === 'backseat') {
+      audio.playGhostWhisper();
+      s.showToast('ขนลุกซู่... เหมือนมีคนนั่งอยู่เบาะหลัง!', 'ลองมองกระจกหลัง หรือหันหลังไปดู · กด [H] บีบแตรไล่!');
+    } else if (kind === 'windshield') {
+      audio.playGhostSting();
+      s.showToast('เฮ้ย!! มีคนคลานโผล่หัวขึ้นตรงกระจกหน้า!!', 'รีบกด [K] เปิดที่ปัดน้ำฝน หรือ [H] บีบแตรไล่!');
+    } else if (kind === 'road') {
+      audio.playGhostWhisper();
+      s.showToast('ข้างหน้ากลางถนนเปลี่ยว... ใครยืนชุดขาวอยู่?!', 'ระวังข้างหน้า! กด [H] บีบแตรไล่ได้เลย');
+    }
+  },
+  onBanish: (kind, method) => {
+    audio.playStarCollect();
+    const msg =
+      method === 'wiper'
+        ? 'ปัดผีตกจากกระจกหน้าไปแล้ว!'
+        : kind === 'backseat'
+        ? 'บีบแตรไล่ผีเบาะหลังหายวับ!'
+        : 'บีบแตรไล่ผีกลางทางหายไปแล้ว!';
+    gameStore.getState().grantBonus(150, msg, 'ใจแข็งมาก! รับโบนัสความกล้า +฿150 · +50 XP');
+    gameStore.getState().addXp(50);
+  },
+  onPassThroughRoadGhost: () => {
+    audio.playGhostSting();
+    gameStore.getState().showToast('วูบเย็นผ่านตัวรถ!!', 'ร่างชุดขาวสลายเป็นหมอกหายไปในความมืด...');
+  },
+};
 
 const allColliders: THREE.Box3[] = [
   ...starterHome.colliders,
@@ -450,6 +483,9 @@ input.onKeyDown((code) => {
 
   if (code === 'KeyH' && s.controlMode === 'driving') {
     audio.playHorn();
+    if (ghostManager.banish('horn', ghostCallbacks)) {
+      return;
+    }
     const reply = npcManager.reactToHorn(vehicle.root.position);
     if (reply) {
       if (reply.isCow) audio.playCowMoo();
@@ -460,6 +496,9 @@ input.onKeyDown((code) => {
 
   if (code === 'KeyK' && s.controlMode === 'driving') {
     s.toggleWipers();
+    if (gameStore.getState().wipersOn) {
+      ghostManager.banish('wiper', ghostCallbacks);
+    }
     return;
   }
 
@@ -750,6 +789,22 @@ function animate(): void {
     weatherSystem.update(dt, focusPos, liveState.weather);
     materials.asphaltRoad.roughness = liveState.weather === 'rain' ? 0.26 : 0.85;
     vehicle.updateWipers(elapsed, liveState.wipersOn);
+
+    // Late-Night Thai Highway Ghost Encounters (20:00 – 04:30 น. outside city when Night Ghosts ON!)
+    const isSpookyNight = liveState.timeHours >= 20.0 || liveState.timeHours <= 4.5;
+    const ghostVis = ghostManager.update(
+      dt,
+      elapsed,
+      isSpookyNight,
+      liveState.settings.nightGhosts !== false,
+      isDriving && liveState.activeModal === 'none',
+      vehicle.root.position,
+      Math.abs(vehicle.speed),
+      ghostCallbacks
+    );
+    const inCockpitNow = isDriving && liveState.cameraMode === 'hood' && liveState.activeModal === 'none';
+    vehicle.updateGhostVisuals(elapsed, ghostVis.backseatVisible, ghostVis.crawlerProgress, inCockpitNow);
+    hud.setGhostChill(ghostManager.activeKind !== 'none');
     // Gentle Organic Tropical Auto-Weather Cycle (~3.5 min per shift -> brings Rain -> Post-Rain Rainbow naturally!)
     autoWeatherTimer += dt;
     if (autoWeatherTimer > 210) {

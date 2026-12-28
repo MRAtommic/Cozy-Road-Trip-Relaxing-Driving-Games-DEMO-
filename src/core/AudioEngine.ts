@@ -300,6 +300,71 @@ export class AudioEngine {
   }
 
   /**
+   * Spine-tingling eerie horror whisper & low-frequency dread drone when a night ghost appears!
+   */
+  public playGhostWhisper(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    // Deep ominous sub-bass dread swell
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(58, now);
+    sub.frequency.exponentialRampToValueAtTime(36, now + 2.2);
+    sg.gain.setValueAtTime(0.001, now);
+    sg.gain.linearRampToValueAtTime(0.22 * this.masterVol, now + 0.35);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 2.4);
+    sub.connect(sg);
+    sg.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 2.45);
+
+    // Eerie high metallic dissonant horror string shimmer
+    for (const freq of [622.25, 659.25]) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.linearRampToValueAtTime(freq * 0.94, now + 1.8);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.045 * this.masterVol, now + 0.25);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 1.9);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 1.95);
+    }
+  }
+
+  /**
+   * Sudden cold horror sting when a ghost peeks on the windshield or passes right through the car!
+   */
+  public playGhostSting(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    for (const freq of [880, 932.33, 1244.5]) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.72, now + 0.55);
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.frequency.value = 1400;
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.08 * this.masterVol, now + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.7);
+    }
+  }
+
+  /**
    * Deep, serene resonant bronze Thai temple bell chime when approaching Wat Pha Son!
    */
   public playTempleBell(): void {

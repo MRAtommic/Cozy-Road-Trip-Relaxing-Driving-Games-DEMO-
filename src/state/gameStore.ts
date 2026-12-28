@@ -28,6 +28,7 @@ export interface GameSettings {
   engineVolume: number;
   muted: boolean;
   sandboxFreeVehicles: boolean;
+  nightGhosts: boolean;
 }
 
 export interface VehicleCustomConfig {
@@ -424,6 +425,7 @@ function loadSavedSettings(): GameSettings {
     engineVolume: 75,
     muted: false,
     sandboxFreeVehicles: false,
+    nightGhosts: true,
   };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);

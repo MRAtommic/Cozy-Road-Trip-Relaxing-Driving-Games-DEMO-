@@ -269,6 +269,8 @@ export class GameHUD {
   private engineValEl!: HTMLElement;
   private muteCheck!: HTMLInputElement;
   private sandboxCheck!: HTMLInputElement;
+  private ghostCheck!: HTMLInputElement;
+  private ghostChillEl!: HTMLElement;
   private weatherBtns!: NodeListOf<HTMLButtonElement>;
 
   private shopCart: Record<string, number> = {};
@@ -373,6 +375,12 @@ export class GameHUD {
     window.setTimeout(() => this.flashEl.classList.remove('active'), 180);
   }
 
+  public setGhostChill(active: boolean): void {
+    if (this.ghostChillEl) {
+      this.ghostChillEl.classList.toggle('active', active);
+    }
+  }
+
   public showPolaroidPreview(dataUrl: string, caption: string): void {
     if (!this.polaroidPopEl) return;
     this.polaroidPopImg.src = dataUrl;
@@ -414,6 +422,7 @@ export class GameHUD {
         <div class="drowsy-vignette" id="drowsy-vignette"></div>
         <div class="camera-flash" id="camera-flash"></div>
         <div class="rain-glass" id="rain-glass"></div>
+        <div class="ghost-chill" id="ghost-chill"></div>
         <div class="speed-lines" id="speed-lines"></div>
         <div class="drift-pill hidden" id="drift-pill">DRIFT · 0</div>
         <div class="polaroid-pop hidden" id="polaroid-pop">
@@ -758,6 +767,10 @@ export class GameHUD {
               <input type="checkbox" id="check-sandbox" />
               <span>ปลดล็อกรถทุกคันฟรี (โหมด Sandbox)</span>
             </label>
+            <label class="mute-toggle" style="margin-top:6px;">
+              <input type="checkbox" id="check-ghosts" />
+              <span>โหมดผีหลอกกลางคืน (20:00–04:30 น.)</span>
+            </label>
           </div>
 
           <div class="setting-group" style="padding-top:10px; border-top:1px solid rgba(242,236,224,0.12); display:flex; flex-direction:row; gap:8px; flex-wrap:wrap;">
@@ -945,6 +958,8 @@ export class GameHUD {
     this.engineValEl = document.getElementById('val-engine')!;
     this.muteCheck = document.getElementById('check-mute') as HTMLInputElement;
     this.sandboxCheck = document.getElementById('check-sandbox') as HTMLInputElement;
+    this.ghostCheck = document.getElementById('check-ghosts') as HTMLInputElement;
+    this.ghostChillEl = document.getElementById('ghost-chill')!;
     this.weatherBtns = this.root.querySelectorAll<HTMLButtonElement>('[data-w]');
     this.weatherBtns.forEach((b) => {
       b.addEventListener('click', () => {
@@ -953,6 +968,9 @@ export class GameHUD {
     });
     this.sandboxCheck.addEventListener('change', () => {
       gameStore.getState().updateSettings({ sandboxFreeVehicles: this.sandboxCheck.checked });
+    });
+    this.ghostCheck.addEventListener('change', () => {
+      gameStore.getState().updateSettings({ nightGhosts: this.ghostCheck.checked });
     });
     document.getElementById('phone-job-btn')!.addEventListener('click', () => {
       gameStore.getState().startDeliveryJob();
@@ -1468,6 +1486,7 @@ export class GameHUD {
       );
       this.weatherBtns.forEach((b) => b.classList.toggle('active', b.dataset.w === s.weather));
       this.sandboxCheck.checked = !!s.settings.sandboxFreeVehicles;
+      this.ghostCheck.checked = s.settings.nightGhosts !== false;
       const qLabel =
         s.settings.graphics === 'low' ? 'ต่ำ' : s.settings.graphics === 'medium' ? 'กลาง' : 'สูง';
       const qDesc = document.getElementById('q-desc');
