@@ -639,9 +639,9 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   gloveLatch.position.set(0.62, -0.44, 0.50);
   group.add(gloveLatch);
 
-  // Continuous Terracotta Contrast Stitching Strip cleanly along dash upper-front edge (z=0.435 — never touches wheel!)
+  // Continuous Terracotta Contrast Stitching Strip cleanly ON TOP of dash front edge (z=0.415, y=-0.261 — never touches wheel!)
   const dashStitch = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.008, 0.008), accentMat);
-  dashStitch.position.set(0.26, -0.266, 0.435);
+  dashStitch.position.set(0.26, -0.261, 0.415);
   group.add(dashStitch);
 
   // Sculpted Instrument Cluster Hood raised into the OPEN TOP WINDOW of the steering wheel (100% unobstructed!)
@@ -659,7 +659,7 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   clusterFace.rotation.y = Math.PI;
   group.add(clusterFace);
 
-  // Interactive 8-inch Center Console Touchscreen Infotainment Display (angled straight at driver!)
+  // Interactive Floating 8-inch Center Console Touchscreen Radio (strictly IN FRONT of & ABOVE dashTop z=0.40 -> 100% NEVER sunk!)
   const radioCanvas = document.createElement('canvas');
   radioCanvas.width = 512;
   radioCanvas.height = 288;
@@ -668,44 +668,50 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   radioTex.colorSpace = THREE.SRGBColorSpace;
   radioTex.anisotropy = 4;
 
+  // Pedestal mount anchoring floating screen cleanly onto dashboard
+  const radioStand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.12), trimMat);
+  radioStand.position.set(0.46, -0.295, 0.44);
+  group.add(radioStand);
+
   const infotainGroup = new THREE.Group();
-  infotainGroup.position.set(0.49, -0.325, 0.435);
-  infotainGroup.lookAt(0, -0.12, 0);
+  infotainGroup.position.set(0.46, -0.235, 0.382);
+  infotainGroup.lookAt(0, -0.06, 0);
   group.add(infotainGroup);
 
-  // Brushed aluminum & carbon bezel frame around touchscreen
-  const radioBezel = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.182, 0.022), trimMat);
-  infotainGroup.add(radioBezel);
-  const radioTrim = new THREE.Mesh(new THREE.BoxGeometry(0.308, 0.188, 0.012), silverMat);
-  radioTrim.position.z = -0.006;
+  // Slim aluminum & carbon tablet housing sitting strictly behind the live screen face
+  const radioTrim = new THREE.Mesh(new THREE.BoxGeometry(0.304, 0.178, 0.012), silverMat);
+  radioTrim.position.z = -0.010;
   infotainGroup.add(radioTrim);
+  const radioBezel = new THREE.Mesh(new THREE.BoxGeometry(0.296, 0.170, 0.018), trimMat);
+  radioBezel.position.z = -0.002;
+  infotainGroup.add(radioBezel);
 
   const radioScreenMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(0.278, 0.156),
     new THREE.MeshBasicMaterial({ map: radioTex, toneMapped: false })
   );
-  radioScreenMesh.position.z = 0.012;
+  radioScreenMesh.position.z = 0.011;
   radioScreenMesh.name = 'CockpitRadioScreen';
   infotainGroup.add(radioScreenMesh);
 
-  // Lower Console Climate Knobs cleanly under touchscreen
-  const knobPlate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.068, 0.022), trimMat);
-  knobPlate.position.set(0.49, -0.455, 0.46);
+  // Lower Console Climate Control Bar strictly IN FRONT of dashTop front edge (z = 0.382 < 0.40!)
+  const knobPlate = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.072, 0.024), trimMat);
+  knobPlate.position.set(0.46, -0.378, 0.384);
   group.add(knobPlate);
-  for (const kx of [0.40, 0.49, 0.58]) {
+  for (const kx of [0.37, 0.46, 0.55]) {
     const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.023, 0.022, 14), silverMat);
     knob.rotation.x = Math.PI / 2;
-    knob.position.set(kx, -0.455, 0.448);
+    knob.position.set(kx, -0.378, 0.366);
     group.add(knob);
   }
 
-  // Horizontal AC Vent Strip strictly on passenger side (clear of phone & radio screen!)
+  // Horizontal AC Vent Strip strictly IN FRONT of dashTop front edge on passenger side!
   const ventStrip = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.048, 0.024), trimMat);
-  ventStrip.position.set(0.84, -0.32, 0.408);
+  ventStrip.position.set(0.84, -0.315, 0.390);
   group.add(ventStrip);
-  for (const vy of [-0.308, -0.32, -0.332]) {
-    const louver = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.004, 0.030), silverMat);
-    louver.position.set(0.84, vy, 0.404);
+  for (const vy of [-0.303, -0.315, -0.327]) {
+    const louver = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.004, 0.028), silverMat);
+    louver.position.set(0.84, vy, 0.378);
     group.add(louver);
   }
 
