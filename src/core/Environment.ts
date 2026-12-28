@@ -69,7 +69,7 @@ export class WorldEnvironment {
     this.fillLight.position.set(-55, 35, -40);
     scene.add(this.fillLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0xaad0f5, 0x564c3d, 0.72);
+    this.hemiLight = new THREE.HemisphereLight(0xb8d8f8, 0x706854, 0.95);
     scene.add(this.hemiLight);
 
     this.fog = new THREE.FogExp2(0xcde0f0, 0.0009);
@@ -146,8 +146,8 @@ export class WorldEnvironment {
     this.sunLight.color.copy(this.cSunTmp);
     this.sunLight.intensity = daylight > 0.05 ? 1.1 + daylight * 2.4 : 0.38;
 
-    this.fillLight.intensity = 0.12 + daylight * 0.48;
-    this.hemiLight.intensity = 0.22 + daylight * 0.56;
+    this.fillLight.intensity = 0.16 + daylight * 0.56;
+    this.hemiLight.intensity = 0.28 + daylight * 0.72;
 
     this.fog.color
       .copy(this.cDayFog)
@@ -185,8 +185,8 @@ export class WorldEnvironment {
       }
     }
 
-    this.scene.backgroundIntensity = isNight ? 0.15 : isSunset ? 0.95 : 1.05;
-    this.scene.environmentIntensity = isNight ? 0.14 : 0.88;
-    this.renderer.toneMappingExposure = isNight ? 0.85 : isSunset ? 1.02 : 1.06;
+    this.scene.backgroundIntensity = isNight ? 0.15 : isSunset ? 0.88 : 0.92;
+    this.scene.environmentIntensity = isNight ? 0.16 : 0.82;
+    this.renderer.toneMappingExposure = isNight ? 0.86 : isSunset ? 0.96 : 0.96;
   }
 }

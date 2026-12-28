@@ -7,15 +7,63 @@ const isMobileDevice =
   typeof window !== 'undefined' &&
   (window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)').matches);
 
-function loadMap(path: string, repeatX: number, repeatY: number, isColor: boolean): THREE.Texture {
-  const tex = loader.load(path);
+/**
+ * Generates an instant, crisp 128px procedural fallback tile texture (0 ms load!)
+ * so NO surface in the game can EVER render pitch black (#000000) while JPEGs load or if a fetch fails.
+ */
+function makeProceduralTile(
+  baseHex: number,
+  noiseAmt: number,
+  repeatX: number,
+  repeatY: number,
+  pattern: 'noise' | 'asphalt' | 'brick' | 'wood' = 'noise'
+): THREE.CanvasTexture {
+  const s = 128;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d')!;
+  const base = new THREE.Color(baseHex);
+  const br = Math.round(base.r * 255);
+  const bg = Math.round(base.g * 255);
+  const bb = Math.round(base.b * 255);
+
+  ctx.fillStyle = `rgb(${br},${bg},${bb})`;
+  ctx.fillRect(0, 0, s, s);
+
+  const img = ctx.getImageData(0, 0, s, s);
+  const d = img.data;
+  for (let y = 0; y < s; y++) {
+    for (let x = 0; x < s; x++) {
+      let delta = (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
+      delta = (delta < 0 ? delta + 1 : delta) * 2 - 1;
+      let n = delta * noiseAmt;
+      if (pattern === 'asphalt') {
+        n *= 1.15;
+        if (Math.abs(delta) > 0.85) n += 16; // subtle aggregate grain speckles
+      } else if (pattern === 'wood') {
+        n = Math.sin(y * 0.42 + Math.sin(x * 0.08) * 2.5) * noiseAmt * 0.85 + delta * 6;
+      } else if (pattern === 'brick') {
+        const row = Math.floor(y / 16);
+        const mortarY = y % 16 < 2;
+        const mortarX = (x + (row % 2) * 16) % 32 < 2;
+        if (mortarY || mortarX) n = -36;
+      }
+      const i = (y * s + x) * 4;
+      d[i] = Math.max(0, Math.min(255, br + n));
+      d[i + 1] = Math.max(0, Math.min(255, bg + n));
+      d[i + 2] = Math.max(0, Math.min(255, bb + n));
+      d[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = isMobileDevice ? 1 : 2;
-  if (isColor) {
-    tex.colorSpace = THREE.SRGBColorSpace;
-  }
   return tex;
 }
 
@@ -23,37 +71,83 @@ function makePBR(
   folder: string,
   repeatX: number,
   repeatY: number,
-  opts?: {
+  opts: {
     color?: number;
+    fallbackHex: number;
+    noiseAmt?: number;
+    pattern?: 'noise' | 'asphalt' | 'brick' | 'wood';
     roughness?: number;
     metalness?: number;
     normalScale?: number;
-    skipHeavyMapsOnMobile?: boolean;
   }
 ): THREE.MeshStandardMaterial {
   const base = assetUrl(`assets/textures/${folder}`);
-  const normalScale = opts?.normalScale ?? 1.0;
-  const lightMobile = isMobileDevice && opts?.skipHeavyMapsOnMobile !== false;
+  const normalScale = opts.normalScale ?? 0.9;
 
-  if (lightMobile) {
-    // Lean mobile material (diffuse map only -> saves 66% mobile GPU VRAM & prevents ground texture drop!)
-    return new THREE.MeshStandardMaterial({
-      color: opts?.color ?? 0xffffff,
-      map: loadMap(`${base}/diffuse.jpg`, repeatX, repeatY, true),
-      roughness: opts?.roughness ?? 0.92,
-      metalness: opts?.metalness ?? 0.0,
-    });
+  // Start IMMEDIATELY with a bright, crisp procedural tile texture (guaranteed NEVER black!)
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: makeProceduralTile(
+      opts.fallbackHex,
+      opts.noiseAmt ?? 18,
+      repeatX,
+      repeatY,
+      opts.pattern ?? 'noise'
+    ),
+    roughness: opts.roughness ?? 0.9,
+    metalness: opts.metalness ?? 0.0,
+  });
+
+  // Upgrade seamlessly to full Poly Haven CC0 PBR ONLY after the image successfully decodes!
+  loader.load(
+    `${base}/diffuse.jpg`,
+    (tex) => {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+      tex.anisotropy = isMobileDevice ? 1 : 2;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      mat.color.setHex(opts.color ?? 0xffffff);
+      mat.map = tex;
+      mat.needsUpdate = true;
+    },
+    undefined,
+    () => {
+      // Keep crisp procedural fallback safely if JPEG fails to load!
+    }
+  );
+
+  if (!isMobileDevice) {
+    loader.load(
+      `${base}/normal.jpg`,
+      (tex) => {
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(repeatX, repeatY);
+        tex.anisotropy = 2;
+        mat.normalMap = tex;
+        mat.normalScale.set(normalScale, normalScale);
+        mat.needsUpdate = true;
+      },
+      undefined,
+      () => {}
+    );
+    loader.load(
+      `${base}/roughness.jpg`,
+      (tex) => {
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(repeatX, repeatY);
+        tex.anisotropy = 2;
+        mat.roughnessMap = tex;
+        mat.needsUpdate = true;
+      },
+      undefined,
+      () => {}
+    );
   }
 
-  return new THREE.MeshStandardMaterial({
-    color: opts?.color ?? 0xffffff,
-    map: loadMap(`${base}/diffuse.jpg`, repeatX, repeatY, true),
-    normalMap: loadMap(`${base}/normal.jpg`, repeatX, repeatY, false),
-    normalScale: new THREE.Vector2(normalScale, normalScale),
-    roughnessMap: loadMap(`${base}/roughness.jpg`, repeatX, repeatY, false),
-    roughness: opts?.roughness ?? 1.0,
-    metalness: opts?.metalness ?? 0.0,
-  });
+  return mat;
 }
 
 export interface PBRMaterialSet {
@@ -74,80 +168,105 @@ export interface PBRMaterialSet {
 }
 
 export function createPBRMaterials(): PBRMaterialSet {
-  // Use modest repeat (42 instead of 120) so mobile mediump UV precision never overflows!
   return {
     asphaltRoad: makePBR('asphalt', 2, 48, {
-      color: 0xb0b4ba,
-      roughness: 0.94,
-      metalness: 0.05,
-      normalScale: 1.15,
+      color: 0xc2c6cc,
+      fallbackHex: 0x52565c,
+      noiseAmt: 16,
+      pattern: 'asphalt',
+      roughness: 0.92,
+      metalness: 0.04,
+      normalScale: 1.0,
     }),
     concrete: makePBR('concrete', 4, 4, {
-      color: 0xdedad2,
-      roughness: 0.96,
-      normalScale: 0.9,
-    }),
-    grass: makePBR('grass', 38, 38, {
-      color: 0x9ab078,
-      roughness: 0.98,
-      normalScale: 0.95,
-    }),
-    plasterWall: makePBR('plaster', 2, 2, {
-      color: 0xf2ece0,
+      color: 0xe6e2d8,
+      fallbackHex: 0xc4bfb2,
+      noiseAmt: 14,
       roughness: 0.94,
-      normalScale: 0.65,
-    }),
-    plasterSage: makePBR('plaster', 2, 2, {
-      color: 0xd0d8cc,
-      roughness: 0.94,
-      normalScale: 0.65,
-    }),
-    plasterSand: makePBR('plaster', 2, 2, {
-      color: 0xe6d3bc,
-      roughness: 0.94,
-      normalScale: 0.65,
-    }),
-    brickWall: makePBR('brick', 3, 2, {
-      color: 0xd9c2b2,
-      roughness: 0.92,
-      normalScale: 1.1,
-    }),
-    stoneWall: makePBR('stone_wall', 3, 2, {
-      color: 0xcfcac0,
-      roughness: 0.96,
-      normalScale: 1.1,
-    }),
-    corrugatedMetal: makePBR('corrugated', 4, 3, {
-      color: 0x9aa2a8,
-      roughness: 0.58,
-      metalness: 0.62,
-      normalScale: 1.0,
-    }),
-    woodDeck: makePBR('wood', 4, 4, {
-      color: 0xd8be9e,
-      roughness: 0.78,
       normalScale: 0.85,
     }),
-    roofTile: makePBR('roof', 5, 4, {
-      color: 0x82868c,
-      roughness: 0.84,
-      metalness: 0.08,
+    grass: makePBR('grass', 38, 38, {
+      color: 0xa6be82,
+      fallbackHex: 0x628043,
+      noiseAmt: 22,
+      roughness: 0.96,
+      normalScale: 0.85,
+    }),
+    plasterWall: makePBR('plaster', 2, 2, {
+      color: 0xf4efe4,
+      fallbackHex: 0xebe3d3,
+      noiseAmt: 10,
+      roughness: 0.92,
+      normalScale: 0.6,
+    }),
+    plasterSage: makePBR('plaster', 2, 2, {
+      color: 0xd4ddd0,
+      fallbackHex: 0xbac7b5,
+      noiseAmt: 10,
+      roughness: 0.92,
+      normalScale: 0.6,
+    }),
+    plasterSand: makePBR('plaster', 2, 2, {
+      color: 0xead8c2,
+      fallbackHex: 0xd9c2a5,
+      noiseAmt: 10,
+      roughness: 0.92,
+      normalScale: 0.6,
+    }),
+    brickWall: makePBR('brick', 3, 2, {
+      color: 0xdec6b4,
+      fallbackHex: 0x9c553e,
+      noiseAmt: 14,
+      pattern: 'brick',
+      roughness: 0.92,
       normalScale: 1.0,
     }),
+    stoneWall: makePBR('stone_wall', 3, 2, {
+      color: 0xd8d2c8,
+      fallbackHex: 0x9e9a90,
+      noiseAmt: 20,
+      roughness: 0.94,
+      normalScale: 1.0,
+    }),
+    corrugatedMetal: makePBR('corrugated', 4, 3, {
+      color: 0xadb4ba,
+      fallbackHex: 0x7e878f,
+      noiseAmt: 14,
+      roughness: 0.56,
+      metalness: 0.52,
+      normalScale: 0.9,
+    }),
+    woodDeck: makePBR('wood', 4, 4, {
+      color: 0xdfc6a4,
+      fallbackHex: 0x9e7a52,
+      noiseAmt: 18,
+      pattern: 'wood',
+      roughness: 0.78,
+      normalScale: 0.8,
+    }),
+    roofTile: makePBR('roof', 5, 4, {
+      color: 0x94989e,
+      fallbackHex: 0x5c6066,
+      noiseAmt: 16,
+      pattern: 'brick',
+      roughness: 0.84,
+      metalness: 0.08,
+      normalScale: 0.9,
+    }),
     darkSteel: new THREE.MeshStandardMaterial({
-      color: 0x262a30,
+      color: 0x2c3138,
       roughness: 0.44,
-      metalness: 0.74,
+      metalness: 0.68,
     }),
     warmTimber: new THREE.MeshStandardMaterial({
-      color: 0x5c3e26,
+      color: 0x7a5434,
       roughness: 0.72,
       metalness: 0.04,
     }),
     windowGlass: new THREE.MeshStandardMaterial({
-      color: 0x2c4254,
-      roughness: 0.12,
-      metalness: 0.55,
+      color: 0x3b5870,
+      roughness: 0.14,
+      metalness: 0.45,
     }),
   };
 }

@@ -39,24 +39,23 @@ const ColorGradingShader = {
 
     void main() {
       vec4 texel = texture2D(tDiffuse, vUv);
-      vec3 c = texel.rgb;
+      vec3 c = max(texel.rgb, vec3(0.0));
 
-      // Subtle S-curve contrast lift
-      c = (c - 0.5) * uContrast + 0.5;
-      c = max(c, vec3(0.0));
+      // Gamma-safe linear HDR contrast (NEVER subtract 0.5 in linear space — that crushes shadows black!)
+      c = pow(c, vec3(uContrast));
 
       // Saturation adjustment
       float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(luma), c, uSaturation);
 
       // Warm golden hour / sunrise-sunset lift OR cool night shadows
-      vec3 warmTint = vec3(1.0 + uWarmth * 1.4, 1.0 + uWarmth * 0.4, 1.0 - uWarmth * 1.2);
+      vec3 warmTint = vec3(1.0 + uWarmth * 1.15, 1.0 + uWarmth * 0.35, 1.0 - uWarmth * 0.95);
       vec3 nightTint = vec3(0.82, 0.90, 1.12);
       c *= mix(warmTint, nightTint, uNightAmount * 0.55);
 
       // Soft analog optical vignette
       vec2 centered = vUv - 0.5;
-      float vig = 1.0 - smoothstep(0.36, 0.85, length(centered)) * uVignette;
+      float vig = 1.0 - smoothstep(0.42, 0.92, length(centered)) * uVignette;
       c *= vig;
 
       gl_FragColor = vec4(max(c, vec3(0.0)), texel.a);
@@ -109,9 +108,9 @@ export class GameRenderer {
     // Half-res subtle UnrealBloomPass -> crisp glow ONLY on emissive lamps, sun glints, fireflies & headlights!
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2))),
-      0.26, // strength
-      0.42, // radius
-      0.88  // threshold (keeps daytime sky crisp without blowing out!)
+      0.16, // subtle strength (prevents bright morning sky washout!)
+      0.38, // radius
+      0.98  // high threshold so only true emissives & bright speculars bloom
     );
     composer.addPass(bloom);
 
@@ -132,18 +131,18 @@ export class GameRenderer {
     speedKmh = 0
   ): void {
     if (!this.gradePass || !this.bloomPass) return;
-    const presetSat = preset === 'warm_film' ? 1.12 : preset === 'cinematic_dusk' ? 0.96 : 1.02;
-    const presetContrast = preset === 'cinematic_dusk' ? 1.12 : preset === 'warm_film' ? 1.07 : 1.02;
-    const presetWarm = preset === 'warm_film' ? 0.055 : preset === 'cinematic_dusk' ? -0.025 : 0.0;
+    const presetSat = preset === 'warm_film' ? 1.08 : preset === 'cinematic_dusk' ? 0.96 : 1.0;
+    const presetContrast = preset === 'cinematic_dusk' ? 1.06 : preset === 'warm_film' ? 1.02 : 1.0;
+    const presetWarm = preset === 'warm_film' ? 0.04 : preset === 'cinematic_dusk' ? -0.02 : 0.0;
     const speedVig = Math.max(0, Math.min(1, (speedKmh - 85) / 80)) * 0.14;
 
-    this.gradePass.uniforms.uWarmth.value = presetWarm + golden * 0.075;
+    this.gradePass.uniforms.uWarmth.value = presetWarm + golden * 0.06;
     this.gradePass.uniforms.uNightAmount.value = 1.0 - daylight;
-    this.gradePass.uniforms.uSaturation.value = presetSat + golden * 0.10 - (1 - daylight) * 0.10;
-    this.gradePass.uniforms.uContrast.value = presetContrast + (1 - daylight) * 0.06;
-    this.gradePass.uniforms.uVignette.value = 0.20 + speedVig;
-    // Let bloom shine slightly brighter at dusk/night for emissive street lamps, headlights & fireflies!
-    this.bloomPass.strength = 0.20 + golden * 0.10 + (1 - daylight) * 0.22;
+    this.gradePass.uniforms.uSaturation.value = presetSat + golden * 0.08 - (1 - daylight) * 0.08;
+    this.gradePass.uniforms.uContrast.value = presetContrast + (1 - daylight) * 0.04;
+    this.gradePass.uniforms.uVignette.value = 0.16 + speedVig;
+    // Subtle emissive bloom at dusk/night, clean sky during bright daytime!
+    this.bloomPass.strength = 0.10 + golden * 0.08 + (1 - daylight) * 0.24;
   }
 
   public applyQuality(quality: GraphicsQuality, sunLight?: THREE.DirectionalLight): void {
