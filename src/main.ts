@@ -173,6 +173,10 @@ const pointerNdc = new THREE.Vector2();
 
 canvas.addEventListener('click', (e) => {
   const s = gameStore.getState();
+  if (input.lastClickWasDrag) {
+    input.lastClickWasDrag = false;
+    return;
+  }
   if (s.gameMode === 'playing' && s.controlMode === 'foot' && s.activeModal === 'none') {
     input.requestPointerLock();
     return;
@@ -338,15 +342,23 @@ input.onKeyDown((code) => {
     return;
   }
 
+  if (code === 'KeyR' && s.controlMode === 'driving') {
+    vehicle.resetCameraLook();
+    s.showToast('จัดมุมกล้องตรงด้านหน้าแล้ว');
+    return;
+  }
+
   if (code === 'KeyC' && s.controlMode === 'driving') {
     s.cycleCameraMode();
+    vehicle.resetCameraLook();
     const cm = gameStore.getState().cameraMode;
     s.showToast(
       cm === 'hood'
-        ? 'มุมมองในรถ (พวงมาลัย + จอมือถือ GPS)'
+        ? 'มุมมองในรถ (กระจกหลังซ้าย-ขวา-กลาง ใช้งานจริง!)'
         : cm === 'chase_far'
-        ? 'มุมกล้องระยะไกล'
-        : 'มุมกล้องตามหลัง'
+        ? 'มุมกล้องระยะไกล (ลากเมาส์หมุนรอบรถได้)'
+        : 'มุมกล้องตามหลัง (ลากเมาส์หมุนรอบรถได้)',
+      'ลากเมาส์/นิ้วหันซ้าย-ขวา · กด [R] รีเซ็ตมุมกล้อง'
     );
     return;
   }
@@ -540,6 +552,9 @@ function animate(): void {
     touchControls.render(gameStore.getState());
   }
 
+  if (state.gameMode === 'playing' && state.controlMode === 'driving' && state.cameraMode === 'hood' && state.activeModal !== 'garage') {
+    vehicle.renderMirrors(gameRenderer.renderer, scene, state.settings.graphics);
+  }
   gameRenderer.render();
 }
 

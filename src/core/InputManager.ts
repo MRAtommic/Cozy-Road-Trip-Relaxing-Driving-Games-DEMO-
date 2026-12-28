@@ -20,6 +20,15 @@ export class InputManager {
   private lastTouchX = 0;
   private lastTouchY = 0;
 
+  // Desktop Click-and-Drag Look (works even when Pointer Lock is off — e.g. Driving Mode & Cockpit Mirrors!)
+  private isMouseDragging = false;
+  private dragStartX = 0;
+  private dragStartY = 0;
+  private lastMouseX = 0;
+  private lastMouseY = 0;
+  public lastClickWasDrag = false;
+  public isActivelyLooking = false;
+
   constructor(private readonly domElement: HTMLElement) {
     this.isTouchDevice =
       'ontouchstart' in window ||
@@ -29,6 +38,8 @@ export class InputManager {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleBlur);
+    this.domElement.addEventListener('mousedown', this.handleMouseDown);
+    window.addEventListener('mouseup', this.handleMouseUp);
     document.addEventListener('mousemove', this.handleMouseMove);
     document.addEventListener('pointerlockchange', this.handlePointerLockChange);
 
@@ -97,10 +108,39 @@ export class InputManager {
     this.virtualBrake = 0;
   };
 
+  private handleMouseDown = (e: MouseEvent): void => {
+    if (e.button !== 0 && e.button !== 2) return;
+    this.isMouseDragging = true;
+    this.isActivelyLooking = true;
+    this.lastClickWasDrag = false;
+    this.dragStartX = e.clientX;
+    this.dragStartY = e.clientY;
+    this.lastMouseX = e.clientX;
+    this.lastMouseY = e.clientY;
+  };
+
+  private handleMouseUp = (): void => {
+    this.isMouseDragging = false;
+    this.isActivelyLooking = this.lookTouchId !== null;
+  };
+
   private handleMouseMove = (e: MouseEvent): void => {
     if (this.isPointerLocked) {
       this.mouseDeltaX += e.movementX;
       this.mouseDeltaY += e.movementY;
+      this.isActivelyLooking = true;
+      return;
+    }
+    if (this.isMouseDragging) {
+      const dx = e.clientX - this.lastMouseX;
+      const dy = e.clientY - this.lastMouseY;
+      this.lastMouseX = e.clientX;
+      this.lastMouseY = e.clientY;
+      if (Math.hypot(e.clientX - this.dragStartX, e.clientY - this.dragStartY) > 6) {
+        this.lastClickWasDrag = true;
+      }
+      this.mouseDeltaX += dx * 1.45;
+      this.mouseDeltaY += dy * 1.35;
     }
   };
 
@@ -114,6 +154,7 @@ export class InputManager {
     const t = e.changedTouches[0];
     if (!t) return;
     this.lookTouchId = t.identifier;
+    this.isActivelyLooking = true;
     this.lastTouchX = t.clientX;
     this.lastTouchY = t.clientY;
   };
@@ -140,6 +181,7 @@ export class InputManager {
     for (let i = 0; i < e.changedTouches.length; i++) {
       if (e.changedTouches[i].identifier === this.lookTouchId) {
         this.lookTouchId = null;
+        this.isActivelyLooking = this.isMouseDragging;
         break;
       }
     }

@@ -61,10 +61,20 @@ export class VehicleController {
   private rollVel = 0;
   private smoothTerrainPitch = 0;
 
-  // Dynamic Camera State
+  // Dynamic Camera & Free-Look State (Mouse Drag / Touch Drag Left-Right-Up-Down!)
   private camPosSmooth = new THREE.Vector3();
   private camLookSmooth = new THREE.Vector3();
   private cameraInitialized = false;
+  private lookYaw = 0; // + = look left, - = look right
+  private lookPitch = 0;
+  private lookIdleTimer = 0;
+
+  // Real-Time Working 3D Mirror Render Targets & Rear Camera
+  private mirrorLeftRT: THREE.WebGLRenderTarget;
+  private mirrorRightRT: THREE.WebGLRenderTarget;
+  private mirrorCenterRT: THREE.WebGLRenderTarget;
+  private mirrorCam = new THREE.PerspectiveCamera(58, 1.5, 0.25, 220);
+  private mirrorFrameIdx = 0;
 
   constructor(scene: THREE.Scene) {
     // Park cleanly under the sunlit carport facing the main road (-X)
@@ -73,8 +83,82 @@ export class VehicleController {
     this.root.add(this.chassisGroup);
     scene.add(this.root);
 
+    this.mirrorLeftRT = new THREE.WebGLRenderTarget(192, 128, { depthBuffer: true });
+    this.mirrorRightRT = new THREE.WebGLRenderTarget(192, 128, { depthBuffer: true });
+    this.mirrorCenterRT = new THREE.WebGLRenderTarget(320, 104, { depthBuffer: true });
+
     this.setupHeadlightSpots();
     this.loadVehicle(gameStore.getState().selectedVehicleId);
+  }
+
+  public resetCameraLook(): void {
+    this.lookYaw = 0;
+    this.lookPitch = 0;
+    this.lookIdleTimer = 0;
+  }
+
+  /**
+   * Renders live, real-world rear reflections onto the 3D Left Side Mirror, Right Side Mirror,
+   * and Center Rearview Mirror inside the vehicle cockpit!
+   */
+  public renderMirrors(
+    renderer: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    quality: 'low' | 'medium' | 'high'
+  ): void {
+    const rig = this.cockpitRig;
+    if (!rig || !rig.group.visible) return;
+
+    const prevRT = renderer.getRenderTarget();
+    const prevAutoUpdate = renderer.shadowMap.autoUpdate;
+    const prevRigVis = rig.group.visible;
+    const prevModelVis = this.activeModel ? this.activeModel.visible : false;
+
+    renderer.shadowMap.autoUpdate = false;
+    rig.group.visible = false;
+    // Hide own chassis briefly so rear-facing mirror cameras never get blocked by own cab/cargo!
+    if (this.activeModel) this.activeModel.visible = false;
+
+    const renderOne = (
+      rt: THREE.WebGLRenderTarget,
+      localPos: [number, number, number],
+      lookLocal: [number, number, number],
+      fov: number,
+      aspect: number
+    ) => {
+      this.mirrorCam.fov = fov;
+      this.mirrorCam.aspect = aspect;
+      this.mirrorCam.updateProjectionMatrix();
+      this.mirrorCam.position.set(localPos[0], localPos[1], localPos[2]).applyMatrix4(this.root.matrixWorld);
+      const target = new THREE.Vector3(lookLocal[0], lookLocal[1], lookLocal[2]).applyMatrix4(this.root.matrixWorld);
+      this.mirrorCam.lookAt(target);
+      renderer.setRenderTarget(rt);
+      renderer.clear();
+      renderer.render(scene, this.mirrorCam);
+    };
+
+    // Round-robin on low quality (mobile) -> updates 1 mirror/frame for silky FPS;
+    // All 3 mirrors render live every frame on medium/high!
+    const doAll = quality !== 'low';
+    const slot = this.mirrorFrameIdx++ % 3;
+    const rearY = this.activeSpec.isMoto ? 1.38 : Math.max(1.55, this.activeSpec.hoodCamLocal[1] + 0.08);
+    const sideX = this.activeSpec.isMoto ? 0.65 : 1.18;
+    const sideY = this.activeSpec.isMoto ? 1.26 : 1.28;
+
+    if (doAll || slot === 0) {
+      renderOne(this.mirrorLeftRT, [sideX, sideY, 0.45], [sideX + 1.8, sideY - 0.15, -24], 54, 192 / 128);
+    }
+    if (doAll || slot === 1) {
+      renderOne(this.mirrorRightRT, [-sideX, sideY, 0.45], [-sideX - 1.8, sideY - 0.15, -24], 54, 192 / 128);
+    }
+    if ((doAll || slot === 2) && !this.activeSpec.isMoto) {
+      renderOne(this.mirrorCenterRT, [0, rearY, -1.5], [0, rearY - 0.25, -30], 56, 320 / 104);
+    }
+
+    rig.group.visible = prevRigVis;
+    if (this.activeModel) this.activeModel.visible = prevModelVis;
+    renderer.setRenderTarget(prevRT);
+    renderer.shadowMap.autoUpdate = prevAutoUpdate;
   }
 
   private setupHeadlightSpots(): void {
@@ -132,6 +216,9 @@ export class VehicleController {
     }
     if (!this.cockpitGpsTexture) return;
     const rig = buildCockpitRig(this.activeSpec.isMoto, this.cockpitGpsTexture);
+    rig.mirrorLeftMat.map = this.mirrorLeftRT.texture;
+    rig.mirrorRightMat.map = this.mirrorRightRT.texture;
+    rig.mirrorCenterMat.map = this.mirrorCenterRT.texture;
     const [hx, hy, hz] = this.activeSpec.hoodCamLocal;
     rig.group.position.set(hx, hy, hz);
     rig.group.visible = false;
@@ -658,7 +745,7 @@ export class VehicleController {
         leftCityObjectiveDone: leftCity,
       });
 
-      this.updateCamera(dt, camera, state.cameraMode);
+      this.updateCamera(dt, input, camera, state.cameraMode);
     } else {
       this.cameraInitialized = false;
     }
@@ -666,19 +753,48 @@ export class VehicleController {
 
   private updateCamera(
     dt: number,
+    input: InputManager,
     camera: THREE.PerspectiveCamera,
     mode: 'chase' | 'chase_far' | 'hood'
   ): void {
     const spec = this.activeSpec;
-    const forward = new THREE.Vector3(Math.sin(this.root.rotation.y), 0, Math.cos(this.root.rotation.y));
+
+    // Free-look via Mouse Drag (desktop) or Touch Drag (mobile) in ALL driving cameras!
+    const mouse = input.consumeMouseDelta();
+    if (Math.abs(mouse.x) > 0.01 || Math.abs(mouse.y) > 0.01) {
+      const sens = 0.0028;
+      this.lookYaw -= mouse.x * sens;
+      this.lookPitch = THREE.MathUtils.clamp(this.lookPitch - mouse.y * sens, -0.58, 0.58);
+      if (mode === 'hood') {
+        // Inside cockpit: look left/right up to ±125° to check side mirrors & side windows!
+        this.lookYaw = THREE.MathUtils.clamp(this.lookYaw, -2.18, 2.18);
+      } else {
+        // Outside chase: full 360° orbit around vehicle!
+        while (this.lookYaw > Math.PI) this.lookYaw -= Math.PI * 2;
+        while (this.lookYaw < -Math.PI) this.lookYaw += Math.PI * 2;
+      }
+      this.lookIdleTimer = 0;
+    } else if (!input.isActivelyLooking) {
+      this.lookIdleTimer += dt;
+      // Gently return forward after 2.6s when cruising fast, or press [R] anytime to recenter immediately
+      if (this.lookIdleTimer > 2.6 && Math.abs(this.speed) > 6.5) {
+        this.lookYaw = THREE.MathUtils.lerp(this.lookYaw, 0, Math.min(1, dt * 1.4));
+        this.lookPitch = THREE.MathUtils.lerp(this.lookPitch, 0, Math.min(1, dt * 1.8));
+      }
+    }
 
     if (mode === 'hood') {
-      // Driver-Seat Cockpit View locked onto updated chassisGroup.matrixWorld -> ZERO shake, frames wheel + 3D GPS phone + road!
+      // Driver-Seat Cockpit View locked onto updated chassisGroup.matrixWorld -> ZERO shake, free-look left/right!
       const [hx, hy, hz] = spec.hoodCamLocal;
       const hoodPos = new THREE.Vector3(hx, hy, hz).applyMatrix4(this.chassisGroup.matrixWorld);
-      const hoodLook = new THREE.Vector3(hx + (spec.isMoto ? 0 : 0.04), hy - 0.19, hz + 12).applyMatrix4(
-        this.chassisGroup.matrixWorld
+      const localDir = new THREE.Vector3(
+        Math.sin(this.lookYaw) * Math.cos(this.lookPitch),
+        Math.sin(this.lookPitch) - 0.02,
+        Math.cos(this.lookYaw) * Math.cos(this.lookPitch)
       );
+      const hoodLook = new THREE.Vector3(hx, hy, hz)
+        .addScaledVector(localDir, 12)
+        .applyMatrix4(this.chassisGroup.matrixWorld);
       camera.position.copy(hoodPos);
       camera.lookAt(hoodLook);
       camera.fov = THREE.MathUtils.lerp(camera.fov, 66, Math.min(1, dt * 6));
@@ -686,23 +802,25 @@ export class VehicleController {
       return;
     }
 
-    // Dynamic chase camera with gentle cornering sway & speed-based pullback!
+    // Dynamic chase camera with gentle cornering sway, speed pullback & 360° free-look orbit!
     const speedNorm = Math.abs(this.speed) / spec.maxSpeedMs;
     const distMult = mode === 'chase_far' ? 1.28 : 1.0;
     const dist = (spec.chaseDist + speedNorm * 1.1) * distMult;
-    const height = spec.chaseHeight * (mode === 'chase_far' ? 1.14 : 1.0);
+    const height = spec.chaseHeight * (mode === 'chase_far' ? 1.14 : 1.0) - this.lookPitch * 2.4;
 
+    const orbitYaw = this.root.rotation.y + this.lookYaw;
+    const orbitFwd = new THREE.Vector3(Math.sin(orbitYaw), 0, Math.cos(orbitYaw));
     const sideSway = new THREE.Vector3(Math.cos(this.root.rotation.y), 0, -Math.sin(this.root.rotation.y))
-      .multiplyScalar(-this.yawRate * 0.55);
+      .multiplyScalar(-this.yawRate * 0.45 * Math.cos(this.lookYaw));
 
     const desiredPos = this.root.position
       .clone()
-      .addScaledVector(forward, -dist)
+      .addScaledVector(orbitFwd, -dist)
       .add(sideSway)
-      .add(new THREE.Vector3(0, height, 0));
+      .add(new THREE.Vector3(0, Math.max(1.0, height), 0));
     const desiredLook = this.root.position
       .clone()
-      .addScaledVector(forward, 5.5)
+      .addScaledVector(orbitFwd, 5.5)
       .add(new THREE.Vector3(0, 1.25, 0));
 
     if (!this.cameraInitialized) {
@@ -710,8 +828,8 @@ export class VehicleController {
       this.camLookSmooth.copy(desiredLook);
       this.cameraInitialized = true;
     } else {
-      this.camPosSmooth.lerp(desiredPos, Math.min(1, dt * 6.8));
-      this.camLookSmooth.lerp(desiredLook, Math.min(1, dt * 9.5));
+      this.camPosSmooth.lerp(desiredPos, Math.min(1, dt * 9.5));
+      this.camLookSmooth.lerp(desiredLook, Math.min(1, dt * 11.5));
     }
 
     camera.position.copy(this.camPosSmooth);

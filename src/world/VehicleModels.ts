@@ -301,14 +301,32 @@ export interface CockpitRig {
   group: THREE.Group;
   steeringPivot: THREE.Group;
   phoneScreenMesh: THREE.Mesh;
+  mirrorLeftMat: THREE.MeshBasicMaterial;
+  mirrorRightMat: THREE.MeshBasicMaterial;
+  mirrorCenterMat: THREE.MeshBasicMaterial;
   isMoto: boolean;
 }
 
 /**
+ * Helper: Creates a horizontally-flipped UV PlaneGeometry so a rear-facing RenderTarget
+ * behaves like a TRUE optical mirror (left behind = left side of mirror, right behind = right side!).
+ */
+function createMirrorPlaneGeo(w: number, h: number): THREE.PlaneGeometry {
+  const geo = new THREE.PlaneGeometry(w, h);
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setX(i, 1 - uv.getX(i));
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
+/**
  * Handcrafted 3D First-Person Driving Cockpit:
- * - Animated 3-Spoke Leather Steering Wheel (or Adventure Handlebars on Moto) that turns smoothly with steerAngle!
- * - Real 3D Dashboard Clamp Phone Holder with a Live Real-Time GPS CanvasTexture screen!
- * Anchored in driver-eye local coordinates (+Z forward, +Y up, +X center-console left for RHD Thai vehicle).
+ * - Animated 3-Spoke Leather Steering Wheel (or Adventure Handlebars on Moto)
+ * - Real 3D Dashboard Clamp Phone Holder with Live Real-Time GPS CanvasTexture
+ * - 3 TRUE Real-Time Working Mirrors (Left Side, Right Side, Center Rearview) powered by WebGLRenderTargets!
+ * Anchored in driver-eye local coordinates (+Z forward, +Y up, +X left for RHD Thai vehicle).
  */
 export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): CockpitRig {
   const group = new THREE.Group();
@@ -323,11 +341,16 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   const phoneBodyMat = new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.28, metalness: 0.75 });
   const screenMat = new THREE.MeshBasicMaterial({ map: gpsTexture, toneMapped: false });
 
+  // Dedicated real-time RenderTarget mirror materials (textures assigned by VehicleController!)
+  const mirrorLeftMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const mirrorRightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const mirrorCenterMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
   const steeringPivot = new THREE.Group();
   let phoneScreenMesh: THREE.Mesh;
 
   if (isMoto) {
-    // --- ADVENTURE MOTORCYCLE HANDLEBARS & BAR-MOUNTED GPS PHONE ---
+    // --- ADVENTURE MOTORCYCLE HANDLEBARS, BAR-MOUNTED GPS PHONE & LEFT/RIGHT BAR MIRRORS ---
     steeringPivot.position.set(0, -0.26, 0.42);
     group.add(steeringPivot);
 
@@ -344,6 +367,25 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
       const guard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.075, 0.02), accentMat);
       guard.position.set(sx, 0.01, 0.06);
       steeringPivot.add(guard);
+
+      // Left (+X) & Right (-X) Adventure Stalk Mirrors with live rear reflection!
+      const isLeft = sx > 0;
+      const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.007, 0.14, 8), clampMat);
+      stalk.position.set(sx * 0.85, 0.075, 0.02);
+      stalk.rotation.z = isLeft ? -0.25 : 0.25;
+      steeringPivot.add(stalk);
+
+      const mHousing = new THREE.Group();
+      mHousing.position.set(sx * 0.96, 0.155, 0.01);
+      mHousing.lookAt(0, 0.04, -0.42);
+      steeringPivot.add(mHousing);
+      mHousing.add(new THREE.Mesh(new THREE.BoxGeometry(0.118, 0.078, 0.016), clampMat));
+      const glass = new THREE.Mesh(
+        createMirrorPlaneGeo(0.106, 0.066),
+        isLeft ? mirrorLeftMat : mirrorRightMat
+      );
+      glass.position.z = 0.009;
+      mHousing.add(glass);
     }
 
     // Center handlebar clamp + vertical smartphone GPS mount
@@ -364,7 +406,15 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     phoneScreenMesh.name = 'CockpitPhoneScreen';
     phoneHolder.add(phoneScreenMesh);
 
-    return { group, steeringPivot, phoneScreenMesh, isMoto: true };
+    return {
+      group,
+      steeringPivot,
+      phoneScreenMesh,
+      mirrorLeftMat,
+      mirrorRightMat,
+      mirrorCenterMat,
+      isMoto: true,
+    };
   }
 
   // --- 4-WHEEL VEHICLE COCKPIT (DASHBOARD + ANIMATED STEERING WHEEL + 3D CLAMP PHONE MOUNT) ---
@@ -406,18 +456,56 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   ventStrip.position.set(0.52, -0.32, 0.41);
   group.add(ventStrip);
 
-  // Right A-Pillar & Subtle Rearview Mirror framing the cabin naturally
-  const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.72, 0.09), dashMat);
-  rightPillar.position.set(-0.46, 0.02, 0.56);
+  // Right A-Pillar & REAL WORKING Center Rearview Mirror framing the cabin naturally!
+  const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.72, 0.08), dashMat);
+  rightPillar.position.set(-0.52, 0.02, 0.56);
   rightPillar.rotation.x = 0.36;
   group.add(rightPillar);
 
+  // 1) REAL WORKING Center Rearview Mirror (กระจกมองหลังตรงกลาง — wide panoramic view behind vehicle!)
   const mirrorStem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.09, 8), clampMat);
-  mirrorStem.position.set(0.36, 0.27, 0.48);
+  mirrorStem.position.set(0.30, 0.255, 0.49);
   group.add(mirrorStem);
-  const mirrorHousing = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.025), dashMat);
-  mirrorHousing.position.set(0.36, 0.22, 0.46);
-  group.add(mirrorHousing);
+
+  const centerMirror = new THREE.Group();
+  centerMirror.position.set(0.30, 0.195, 0.475);
+  centerMirror.lookAt(0, 0, 0);
+  group.add(centerMirror);
+
+  centerMirror.add(new THREE.Mesh(new THREE.BoxGeometry(0.245, 0.082, 0.022), dashMat));
+  const cGlass = new THREE.Mesh(createMirrorPlaneGeo(0.228, 0.066), mirrorCenterMat);
+  cGlass.position.z = 0.012;
+  centerMirror.add(cGlass);
+
+  // 2) REAL WORKING Right Side Mirror (กระจกมองข้างขวา — driver side!)
+  const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.024, 0.032), dashMat);
+  rArm.position.set(-0.46, -0.072, 0.56);
+  group.add(rArm);
+
+  const rightMirror = new THREE.Group();
+  rightMirror.position.set(-0.415, -0.048, 0.545);
+  rightMirror.lookAt(0, 0, 0);
+  group.add(rightMirror);
+
+  rightMirror.add(new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.102, 0.024), dashMat));
+  const rGlass = new THREE.Mesh(createMirrorPlaneGeo(0.138, 0.086), mirrorRightMat);
+  rGlass.position.z = 0.013;
+  rightMirror.add(rGlass);
+
+  // 3) REAL WORKING Left Side Mirror (กระจกมองข้างซ้าย — passenger side, positioned cleanly inside FOV!)
+  const lArm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.024, 0.032), dashMat);
+  lArm.position.set(0.505, -0.062, 0.575);
+  group.add(lArm);
+
+  const leftMirror = new THREE.Group();
+  leftMirror.position.set(0.455, -0.038, 0.565);
+  leftMirror.lookAt(0, 0, 0);
+  group.add(leftMirror);
+
+  leftMirror.add(new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.102, 0.024), dashMat));
+  const lGlass = new THREE.Mesh(createMirrorPlaneGeo(0.138, 0.086), mirrorLeftMat);
+  lGlass.position.z = 0.013;
+  leftMirror.add(lGlass);
 
   // 2. Steering Column + Animated 3-Spoke Leather Steering Wheel
   // Tilt shaft down & forward (+Z) into dashboard, and tilt wheel top forward (+0.34 rad around +X) like a real car!
@@ -507,5 +595,13 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   phoneScreenMesh.name = 'CockpitPhoneScreen';
   phoneCradle.add(phoneScreenMesh);
 
-  return { group, steeringPivot, phoneScreenMesh, isMoto: false };
+  return {
+    group,
+    steeringPivot,
+    phoneScreenMesh,
+    mirrorLeftMat,
+    mirrorRightMat,
+    mirrorCenterMat,
+    isMoto: false,
+  };
 }
