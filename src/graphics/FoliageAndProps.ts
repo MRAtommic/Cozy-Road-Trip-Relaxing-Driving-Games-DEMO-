@@ -337,6 +337,7 @@ function makeLightPoolTexture(): THREE.CanvasTexture {
 
 export interface WorldEnhancementsHandle {
   group: THREE.Group;
+  colliders: THREE.Box3[];
   update: (elapsed: number, isNight: boolean) => void;
 }
 
@@ -346,6 +347,7 @@ export interface WorldEnhancementsHandle {
  */
 export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhancementsHandle {
   const group = new THREE.Group();
+  const colliders: THREE.Box3[] = [];
   const isMobile =
     typeof window !== 'undefined' &&
     (window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)').matches);
@@ -592,9 +594,20 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
     group.add(pole, sign);
   }
 
-  // Thai Roadside Wooden Resting Sala Pavilions (Rest Stop edge + Coastal promenade!)
-  group.add(buildThaiRoadsideSala(getRoadCenterX(360) - 12.5, 360, Math.PI / 2, mats));
-  group.add(buildThaiRoadsideSala(getRoadCenterX(1380) + 12.5, 1380, -Math.PI / 2, mats));
+  // Thai Roadside Wooden Resting Sala Pavilions (Rest Stop edge + Coastal promenade!) + solid colliders!
+  for (const [sx, sz, sRot] of [
+    [getRoadCenterX(360) - 12.5, 360, Math.PI / 2],
+    [getRoadCenterX(1380) + 12.5, 1380, -Math.PI / 2],
+  ] as Array<[number, number, number]>) {
+    group.add(buildThaiRoadsideSala(sx, sz, sRot, mats));
+    const sy = getTerrainHeight(sx, sz);
+    colliders.push(
+      new THREE.Box3(
+        new THREE.Vector3(sx - 2.1, sy, sz - 2.1),
+        new THREE.Vector3(sx + 2.1, sy + 4.0, sz + 2.1)
+      )
+    );
+  }
 
   // Procedural Wooden Coastal Pier extending over the animated Water Shader Ocean + Thai Long-Tail Boat!
   group.add(buildCoastalWoodenPier(1450, mats));
@@ -717,5 +730,5 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
     boat.rotation.x = Math.cos(elapsed * 0.9) * 0.025;
   };
 
-  return { group, update };
+  return { group, colliders, update };
 }

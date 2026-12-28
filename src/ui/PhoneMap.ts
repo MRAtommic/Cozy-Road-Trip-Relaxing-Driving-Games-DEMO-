@@ -12,10 +12,13 @@ export interface MapDestination {
 export const MAP_DESTINATIONS: MapDestination[] = [
   { id: 'home', name: 'บ้านพักชานเมือง', shortName: 'บ้านพัก', x: 14, z: 4, color: '#c85a32' },
   { id: 'minimart', name: 'มินิมาร์ท ชานเมือง', shortName: 'มินิมาร์ท', x: -10, z: 36, color: '#1e563b' },
+  { id: 'market', name: 'ตลาดสดชาวบ้าน กม.2', shortName: 'ตลาดสด', x: getRoadCenterX(275) + 16, z: 275, color: '#b83226' },
   { id: 'gas', name: 'ปั๊มน้ำมัน ทางหลวง 104', shortName: 'ปั๊มน้ำมัน', x: getRoadCenterX(430) + 16, z: 430, color: '#d48a28' },
   { id: 'temple', name: 'วัดผาสนธรรมาราม (องค์พระใหญ่)', shortName: 'วัด & พระใหญ่', x: getRoadCenterX(555) + 22, z: 555, color: '#cfa12b' },
   { id: 'mountain', name: 'จุดชมวิวผาสน (ยอดเขา)', shortName: 'จุดชมวิวผาสน', x: getRoadCenterX(865) - 15, z: 865, color: '#3b6b4c' },
-  { id: 'lighthouse', name: 'แหลมประภาคาร หาดทางไกล', shortName: 'หาด & ประภาคาร', x: getRoadCenterX(1560) + 16, z: 1560, color: '#2b6f8c' },
+  { id: 'pier', name: 'ท่าเรือตกปลา หาดทางไกล', shortName: 'ท่าเรือตกปลา', x: getRoadCenterX(1450) + 46, z: 1450, color: '#247ba0' },
+  { id: 'lighthouse', name: 'แหลมประภาคาร หาดทางไกล', shortName: 'ประภาคาร', x: getRoadCenterX(1560) + 16, z: 1560, color: '#2b6f8c' },
+  { id: 'sunset_bay', name: 'แหลมชมตะวัน อ่าวใต้ (3.4 กม.)', shortName: 'อ่าวใต้ 3.4 กม.', x: getRoadCenterX(3150) + 16, z: 3150, color: '#9c3c22' },
 ];
 
 export interface NavPin {
@@ -130,9 +133,9 @@ export class PhoneGPSController {
     const [ox2, oy2] = toLocal(400, 1900);
     ctx.fillRect(ox1, oy2, ox2 - ox1, oy1 - oy2);
 
-    // Draw Highway 104 road ribbon
+    // Draw Highway 104 road ribbon (full 3.4 km!)
     ctx.beginPath();
-    for (let z = -80; z <= 1720; z += 18) {
+    for (let z = -80; z <= 3400; z += 28) {
       const [rx, ry] = toLocal(getRoadCenterX(z), z);
       if (z === -80) ctx.moveTo(rx, ry);
       else ctx.lineTo(rx, ry);
@@ -239,9 +242,9 @@ export class PhoneGPSController {
     const [ox2, oy2] = toLocal(400, 1900);
     ctx.fillRect(ox1, oy2, ox2 - ox1, oy1 - oy2);
 
-    // Highway 104 road ribbon
+    // Highway 104 road ribbon (full 3.4 km!)
     ctx.beginPath();
-    for (let z = -80; z <= 1720; z += 18) {
+    for (let z = -80; z <= 3400; z += 28) {
       const [rx, ry] = toLocal(getRoadCenterX(z), z);
       if (z === -80) ctx.moveTo(rx, ry);
       else ctx.lineTo(rx, ry);
@@ -385,9 +388,9 @@ export class PhoneGPSController {
     ctx.fillText('โซนภูเขาป่าสน', 16, mTop + 26);
     ctx.fillText('โซนเมืองชานเมือง', 16, h - 30);
 
-    // Full Highway 104 centerline
+    // Full Highway 104 centerline (3.4 km!)
     ctx.beginPath();
-    for (let z = -80; z <= 1720; z += 14) {
+    for (let z = -80; z <= 3400; z += 24) {
       const [rx, ry] = this.worldToFullCanvas(getRoadCenterX(z), z);
       if (z === -80) ctx.moveTo(rx, ry);
       else ctx.lineTo(rx, ry);

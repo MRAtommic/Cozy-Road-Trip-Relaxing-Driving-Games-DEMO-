@@ -8,9 +8,15 @@ interface NPCCar {
   headlights: THREE.MeshStandardMaterial;
   taillights: THREE.MeshStandardMaterial;
   z: number;
-  dir: 1 | -1; // +1 = northbound (left lane -2.7m), -1 = southbound (right lane +2.7m)
+  x: number;
+  y: number;
+  dir: 1 | -1; // +1 = northbound (left lane -2.75m), -1 = southbound (right lane +2.75m)
   baseSpeed: number;
   currentSpeed: number;
+  crashed: boolean;
+  crashTimer: number;
+  driverName: string;
+  angryRig: CharacterInstance;
 }
 
 export interface NPCPedestrian {
@@ -159,13 +165,51 @@ function buildNPCPedestrianMesh(shirtColor: number, pantsColor: number, hatColor
 
 export class NPCManager {
   public readonly group = new THREE.Group();
-  private readonly cars: NPCCar[] = [];
+  public readonly cars: NPCCar[] = [];
   public readonly pedestrians: NPCPedestrian[] = [];
+
+  private static readonly DRIVER_NAMES = [
+    'พี่เอก (กระบะซิ่ง)',
+    'ลุงมานพ',
+    'คุณกอล์ฟ',
+    'เจ๊หมวย',
+    'น้าศักดิ์',
+    'น้องภูมิ',
+  ];
+
+  private static readonly RAGE_LINES = [
+    'เห้ย!! ขับรถภาษาอะไรวะ ชนเต็มแรงเลย ดูทางหน่อยสิเพ่!',
+    'โอ๊ยยย รถเพิ่งล้างมาแท้ๆ ประกันอยู่ไหน เอาออกมาคุยกันเลยนะ!',
+    'รีบไปไหนครับพี่!! ไฟเลี้ยวมีไม่เปิด ชนซะท้ายยุบหมดแล้ว!',
+    'ขับดีๆ หน่อยดิวะ! บนถนนมีแต่รถตัวเองหรือไงเนี่ย!',
+    'เห้ยๆ ลงมาคุยกันก่อน! ค่าซ่อมกันชน ฿200 เท่านั้นแหละ!',
+  ];
 
   constructor(scene: THREE.Scene) {
     scene.add(this.group);
     this.spawnTrafficCars();
     this.spawnPedestrians();
+  }
+
+  public triggerCarCrash(carIdx: number): { driverName: string; text: string; cost: number; npcCarIndex: number } {
+    const car = this.cars[carIdx];
+    car.crashed = true;
+    car.currentSpeed = 0;
+    car.crashTimer = 0;
+    const text = NPCManager.RAGE_LINES[Math.floor(Math.random() * NPCManager.RAGE_LINES.length)];
+    return {
+      driverName: car.driverName,
+      text,
+      cost: 200,
+      npcCarIndex: carIdx,
+    };
+  }
+
+  public calmCar(carIdx: number): void {
+    const car = this.cars[carIdx];
+    if (!car) return;
+    car.crashed = false;
+    car.angryRig.root.visible = false;
   }
 
   private spawnTrafficCars(): void {
@@ -178,19 +222,38 @@ export class NPCManager {
       { z: 1020, dir: -1, color: 0xc29b4a, suv: false, speed: 12.0 },
       { z: 1320, dir: 1, color: 0x385c75, suv: false, speed: 14.0 },
       { z: 1580, dir: -1, color: 0xe2dfd7, suv: true, speed: 13.5 },
+      { z: 1920, dir: 1, color: 0x9c4632, suv: false, speed: 13.5 },
+      { z: 2240, dir: -1, color: 0x3b6e58, suv: true, speed: 12.5 },
+      { z: 2560, dir: 1, color: 0x454a54, suv: false, speed: 14.0 },
+      { z: 2880, dir: -1, color: 0xd1a33f, suv: true, speed: 13.0 },
+      { z: 3120, dir: 1, color: 0x2c5678, suv: false, speed: 12.0 },
     ];
 
-    for (const cfg of carConfigs) {
+    carConfigs.forEach((cfg, idx) => {
       const built = buildLightweightNPCCar(cfg.color, cfg.suv);
       this.group.add(built.mesh);
+      const angryRig = createRiggedCharacter({
+        jacketColor: idx % 2 === 0 ? 0xa63228 : 0x2e4a66,
+        pantsColor: 0x24282e,
+        showBackpack: false,
+      });
+      angryRig.root.visible = false;
+      this.group.add(angryRig.root);
+
       this.cars.push({
         ...built,
         z: cfg.z,
+        x: getRoadCenterX(cfg.z) + (cfg.dir === 1 ? -2.75 : 2.75),
+        y: getRoadElevation(cfg.z),
         dir: cfg.dir,
         baseSpeed: cfg.speed,
         currentSpeed: cfg.speed,
+        crashed: false,
+        crashTimer: 0,
+        driverName: NPCManager.DRIVER_NAMES[idx % NPCManager.DRIVER_NAMES.length],
+        angryRig,
       });
-    }
+    });
   }
 
   private spawnPedestrians(): void {
@@ -343,7 +406,51 @@ export class NPCManager {
         hat: 0xeae2d0,
         lines: [
           'ยินดีต้อนรับสู่แหลมประภาคาร หาดทางไกล! ขับรถมาไกลเหนื่อยไหมครับ?',
-          'ช่วงเย็นลองกด [T] เปลี่ยนเป็นตอนพระอาทิตย์ตกดูนะ แสงสะท้อนน้ำทะเลตรงนี้สวยจับใจเลย!',
+          'เดินออกไปปลายท่าเรือไม้ กม.14.5 กด [E] ตกปลากันได้เลยนะ! ปลากะพง/ปูม้าขายได้เงินจริง!',
+        ],
+      },
+      {
+        id: 'npc_market_somtum',
+        name: 'ป้าแดง',
+        role: 'แม่ค้าส้มตำ ตลาดสดชาวบ้าน',
+        x: getRoadCenterX(275) + 15.5,
+        z: 271,
+        axis: 'none',
+        range: 0,
+        shirt: 0xc9426f,
+        pants: 0x33363b,
+        lines: [
+          'แซ่บ ๆ จ้า! ส้มตำปูปลาร้าไก่ย่างร้อน ๆ ข้าวเหนียวมะม่วง น้ำมะพร้าวสด กด [E] เลือกซื้อได้เลยลูก!',
+          'เลยไปข้างป้ายเขียวรับงานขับรถส่งของได้ด้วยนะ เที่ยวนึงได้หลายร้อยเลย!',
+        ],
+      },
+      {
+        id: 'npc_market_fruit',
+        name: 'เฮียชัย',
+        role: 'แผงผลไม้สด & ส่งของด่วน',
+        x: getRoadCenterX(275) + 15.5,
+        z: 285,
+        axis: 'none',
+        range: 0,
+        shirt: 0x1e6b48,
+        pants: 0x2b2d30,
+        lines: [
+          'ทุเรียนหมอนทองคัดเกรดหวานมัน! หรือถ้าอยากหาค่าน้ำมัน แวะรับงานส่งของตรงป้ายเขียวได้เลยครับ!',
+          'ขับระวังรถสวนทางด้วยนะ ชนท้ายเขาระวังเจ้าของรถลงมาด่าเอาเน้อ!',
+        ],
+      },
+      {
+        id: 'npc_sunset_bay',
+        name: 'ก้อย',
+        role: 'นักท่องเที่ยว แหลมชมตะวัน',
+        x: getRoadCenterX(3150) + 15.0,
+        z: 3148,
+        axis: 'none',
+        range: 0,
+        shirt: 0xd48a28,
+        pants: 0x2b3642,
+        lines: [
+          'ขับมาถึงสุดทาง 3.4 กม. แล้วเหรอคะ! ตรงนี้ลมทะเลเย็นมาก เหมาะกางเต็นท์ [B] ชมพระอาทิตย์ตกที่สุดเลย!',
         ],
       },
     ];
@@ -381,14 +488,36 @@ export class NPCManager {
     playerCarPos: THREE.Vector3,
     isNight: boolean
   ): void {
-    // 1. Update NPC Traffic Vehicles along the exact curved 4-zone highway spline
+    // 1. Update NPC Traffic Vehicles along the exact curved 3.4 km highway spline
     for (const car of this.cars) {
       const laneOffset = car.dir === 1 ? -2.75 : 2.75;
+      if (car.crashed) {
+        car.crashTimer += dt;
+        const blink = Math.floor(car.crashTimer * 5) % 2 === 0;
+        car.taillights.emissiveIntensity = blink ? 5.0 : 0.4;
+        car.headlights.emissiveIntensity = blink ? 3.5 : 0.35;
+
+        // Angry NPC Driver stands right outside door facing the player!
+        const dPos = new THREE.Vector3(car.x - car.dir * 1.65, car.y, car.z);
+        car.angryRig.root.visible = true;
+        car.angryRig.root.position.copy(dPos);
+        car.angryRig.root.lookAt(playerCarPos.x, car.y, playerCarPos.z);
+        car.angryRig.setAction('Carry', 1.6); // energetic frustrated gesture!
+        car.angryRig.update(dt);
+
+        // If player flees > 48m away, calm down and resume normal traffic
+        if (Math.hypot(playerCarPos.x - car.x, playerCarPos.z - car.z) > 48) {
+          car.crashed = false;
+          car.angryRig.root.visible = false;
+        }
+        continue;
+      }
+
       const roadX = getRoadCenterX(car.z);
       const curX = roadX + laneOffset;
       const dzToPlayer = (playerCarPos.z - car.z) * car.dir;
       const dxToPlayer = Math.abs(playerCarPos.x - curX);
-      const blockedByPlayer = dzToPlayer > 0 && dzToPlayer < 16 && dxToPlayer < 3.6;
+      const blockedByPlayer = dzToPlayer > 0 && dzToPlayer < 12 && dxToPlayer < 3.0;
 
       let blockedByNpc = false;
       for (const other of this.cars) {
@@ -404,13 +533,15 @@ export class NPCManager {
       car.currentSpeed = THREE.MathUtils.lerp(car.currentSpeed, targetSpeed, Math.min(1, dt * 4.5));
       car.z += car.dir * car.currentSpeed * dt;
 
-      if (car.z > 1680) car.z = -60;
-      if (car.z < -65) car.z = 1675;
+      if (car.z > 3320) car.z = -60;
+      if (car.z < -65) car.z = 3315;
 
       const nx = getRoadCenterX(car.z) + laneOffset;
       const ny = getRoadElevation(car.z) + 0.04;
       const tangent = getRoadTangent(car.z).multiplyScalar(car.dir);
 
+      car.x = nx;
+      car.y = ny;
       car.mesh.position.set(nx, ny, car.z);
       car.mesh.lookAt(nx + tangent.x * 5, ny + tangent.y * 5, car.z + tangent.z * 5);
 

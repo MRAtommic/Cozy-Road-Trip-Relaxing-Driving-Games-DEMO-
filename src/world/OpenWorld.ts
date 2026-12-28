@@ -3,6 +3,7 @@ import { PBRMaterialSet } from './Textures';
 import { spawnModel } from './ModelLibrary';
 import { buildInstancedTrees } from './Trees';
 import { buildThaiTempleComplex, buildTraditionalThaiHouse } from './ThaiLandmarks';
+import { buildSouthernSunsetBay, buildThaiVillageMarket } from './ThaiMarketAndBay';
 import { createWaterShaderMaterial } from '../graphics/WaterShader';
 import { displaceRockGeometry } from '../graphics/Noise';
 import {
@@ -15,7 +16,7 @@ import {
 
 export interface WorldHotspot {
   id: string;
-  type: 'shop' | 'fuel' | 'landmark' | 'garage';
+  type: 'shop' | 'market' | 'fuel' | 'landmark' | 'garage' | 'job' | 'fish' | 'fortune';
   position: THREE.Vector3;
   radius: number;
   label: string;
@@ -65,7 +66,7 @@ function buildCurvedHighwayRibbon(mats: PBRMaterialSet): THREE.Group {
   const g = new THREE.Group();
   const zStart = 210;
   const zEnd = WORLD_Z_MAX;
-  const steps = 280;
+  const steps = 460;
 
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -190,9 +191,9 @@ function buildSculptedTerrain(): THREE.Mesh {
   const isMobile =
     typeof window !== 'undefined' &&
     (window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)').matches);
-  const widthX = 540;
-  const depthZ = 1660;
-  const geo = new THREE.PlaneGeometry(widthX, depthZ, isMobile ? 56 : 96, isMobile ? 100 : 180);
+  const widthX = 560;
+  const depthZ = 3360;
+  const geo = new THREE.PlaneGeometry(widthX, depthZ, isMobile ? 56 : 96, isMobile ? 120 : 220);
   geo.rotateX(-Math.PI / 2);
 
   const pos = geo.attributes.position;
@@ -467,10 +468,10 @@ function buildCoastalLighthouseAndOcean(
     foamEdgeX: 38.0,
     isPond: false,
   });
-  const oceanGeo = new THREE.PlaneGeometry(760, 1150, 48, 64);
+  const oceanGeo = new THREE.PlaneGeometry(780, 2850, 48, 92);
   oceanGeo.rotateX(-Math.PI / 2);
   const oceanMesh = new THREE.Mesh(oceanGeo, oceanShader.material);
-  oceanMesh.position.set(390, -0.35, 1600);
+  oceanMesh.position.set(390, -0.35, 2450);
   g.add(oceanMesh);
 
   // Noise-Displaced Limestone Sea Stacks rising dramatically out of the ocean!
@@ -632,17 +633,38 @@ export function buildOpenWorld(mats: PBRMaterialSet): OpenWorldResult {
   // 2. Sculpted Multi-Zone 3D Terrain (Valley -> Pine Mountains -> Sandy Coast)
   group.add(buildSculptedTerrain());
 
-  // 3. Zone 2: Gas Station & Rest Stop + Traditional Countryside Thai House + Thai Temple & Golden Buddha!
+  // 3. Zone 2: Thai Village Fresh Market + Gas Station + Traditional House + Thai Temple & Fortune Stick!
+  farGroup.add(buildThaiVillageMarket(mats, colliders, hotspots));
   farGroup.add(buildGasStationRestStop(mats, colliders, hotspots));
   farGroup.add(buildTraditionalThaiHouse(getRoadCenterX(310) - 22, 310, 1, mats, colliders));
   farGroup.add(buildThaiTempleComplex(mats, colliders, hotspots));
 
+  hotspots.push({
+    id: 'temple_fortune',
+    type: 'fortune',
+    position: new THREE.Vector3(getRoadCenterX(555) + 21, getRoadElevation(555), 560),
+    radius: 6.5,
+    label: 'เสี่ยงเซียมซี วัดผาสนธรรมาราม',
+    sublabel: 'เขย่ากระบอกไม้ไผ่ดูดวงการเดินทาง',
+  });
+
   // 4. Zone 3: Pine Mountain Overlook Landmark
   farGroup.add(buildMountainOverlook(mats, hotspots));
 
-  // 5. Zone 4: Reflective Ocean & Coastal Lighthouse Landmark
+  // 5. Zone 4: Reflective Ocean, Fishing Pier & Coastal Lighthouse Landmark
   const coast = buildCoastalLighthouseAndOcean(mats, colliders, hotspots);
   farGroup.add(coast.group);
+  hotspots.push({
+    id: 'pier_fishing',
+    type: 'fish',
+    position: new THREE.Vector3(getRoadCenterX(1450) + 52, 1.15, 1450),
+    radius: 7.5,
+    label: 'ตกปลาทะเลที่ปลายท่าเรือไม้',
+    sublabel: 'จับปลากะพง/ปลาเก๋า/ปูม้า ขายรับเงิน ฿!',
+  });
+
+  // 6. Zone 5 Extended Southern Coastal Bay (3.4 km Total Highway!)
+  farGroup.add(buildSouthernSunsetBay(mats, colliders, hotspots));
 
   // 6. FAST INSTANCED PINE FOREST & VALLEY TREES (Zero lag, replaces 913MB pine_tree_01!)
   const pines: Array<{ x: number; y: number; z: number; s: number }> = [];
@@ -659,10 +681,10 @@ export function buildOpenWorld(mats: PBRMaterialSet): OpenWorldResult {
     }
   }
   const coastalTrees: Array<{ x: number; y: number; z: number; s: number }> = [];
-  for (let z = 1220; z <= 1680; z += 48) {
+  for (let z = 1220; z <= 3260; z += 56) {
     const rx = getRoadCenterX(z);
     const tx = rx - 14 - (z % 8);
-    coastalTrees.push({ x: tx, y: getTerrainHeight(tx, z) - 0.1, z, s: 1.2 });
+    coastalTrees.push({ x: tx, y: getTerrainHeight(tx, z) - 0.1, z, s: 1.25 });
   }
   group.add(buildInstancedTrees(pines, coastalTrees));
 

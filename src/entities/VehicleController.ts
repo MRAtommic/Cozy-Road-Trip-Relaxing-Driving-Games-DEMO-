@@ -14,6 +14,8 @@ import {
 } from '../world/VehicleModels';
 import { createVolumetricConeMaterial } from '../graphics/VolumetricLight';
 import { drawInstrumentCluster, getInteriorPBRSet } from '../graphics/InteriorPBR';
+import { NPCManager } from './NPCManager';
+import { AudioEngine } from '../core/AudioEngine';
 
 const GEAR_SPEED_THRESHOLDS = [0, 7.2, 13.8, 21.5, 30.5, 50.0]; // m/s per gear 1..5
 const GEAR_TORQUE_MULT = [0, 1.55, 1.18, 0.94, 0.76, 0.62];
@@ -69,6 +71,8 @@ export class VehicleController {
   private lookYaw = 0; // + = look left, - = look right
   private lookPitch = 0;
   private lookIdleTimer = 0;
+  private crashShake = 0;
+  private crashCooldown = 0;
 
   // Real-Time Working 3D Mirror Render Targets & Rear Camera
   private mirrorLeftRT: THREE.WebGLRenderTarget;
@@ -492,10 +496,14 @@ export class VehicleController {
     isDriving: boolean,
     colliders: THREE.Box3[],
     hotspots: WorldHotspot[],
-    camera: THREE.PerspectiveCamera
+    camera: THREE.PerspectiveCamera,
+    npcManager?: NPCManager,
+    audio?: AudioEngine
   ): void {
     const state = gameStore.getState();
     const spec = this.activeSpec;
+    if (this.crashCooldown > 0) this.crashCooldown = Math.max(0, this.crashCooldown - dt);
+    if (this.crashShake > 0) this.crashShake = Math.max(0, this.crashShake - dt * 3.8);
 
     let throttle = 0;
     let brakeInput = 0;
@@ -646,17 +654,53 @@ export class VehicleController {
     );
     for (const col of colliders) {
       if (truckBox.intersectsBox(col)) {
+        const impact = Math.hypot(this.velX, this.velZ);
         const center = col.getCenter(new THREE.Vector3());
         const pushX = this.root.position.x - center.x;
         const pushZ = this.root.position.z - center.z;
         const pushLen = Math.hypot(pushX, pushZ) || 1;
         this.root.position.copy(prevPos);
-        this.root.position.x += (pushX / pushLen) * 0.08;
-        this.root.position.z += (pushZ / pushLen) * 0.08;
-        this.velX *= -0.18;
-        this.velZ *= -0.18;
-        this.speed *= -0.18;
+        this.root.position.x += (pushX / pushLen) * 0.14;
+        this.root.position.z += (pushZ / pushLen) * 0.14;
+        this.velX *= -0.28;
+        this.velZ *= -0.28;
+        this.speed *= -0.28;
+        if (impact > 2.8 && this.crashCooldown <= 0) {
+          this.crashCooldown = 0.6;
+          this.crashShake = Math.min(1.0, impact / 14);
+          audio?.playCrash(this.crashShake);
+        }
         break;
+      }
+    }
+
+    // Solid Vehicle-vs-NPC-Car Physics Collision + Angry Thai Driver Road-Rage Event!
+    if (npcManager && isDriving) {
+      for (let i = 0; i < npcManager.cars.length; i++) {
+        const npc = npcManager.cars[i];
+        const dx = this.root.position.x - npc.x;
+        const dz = this.root.position.z - npc.z;
+        const dy = Math.abs(this.root.position.y - npc.y);
+        if (dy < 2.2 && Math.abs(dx) < 2.15 && Math.abs(dz) < 4.15) {
+          const dist = Math.hypot(dx, dz) || 1;
+          const nx = dx / dist;
+          const nz = dz / dist;
+          this.root.position.x += nx * 0.48;
+          this.root.position.z += nz * 0.48;
+          const impact = Math.max(4.0, Math.hypot(this.velX, this.velZ));
+          this.velX = nx * impact * 0.35;
+          this.velZ = nz * impact * 0.35;
+          this.speed *= -0.25;
+
+          if (this.crashCooldown <= 0) {
+            this.crashCooldown = 1.6;
+            this.crashShake = Math.min(1.0, impact / 12);
+            audio?.playCrash(1.0);
+            const crashInfo = npcManager.triggerCarCrash(i);
+            gameStore.getState().setCrash(crashInfo);
+          }
+          break;
+        }
       }
     }
 
@@ -823,6 +867,10 @@ export class VehicleController {
       // Driver-Seat Cockpit View locked onto updated chassisGroup.matrixWorld -> ZERO shake, free-look left/right!
       const [hx, hy, hz] = spec.hoodCamLocal;
       const hoodPos = new THREE.Vector3(hx, hy, hz).applyMatrix4(this.chassisGroup.matrixWorld);
+      if (this.crashShake > 0.01) {
+        hoodPos.x += (Math.random() - 0.5) * 0.14 * this.crashShake;
+        hoodPos.y += (Math.random() - 0.5) * 0.14 * this.crashShake;
+      }
       const localDir = new THREE.Vector3(
         Math.sin(this.lookYaw) * Math.cos(this.lookPitch),
         Math.sin(this.lookPitch) - 0.02,
@@ -869,6 +917,10 @@ export class VehicleController {
     }
 
     camera.position.copy(this.camPosSmooth);
+    if (this.crashShake > 0.01) {
+      camera.position.x += (Math.random() - 0.5) * 0.25 * this.crashShake;
+      camera.position.y += (Math.random() - 0.5) * 0.25 * this.crashShake;
+    }
     camera.lookAt(this.camLookSmooth);
 
     const targetFov = 56 + speedNorm * 13;

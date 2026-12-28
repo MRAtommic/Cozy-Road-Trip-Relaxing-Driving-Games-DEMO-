@@ -5,7 +5,7 @@ export type ControlMode = 'foot' | 'driving';
 export type FootCameraMode = 'first' | 'third';
 export type VehicleCameraMode = 'chase' | 'chase_far' | 'hood';
 export type VehicleId = 'pickup' | 'campervan' | 'sedan' | 'van' | 'moto';
-export type ActiveModal = 'none' | 'shop' | 'inventory' | 'phone' | 'settings' | 'garage' | 'cook';
+export type ActiveModal = 'none' | 'shop' | 'market' | 'inventory' | 'phone' | 'settings' | 'garage' | 'cook';
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type ColorPreset = 'natural' | 'warm_film' | 'cinematic_dusk';
 export type PaintFinish = 'gloss' | 'metallic' | 'matte';
@@ -253,6 +253,31 @@ export interface ToastNotice {
   subtitle?: string;
 }
 
+export const MARKET_CATALOG: ShopItemDef[] = [
+  { id: 'somtum_kai', name: 'ส้มตำปูปลาร้า + ไก่ย่างวิเชียร', category: 'food', desc: '+48 ความอิ่ม · แซ่บถึงใจ', price: 65, hungerGain: 48 },
+  { id: 'mango_rice', name: 'ข้าวเหนียวมะม่วงสุกหอม', category: 'food', desc: '+32 ความอิ่ม, +18 สดชื่น', price: 50, hungerGain: 32, energyGain: 18 },
+  { id: 'coconut_fresh', name: 'น้ำมะพร้าวอ่อนสดทั้งลูก', category: 'drink', desc: '+45 น้ำดื่ม, +12 สดชื่น', price: 35, thirstGain: 45, energyGain: 12 },
+  { id: 'thai_tea', name: 'ชาไทยเย็นหวานมัน', category: 'drink', desc: '+28 น้ำดื่ม, +28 สดชื่น', price: 30, thirstGain: 28, energyGain: 28 },
+  { id: 'durian_pack', name: 'ทุเรียนหมอนทองคัดเกรด', category: 'food', desc: '+60 ความอิ่ม, +25 สดชื่น', price: 180, hungerGain: 60, energyGain: 25 },
+  { id: 'thai_dessert', name: 'ขนมไทยรวม (ทองหยิบ ทองหยอด)', category: 'food', desc: '+24 ความอิ่ม, +14 สดชื่น', price: 45, hungerGain: 24, energyGain: 14 },
+];
+
+export interface ActiveDeliveryJob {
+  id: string;
+  parcelName: string;
+  destLabel: string;
+  destX: number;
+  destZ: number;
+  reward: number;
+}
+
+export interface CrashNotice {
+  driverName: string;
+  text: string;
+  cost: number;
+  npcCarIndex: number;
+}
+
 export interface DialogueNotice {
   name: string;
   role: string;
@@ -320,6 +345,9 @@ export interface GameState {
   selectedVehicleId: VehicleId;
   activeModal: ActiveModal;
   activeDialogue: DialogueNotice | null;
+  activeCrash: CrashNotice | null;
+  deliveryJob: ActiveDeliveryJob | null;
+  fishCaughtCount: number;
   settings: GameSettings;
   custom: VehicleCustomConfig;
   campPitched: boolean;
@@ -374,6 +402,12 @@ export interface GameState {
   resetSave: () => void;
   setNavPin: (pin: NavPinState | null) => void;
   setDialogue: (d: DialogueNotice | null) => void;
+  setCrash: (c: CrashNotice | null) => void;
+  settleCrash: () => void;
+  startDeliveryJob: () => void;
+  completeDeliveryIfAtDest: (x: number, z: number) => boolean;
+  goFishing: () => void;
+  drawFortuneStick: () => void;
   setHeldItem: (id: string | null) => void;
   markItemPacked: (id: string) => void;
   buyItems: (cart: Record<string, number>) => boolean;
@@ -446,6 +480,9 @@ export const gameStore = createStore<GameState>((set, get) => ({
   selectedVehicleId: saved.selectedVehicleId ?? 'pickup',
   activeModal: 'none',
   activeDialogue: null,
+  activeCrash: null,
+  deliveryJob: null,
+  fishCaughtCount: 0,
   settings: loadSavedSettings(),
   custom: saved.custom ?? { ...DEFAULT_CUSTOM },
   campPitched: false,
@@ -585,6 +622,83 @@ export const gameStore = createStore<GameState>((set, get) => ({
   },
   setNavPin: (navPin) => set({ navPin }),
   setDialogue: (activeDialogue) => set({ activeDialogue }),
+  setCrash: (activeCrash) => set({ activeCrash }),
+  settleCrash: () => {
+    const s = get();
+    if (!s.activeCrash) return;
+    const cost = s.activeCrash.cost;
+    const paid = Math.min(s.money, cost);
+    set({ money: s.money - paid, activeCrash: null });
+    persistProgress(get());
+    s.showToast('จ่ายค่าเสียหายและขอโทษเรียบร้อย', `ชำระ ฿${paid} · ต่างคนต่างแยกย้าย`);
+  },
+  startDeliveryJob: () => {
+    const s = get();
+    if (s.deliveryJob) {
+      s.showToast(`กำลังส่ง "${s.deliveryJob.parcelName}"`, `มุ่งหน้าไปที่ ${s.deliveryJob.destLabel} (+฿${s.deliveryJob.reward})`);
+      return;
+    }
+    const jobs: ActiveDeliveryJob[] = [
+      { id: 'job_temple', parcelName: 'กล่องสังฆทานและดอกไม้', destLabel: 'วัดผาสนธรรมาราม', destX: 50, destZ: 555, reward: 420 },
+      { id: 'job_mountain', parcelName: 'เสบียงกาแฟดริปยอดดอย', destLabel: 'จุดชมวิวผาสน', destX: -5, destZ: 865, reward: 580 },
+      { id: 'job_lighthouse', parcelName: 'อะไหล่ไฟประภาคาร', destLabel: 'แหลมประภาคาร หาดทางไกล', destX: 48, destZ: 1560, reward: 780 },
+      { id: 'job_sunset', parcelName: 'ตะกร้าอาหารปิกนิกอ่าวใต้', destLabel: 'แหลมชมตะวัน อ่าวใต้', destX: 16, destZ: 3150, reward: 1150 },
+    ];
+    const pick = jobs[Math.floor(Math.random() * jobs.length)];
+    set({
+      deliveryJob: pick,
+      navPin: { label: `ส่งของ: ${pick.destLabel}`, x: pick.destX, z: pick.destZ },
+    });
+    s.showToast(`รับงานส่งของ: ${pick.parcelName}`, `นำไปส่งที่ ${pick.destLabel} รับ ฿${pick.reward}!`);
+  },
+  completeDeliveryIfAtDest: (x, z) => {
+    const s = get();
+    if (!s.deliveryJob) return false;
+    const d = Math.hypot(x - s.deliveryJob.destX, z - s.deliveryJob.destZ);
+    if (d < 22) {
+      const reward = s.deliveryJob.reward;
+      const name = s.deliveryJob.parcelName;
+      set({
+        money: s.money + reward,
+        deliveryJob: null,
+        navPin: null,
+      });
+      persistProgress(get());
+      s.showToast(`ส่ง "${name}" สำเร็จ!`, `รับค่าจ้าง +฿${reward} เข้ากระเป๋าแล้ว`);
+      return true;
+    }
+    return false;
+  },
+  goFishing: () => {
+    const s = get();
+    const catches = [
+      { name: 'ปลากะพงขาวตัวโต', val: 180 },
+      { name: 'ปลาเก๋าทะเล', val: 260 },
+      { name: 'ปูม้าสดเป็น ๆ', val: 200 },
+      { name: 'หมึกกระดองยักษ์', val: 150 },
+      { name: 'รองเท้าบูทเก่า (ฮา ๆ)', val: 0 },
+    ];
+    const pick = catches[Math.floor(Math.random() * catches.length)];
+    if (pick.val > 0) {
+      set({ money: s.money + pick.val, fishCaughtCount: s.fishCaughtCount + 1, energy: Math.max(0, s.energy - 4) });
+      persistProgress(get());
+      s.showToast(`ตกได้ "${pick.name}"!`, `ขายให้ชาวบ้านที่ท่าเรือได้ +฿${pick.val}`);
+    } else {
+      set({ energy: Math.max(0, s.energy - 3) });
+      s.showToast(`ตกได้ ${pick.name}`, 'ลองเหวี่ยงเบ็ดใหม่อีกรอบนะ!');
+    }
+  },
+  drawFortuneStick: () => {
+    const s = get();
+    const fortunes = [
+      'ใบที่ 7 (ดีมาก) — การเดินทางราบรื่น พบมิตรดีตลอดสาย มีโชคลาภจากทางไกล',
+      'ใบที่ 14 (มงคล) — ขับขี่ปลอดภัย แคล้วคลาดทั้งขึ้นเขาลงห้วย สมหวังทุกประการ',
+      'ใบที่ 21 (ดีเยี่ยม) — ฟ้าเปิดแดดอุ่น ถ่ายรูปสวยทุกโค้ง ลองแวะตลาดสดจะเจอของอร่อย',
+      'ใบที่ 3 (เตือนสติ) — อย่าขับเร็วเกินโค้งเขา ใจเย็น ๆ แล้วจะได้เจอวิวทะเลสวยจับใจ',
+    ];
+    const f = fortunes[Math.floor(Math.random() * fortunes.length)];
+    s.setDialogue({ name: 'เซียมซี วัดผาสนธรรมาราม', role: 'เสี่ยงทายประจำวัน', text: f });
+  },
   setHeldItem: (heldItemId) => set({ heldItemId }),
   markItemPacked: (id) =>
     set((s) => ({
@@ -597,7 +711,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
     let totalUnits = 0;
     for (const [id, qty] of Object.entries(cart)) {
       if (qty <= 0) continue;
-      const def = SHOP_CATALOG.find((x) => x.id === id);
+      const def = SHOP_CATALOG.find((x) => x.id === id) ?? MARKET_CATALOG.find((x) => x.id === id);
       if (def) {
         total += def.price * qty;
         totalUnits += qty;
@@ -624,7 +738,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
   },
   useInventoryItem: (itemId) => {
     const s = get();
-    const def = SHOP_CATALOG.find((x) => x.id === itemId);
+    const def = SHOP_CATALOG.find((x) => x.id === itemId) ?? MARKET_CATALOG.find((x) => x.id === itemId);
     const entry = s.inventory.find((e) => e.itemId === itemId);
     if (!def || !entry || entry.qty <= 0) return;
     if (!def.hungerGain && !def.thirstGain && !def.energyGain) {

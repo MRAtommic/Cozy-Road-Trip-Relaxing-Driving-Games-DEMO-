@@ -10,11 +10,11 @@ import { fbm2D, ridgedNoise2D } from '../graphics/Noise';
  */
 
 export const WORLD_Z_MIN = -85;
-export const WORLD_Z_MAX = 1720;
+export const WORLD_Z_MAX = 3400;
 export const ROAD_HALF_WIDTH = 5.6;
 
 export interface ZoneInfo {
-  id: 'home' | 'city' | 'rest_stop' | 'mountain' | 'coast';
+  id: 'home' | 'city' | 'market' | 'rest_stop' | 'mountain' | 'coast' | 'sunset_bay';
   name: string;
   sub: string;
 }
@@ -26,27 +26,35 @@ export function getRoadCenterX(z: number): number {
     return t * 28;
   }
   if (z <= 1160) {
-    const t = (z - 580) / 580; // 0..1 across mountain pass
+    const t = (z - 580) / 580;
     const base = THREE.MathUtils.lerp(28, 12, t);
-    // Dramatic scenic mountain S-curves
     const sCurve = Math.sin(t * Math.PI * 2.0) * 62 * Math.sin(t * Math.PI);
     return base + sCurve;
   }
-  const t = THREE.MathUtils.clamp((z - 1160) / 560, 0, 1);
-  return 12 + Math.sin(t * Math.PI * 1.1) * 34;
+  if (z <= 1720) {
+    const t = THREE.MathUtils.clamp((z - 1160) / 560, 0, 1);
+    return 12 + Math.sin(t * Math.PI * 1.1) * 34;
+  }
+  // Zone 5 Extended Coastal Bay Highway (Z = 1720..3400 -> sweeping scenic headland drive!)
+  const t = THREE.MathUtils.clamp((z - 1720) / 1680, 0, 1);
+  return 1 + Math.sin(t * Math.PI * 2.4) * 58;
 }
 
 export function getRoadElevation(z: number): number {
   if (z <= 520) return 0;
   if (z <= 1180) {
-    // Smooth bell climb up to Pine Mountain Overlook (+24m peak around Z = 860)
-    const t = (z - 520) / 660; // 0..1
+    const t = (z - 520) / 660;
     const bell = Math.pow(Math.sin(t * Math.PI), 1.45);
     return bell * 24.0;
   }
-  // Gentle coastal roadway just above sea level (+1.3m)
-  const t = THREE.MathUtils.smoothstep(z, 1180, 1280);
-  return t * 1.3;
+  if (z <= 1800) {
+    const t = THREE.MathUtils.smoothstep(z, 1180, 1280);
+    return t * 1.3;
+  }
+  // Zone 5 gentle coastal bluff rolling up to Sunset Cape Overlook (+14m cliff vista!)
+  const t = (z - 1800) / 1600;
+  const bluff = Math.pow(Math.sin(t * Math.PI), 1.2) * 14.0;
+  return 1.3 + bluff;
 }
 
 export function getRoadTangent(z: number): THREE.Vector3 {
@@ -81,9 +89,17 @@ export function getTerrainHeight(x: number, z: number): number {
     return f * (8 + Math.sin(x * 0.02) * 5 + Math.cos(z * 0.02) * 4);
   }
 
+  // Thai Village Fresh Market flat pad (ตลาดสดชาวบ้าน) around Z in [245, 315], east of road
+  const inMarketPad = z >= 245 && z <= 315 && x >= roadX - 16 && x <= roadX + 46;
+  if (inMarketPad) return roadY;
+
   // Zone 2 Rest Stop / Gas Station flat pad around Z in [385, 475], X on right/east of road
   const inRestStopPad = z >= 380 && z <= 480 && x >= roadX - 16 && x <= roadX + 46;
   if (inRestStopPad) return roadY;
+
+  // Zone 5 Sunset Cape Overlook pad around Z in [3100, 3200]
+  const inSunsetPad = z >= 3095 && z <= 3205 && x >= roadX - 24 && x <= roadX + 34;
+  if (inSunsetPad) return roadY;
 
   // Thai Temple Courtyard flat pad (วัดผาสนธรรมาราม) around Z in [520, 592], east of road
   const inTemplePad = z >= 520 && z <= 592 && x >= roadX - 12 && x <= roadX + 52;
@@ -149,11 +165,17 @@ export function getZoneAt(x: number, z: number): ZoneInfo {
   if (z < 215) {
     return { id: 'city', name: 'ย่านชานเมือง · ถนนสายหลัก', sub: 'มินิมาร์ท · ร้านกาแฟ · อู่แต่งรถ' };
   }
+  if (z < 340) {
+    return { id: 'market', name: 'ตลาดสดชาวบ้าน · กม.2', sub: 'อาหารไทยริมทาง · ผลไม้สด · งานส่งของ' };
+  }
   if (z < 570) {
-    return { id: 'rest_stop', name: 'ทางหลวง 104 · จุดพักรถ', sub: 'ปั๊มน้ำมันและจุดแวะพักก่อนขึ้นเขา' };
+    return { id: 'rest_stop', name: 'ทางหลวง 104 · จุดพักรถ', sub: 'ปั๊มน้ำมันและวัดผาสนธรรมาราม' };
   }
   if (z < 1170) {
     return { id: 'mountain', name: 'ทางขึ้นภูเขาป่าสน', sub: 'ทางโค้งไต่ระดับ · จุดชมวิวผาสน' };
   }
-  return { id: 'coast', name: 'ถนนเลียบชายทะเล · หาดทางไกล', sub: 'ลมทะเล · ประภาคารปลายแหลม' };
+  if (z < 1850) {
+    return { id: 'coast', name: 'ถนนเลียบชายทะเล · หาดทางไกล', sub: 'ท่าเรือตกปลา · ประภาคารปลายแหลม' };
+  }
+  return { id: 'sunset_bay', name: 'อ่าวใต้ · แหลมชมตะวัน', sub: 'เส้นทางเลียบผาชายทะเล 3.4 กม.' };
 }

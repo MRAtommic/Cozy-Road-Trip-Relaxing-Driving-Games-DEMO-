@@ -98,6 +98,7 @@ const allColliders: THREE.Box3[] = [
   ...starterHome.colliders,
   ...cityZone.colliders,
   ...openWorld.colliders,
+  ...worldProps.colliders,
 ];
 
 // 3. Living World NPCs + Vehicles + Player + Portable Camping System
@@ -163,6 +164,9 @@ const hud = new GameHUD(
   },
   () => {
     vehicle.markCockpitGpsDirty();
+  },
+  (carIdx) => {
+    npcManager.calmCar(carIdx);
   }
 );
 vehicle.setCockpitGpsCanvas(hud.getCockpitGpsCanvas());
@@ -457,7 +461,16 @@ function animate(): void {
 
     const isDriving = state.controlMode === 'driving';
     const inGarage = state.activeModal === 'garage';
-    vehicle.update(dt, input, isDriving && !inGarage, allColliders, openWorld.hotspots, camera);
+    vehicle.update(
+      dt,
+      input,
+      isDriving && !inGarage,
+      allColliders,
+      openWorld.hotspots,
+      camera,
+      npcManager,
+      audio
+    );
     if (!isDriving && !inGarage) {
       player.update(
         dt,
@@ -488,6 +501,7 @@ function animate(): void {
     }
 
     const focusPos = isDriving || inGarage ? vehicle.root.position : player.position;
+    gameStore.getState().completeDeliveryIfAtDest(focusPos.x, focusPos.z);
 
     // Zone Distance Culling -> slashes active draw calls by >60% for smooth PC & Mobile FPS!
     starterHome.decorGroup.visible = focusPos.z < 115;

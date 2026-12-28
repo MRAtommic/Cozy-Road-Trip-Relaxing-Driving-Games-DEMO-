@@ -3,6 +3,7 @@ import {
   gameStore,
   GameState,
   GraphicsQuality,
+  MARKET_CATALOG,
   PAINT_SWATCHES,
   PaintFinish,
   RIM_SWATCHES,
@@ -198,6 +199,10 @@ export class GameHUD {
   private garageBodyEl!: HTMLElement;
   private cookScrim!: HTMLElement;
   private cookBodyEl!: HTMLElement;
+  private crashCardEl!: HTMLElement;
+  private crashNameEl!: HTMLElement;
+  private crashTextEl!: HTMLElement;
+  private onSettleCrash?: (carIdx: number) => void;
 
   private phoneDashEl!: HTMLElement;
   private phoneDashDestEl!: HTMLElement;
@@ -227,13 +232,15 @@ export class GameHUD {
     onStartGame: () => void,
     onResumePointer: () => void,
     onSelectVehicle: (id: VehicleId) => void,
-    onCockpitGpsUpdated?: () => void
+    onCockpitGpsUpdated?: () => void,
+    onSettleCrash?: (carIdx: number) => void
   ) {
     this.root = root;
     this.onStartGame = onStartGame;
     this.onResumePointer = onResumePointer;
     this.onSelectVehicle = onSelectVehicle;
     this.onCockpitGpsUpdated = onCockpitGpsUpdated;
+    this.onSettleCrash = onSettleCrash;
 
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
@@ -377,6 +384,21 @@ export class GameHUD {
             <button class="dialogue-close" id="dlg-close">[Esc] ปิด</button>
           </div>
           <div class="dialogue-body" id="dlg-body"></div>
+        </div>
+
+        <!-- Angry NPC Driver Road-Rage Card (Triggered when crashing into NPC traffic!) -->
+        <div class="dialogue-card crash-card hidden" id="crash-card">
+          <div class="dialogue-head">
+            <div>
+              <span class="dialogue-speaker" style="color:#c83226;" id="crash-name"></span>
+              <span class="dialogue-role">เจ้าของรถคู่กรณี · เดินลงมาต่อว่า!</span>
+            </div>
+          </div>
+          <div class="dialogue-body" id="crash-text"></div>
+          <div class="crash-actions">
+            <button class="btn-primary" style="padding:8px 16px; font-size:13px;" id="btn-crash-pay">ขอโทษ & จ่ายค่าซ่อม ฿200</button>
+            <button class="dialogue-close" style="padding:8px 12px; border:1px solid #aaa;" id="btn-crash-flee">รีบขับหนี!</button>
+          </div>
         </div>
 
         <!-- Mini-Mart Receipt Shop Modal -->
@@ -588,6 +610,19 @@ export class GameHUD {
     this.dialogueSpeaker = document.getElementById('dlg-speaker')!;
     this.dialogueRole = document.getElementById('dlg-role')!;
     this.dialogueBody = document.getElementById('dlg-body')!;
+    this.crashCardEl = document.getElementById('crash-card')!;
+    this.crashNameEl = document.getElementById('crash-name')!;
+    this.crashTextEl = document.getElementById('crash-text')!;
+
+    document.getElementById('btn-crash-pay')!.addEventListener('click', () => {
+      const c = gameStore.getState().activeCrash;
+      if (c) this.onSettleCrash?.(c.npcCarIndex);
+      gameStore.getState().settleCrash();
+    });
+    document.getElementById('btn-crash-flee')!.addEventListener('click', () => {
+      gameStore.getState().setCrash(null);
+      gameStore.getState().showToast('คุณรีบขับหนีออกมาแล้ว!', 'เจ้าของรถตะโกนไล่หลังมา...');
+    });
 
     this.shopScrim = document.getElementById('shop-scrim')!;
     this.shopListEl = document.getElementById('shop-list')!;
@@ -746,8 +781,9 @@ export class GameHUD {
     });
   }
 
-  private renderShopModal(money: number): void {
-    this.shopListEl.innerHTML = SHOP_CATALOG.map((item) => {
+  private renderShopModal(money: number, isMarket = false): void {
+    const catalog = isMarket ? MARKET_CATALOG : SHOP_CATALOG;
+    this.shopListEl.innerHTML = catalog.map((item) => {
       const q = this.shopCart[item.id] ?? 0;
       return `
         <div class="shop-row">
@@ -770,13 +806,13 @@ export class GameHUD {
         const act = btn.dataset.act;
         const cur = this.shopCart[id] ?? 0;
         this.shopCart[id] = act === 'inc' ? Math.min(9, cur + 1) : Math.max(0, cur - 1);
-        this.renderShopModal(gameStore.getState().money);
+        this.renderShopModal(gameStore.getState().money, isMarket);
       });
     });
 
     let total = 0;
     const lines: string[] = [];
-    for (const item of SHOP_CATALOG) {
+    for (const item of catalog) {
       const q = this.shopCart[item.id] ?? 0;
       if (q > 0) {
         total += item.price * q;
@@ -796,10 +832,12 @@ export class GameHUD {
     if (s.inventory.length === 0) {
       this.bagGridEl.innerHTML = `<div style="grid-column:1/-1; color:#5a5f64; font-size:13px;">ยังไม่มีเสบียงในกระเป๋า — แวะซื้อได้ที่ มินิมาร์ท ชานเมือง</div>`;
     } else {
-      this.bagGridEl.innerHTML = s.inventory
-        .map((entry) => {
-          const def = SHOP_CATALOG.find((x) => x.id === entry.itemId);
-          if (!def) return '';
+    this.bagGridEl.innerHTML = s.inventory
+      .map((entry) => {
+        const def =
+          SHOP_CATALOG.find((x) => x.id === entry.itemId) ??
+          MARKET_CATALOG.find((x) => x.id === entry.itemId);
+        if (!def) return '';
           const usable = !!(def.hungerGain || def.thirstGain || def.energyGain);
           return `
             <div class="bag-item">
@@ -821,10 +859,12 @@ export class GameHUD {
     const mDone = s.visitedLandmarks.includes('mountain_overlook');
     const cDone = s.visitedLandmarks.includes('coastal_lighthouse');
     const tDone = s.visitedLandmarks.includes('thai_temple');
+    const bDone = s.visitedLandmarks.includes('sunset_bay');
     this.bagStampsEl.innerHTML = `
       <span class="stamp-pill ${tDone ? 'stamped' : ''}">${tDone ? '✓ ' : ''}วัดผาสนธรรมาราม</span>
       <span class="stamp-pill ${mDone ? 'stamped' : ''}">${mDone ? '✓ ' : ''}จุดชมวิวผาสน</span>
-      <span class="stamp-pill ${cDone ? 'stamped' : ''}">${cDone ? '✓ ' : ''}แหลมประภาคาร หาดทางไกล</span>
+      <span class="stamp-pill ${cDone ? 'stamped' : ''}">${cDone ? '✓ ' : ''}แหลมประภาคาร</span>
+      <span class="stamp-pill ${bDone ? 'stamped' : ''}">${bDone ? '✓ ' : ''}แหลมชมตะวัน อ่าวใต้</span>
     `;
 
     if (s.photos.length === 0) {
@@ -1009,12 +1049,13 @@ export class GameHUD {
 
     // 1-line compact goal pill + expandable [Tab] memo
     const packedCount = s.items.filter((i) => i.packed).length;
-    this.journalPillText.textContent =
-      packedCount < s.items.length
-        ? `เก็บของขึ้นรถ ${packedCount}/${s.items.length}`
-        : !s.leftCityObjectiveDone
-        ? 'ขับรถออกจากเมือง'
-        : `แลนด์มาร์ค ${s.visitedLandmarks.length}/2`;
+    this.journalPillText.textContent = s.deliveryJob
+      ? `ส่งของ: ${s.deliveryJob.destLabel} (+฿${s.deliveryJob.reward})`
+      : packedCount < s.items.length
+      ? `เก็บของขึ้นรถ ${packedCount}/${s.items.length}`
+      : !s.leftCityObjectiveDone
+      ? 'ขับออกสู่ตลาดสด กม.2'
+      : `แลนด์มาร์ค ${s.visitedLandmarks.length}/4`;
     this.journalWrap.classList.toggle('collapsed', !s.journalOpen);
     const sig =
       s.items.map((i) => (i.packed ? '1' : '0')).join('') + (s.leftCityObjectiveDone ? '1' : '0');
@@ -1110,8 +1151,17 @@ export class GameHUD {
       this.dialogueEl.classList.add('hidden');
     }
 
-    // Shop, Bag, Garage, Cook & Smartphone GPS Modals
-    this.shopScrim.classList.toggle('hidden', s.activeModal !== 'shop');
+    // Angry NPC Driver Road-Rage Card
+    if (s.activeCrash && !modalOpen) {
+      this.crashNameEl.textContent = s.activeCrash.driverName;
+      this.crashTextEl.textContent = s.activeCrash.text;
+      this.crashCardEl.classList.remove('hidden');
+    } else {
+      this.crashCardEl.classList.add('hidden');
+    }
+
+    // Shop, Market, Bag, Garage, Cook & Smartphone GPS Modals
+    this.shopScrim.classList.toggle('hidden', s.activeModal !== 'shop' && s.activeModal !== 'market');
     this.bagScrim.classList.toggle('hidden', s.activeModal !== 'inventory');
     this.phoneScrim.classList.toggle('hidden', s.activeModal !== 'phone');
     this.garageScrim.classList.toggle('hidden', s.activeModal !== 'garage');
@@ -1158,9 +1208,9 @@ export class GameHUD {
 
     const garageSig = s.selectedVehicleId + '|' + JSON.stringify(s.custom);
 
-    if (s.activeModal === 'shop' && this.lastModalState !== 'shop') {
+    if ((s.activeModal === 'shop' || s.activeModal === 'market') && this.lastModalState !== s.activeModal) {
       this.shopCart = {};
-      this.renderShopModal(s.money);
+      this.renderShopModal(s.money, s.activeModal === 'market');
     }
     if (s.activeModal === 'inventory' && (this.lastModalState !== 'inventory' || invSig !== this.lastInvSignature)) {
       this.renderBagModal(s);

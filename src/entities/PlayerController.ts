@@ -361,11 +361,20 @@ export class PlayerController {
           if (h.type === 'shop') {
             input.exitPointerLock();
             state.openModal('shop');
+          } else if (h.type === 'market') {
+            input.exitPointerLock();
+            state.openModal('market');
           } else if (h.type === 'garage') {
             input.exitPointerLock();
             state.openModal('garage');
           } else if (h.type === 'fuel') {
             state.refuelVehicle();
+          } else if (h.type === 'job') {
+            state.startDeliveryJob();
+          } else if (h.type === 'fish') {
+            state.goFishing();
+          } else if (h.type === 'fortune') {
+            state.drawFortuneStick();
           } else if (h.type === 'landmark' && h.landmarkId) {
             state.visitLandmark(h.landmarkId, h.label.replace('เช็กอินแลนด์มาร์ค ', ''));
           }
