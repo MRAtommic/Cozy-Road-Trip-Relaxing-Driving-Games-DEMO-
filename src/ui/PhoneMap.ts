@@ -1,0 +1,301 @@
+import { getRoadCenterX, WORLD_Z_MAX, WORLD_Z_MIN } from '../world/RoadSpline';
+
+export interface MapDestination {
+  id: string;
+  name: string;
+  shortName: string;
+  x: number;
+  z: number;
+  color: string;
+}
+
+export const MAP_DESTINATIONS: MapDestination[] = [
+  { id: 'home', name: 'บ้านพักชานเมือง', shortName: 'บ้านพัก', x: 14, z: 4, color: '#c85a32' },
+  { id: 'minimart', name: 'มินิมาร์ท ชานเมือง', shortName: 'มินิมาร์ท', x: -10, z: 36, color: '#1e563b' },
+  { id: 'gas', name: 'ปั๊มน้ำมัน ทางหลวง 104', shortName: 'ปั๊มน้ำมัน', x: getRoadCenterX(430) + 16, z: 430, color: '#d48a28' },
+  { id: 'temple', name: 'วัดผาสนธรรมาราม (องค์พระใหญ่)', shortName: 'วัด & พระใหญ่', x: getRoadCenterX(555) + 22, z: 555, color: '#cfa12b' },
+  { id: 'mountain', name: 'จุดชมวิวผาสน (ยอดเขา)', shortName: 'จุดชมวิวผาสน', x: getRoadCenterX(865) - 15, z: 865, color: '#3b6b4c' },
+  { id: 'lighthouse', name: 'แหลมประภาคาร หาดทางไกล', shortName: 'หาด & ประภาคาร', x: getRoadCenterX(1560) + 16, z: 1560, color: '#2b6f8c' },
+];
+
+export interface NavPin {
+  label: string;
+  x: number;
+  z: number;
+}
+
+/**
+ * Renders both the In-Car Dashboard Smartphone Mini-GPS AND the Full Interactive Phone Map Modal [M]
+ * using crisp HTML5 Canvas vector cartography (clean warm map tones, zero neon slop!).
+ */
+export class PhoneGPSController {
+  private miniCanvas: HTMLCanvasElement;
+  private miniCtx: CanvasRenderingContext2D;
+  private fullCanvas: HTMLCanvasElement;
+  private fullCtx: CanvasRenderingContext2D;
+  private readonly onSelectPin: (pin: NavPin | null) => void;
+
+  // Map coordinate bounds for full phone view
+  private readonly minX = -130;
+  private readonly maxX = 160;
+  private readonly minZ = WORLD_Z_MIN - 20;
+  private readonly maxZ = WORLD_Z_MAX + 40;
+
+  constructor(
+    miniCanvas: HTMLCanvasElement,
+    fullCanvas: HTMLCanvasElement,
+    onSelectPin: (pin: NavPin | null) => void
+  ) {
+    this.miniCanvas = miniCanvas;
+    this.miniCtx = miniCanvas.getContext('2d')!;
+    this.fullCanvas = fullCanvas;
+    this.fullCtx = fullCanvas.getContext('2d')!;
+    this.onSelectPin = onSelectPin;
+
+    // Allow clicking ANYWHERE on the phone screen map to drop a custom GPS navigation pin!
+    this.fullCanvas.addEventListener('click', (e) => {
+      const rect = this.fullCanvas.getBoundingClientRect();
+      const px = ((e.clientX - rect.left) / rect.width) * this.fullCanvas.width;
+      const py = ((e.clientY - rect.top) / rect.height) * this.fullCanvas.height;
+      const world = this.fullCanvasToWorld(px, py);
+
+      // Snap to a known landmark if clicked close to its pin
+      for (const d of MAP_DESTINATIONS) {
+        const [dx, dy] = this.worldToFullCanvas(d.x, d.z);
+        if (Math.hypot(px - dx, py - dy) < 22) {
+          this.onSelectPin({ label: d.name, x: d.x, z: d.z });
+          return;
+        }
+      }
+      this.onSelectPin({ label: 'หมุดที่ปักบนแผนที่', x: world.x, z: world.z });
+    });
+  }
+
+  private worldToFullCanvas(wx: number, wz: number): [number, number] {
+    const w = this.fullCanvas.width;
+    const h = this.fullCanvas.height;
+    const pad = 26;
+    const nx = (wx - this.minX) / (this.maxX - this.minX);
+    // North (+Z) is UP (smaller Y) on the phone map!
+    const nz = 1 - (wz - this.minZ) / (this.maxZ - this.minZ);
+    return [pad + nx * (w - pad * 2), pad + nz * (h - pad * 2)];
+  }
+
+  private fullCanvasToWorld(px: number, py: number): { x: number; z: number } {
+    const w = this.fullCanvas.width;
+    const h = this.fullCanvas.height;
+    const pad = 26;
+    const nx = (px - pad) / (w - pad * 2);
+    const nz = 1 - (py - pad) / (h - pad * 2);
+    return {
+      x: this.minX + nx * (this.maxX - this.minX),
+      z: this.minZ + nz * (this.maxZ - this.minZ),
+    };
+  }
+
+  public renderMini(
+    playerX: number,
+    playerZ: number,
+    headingDeg: number,
+    pin: NavPin | null
+  ): void {
+    const ctx = this.miniCtx;
+    const w = this.miniCanvas.width;
+    const h = this.miniCanvas.height;
+    const scale = 0.62; // px per meter (shows ~300m around car!)
+
+    // Clean warm Thai GPS map background (soft land & turquoise coast)
+    ctx.fillStyle = '#ece8dd';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.save();
+    // Center map on vehicle & rotate heading-up like a real car GPS!
+    ctx.translate(w / 2, h * 0.68);
+    ctx.rotate((headingDeg * Math.PI) / 180);
+
+    const toLocal = (wx: number, wz: number): [number, number] => [
+      (wx - playerX) * scale,
+      -(wz - playerZ) * scale,
+    ];
+
+    // Draw ocean water zone on east side past Z = 1160
+    ctx.fillStyle = '#a9d7e3';
+    const [ox1, oy1] = toLocal(getRoadCenterX(1200) + 18, 1180);
+    const [ox2, oy2] = toLocal(400, 1900);
+    ctx.fillRect(ox1, oy2, ox2 - ox1, oy1 - oy2);
+
+    // Draw Highway 104 road ribbon
+    ctx.beginPath();
+    for (let z = -80; z <= 1720; z += 18) {
+      const [rx, ry] = toLocal(getRoadCenterX(z), z);
+      if (z === -80) ctx.moveTo(rx, ry);
+      else ctx.lineTo(rx, ry);
+    }
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 11;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.strokeStyle = '#d3cbb8';
+    ctx.lineWidth = 13;
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over';
+
+    // Active blue GPS route highlight along Highway 104 from playerZ to pin.z!
+    if (pin) {
+      const zStart = Math.min(playerZ, pin.z);
+      const zEnd = Math.max(playerZ, pin.z);
+      ctx.beginPath();
+      const [sx, sy] = toLocal(playerX, playerZ);
+      ctx.moveTo(sx, sy);
+      for (let z = zStart; z <= zEnd; z += 16) {
+        const tz = playerZ <= pin.z ? z : zEnd - (z - zStart);
+        const [rx, ry] = toLocal(getRoadCenterX(tz), tz);
+        ctx.lineTo(rx, ry);
+      }
+      const [px, py] = toLocal(pin.x, pin.z);
+      ctx.lineTo(px, py);
+      ctx.strokeStyle = '#247ba0';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+
+      // Destination pin marker
+      ctx.fillStyle = '#c85a32';
+      ctx.beginPath();
+      ctx.arc(px, py, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Nearby Landmark dots
+    for (const d of MAP_DESTINATIONS) {
+      const [dx, dy] = toLocal(d.x, d.z);
+      ctx.fillStyle = d.color;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+
+    // Crisp vehicle navigation arrow at center
+    ctx.save();
+    ctx.translate(w / 2, h * 0.68);
+    ctx.fillStyle = '#1b5e43';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -10);
+    ctx.lineTo(7, 8);
+    ctx.lineTo(0, 4);
+    ctx.lineTo(-7, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  public renderFull(playerX: number, playerZ: number, pin: NavPin | null): void {
+    const ctx = this.fullCtx;
+    const w = this.fullCanvas.width;
+    const h = this.fullCanvas.height;
+
+    // Warm paper-toned topographic map base
+    ctx.fillStyle = '#ece6d8';
+    ctx.fillRect(0, 0, w, h);
+
+    // Mountain green region band (Z = 560..1160)
+    const [, mTop] = this.worldToFullCanvas(0, 1160);
+    const [, mBot] = this.worldToFullCanvas(0, 560);
+    ctx.fillStyle = '#dde5d4';
+    ctx.fillRect(0, mTop, w, mBot - mTop);
+
+    // Ocean coastal water band on East side (Z > 1160)
+    const [seaLeft, seaTop] = this.worldToFullCanvas(30, 1760);
+    const [, seaBot] = this.worldToFullCanvas(30, 1160);
+    ctx.fillStyle = '#a8d5e2';
+    ctx.fillRect(seaLeft, seaTop, w - seaLeft, seaBot - seaTop);
+
+    // Zone labels lightly printed on map
+    ctx.fillStyle = 'rgba(27,30,34,0.34)';
+    ctx.font = '600 11px "IBM Plex Sans Thai", sans-serif';
+    ctx.fillText('โซนทะเล · อ่าวทางไกล', seaLeft + 8, seaTop + 34);
+    ctx.fillText('โซนภูเขาป่าสน', 16, mTop + 26);
+    ctx.fillText('โซนเมืองชานเมือง', 16, h - 30);
+
+    // Full Highway 104 centerline
+    ctx.beginPath();
+    for (let z = -80; z <= 1720; z += 14) {
+      const [rx, ry] = this.worldToFullCanvas(getRoadCenterX(z), z);
+      if (z === -80) ctx.moveTo(rx, ry);
+      else ctx.lineTo(rx, ry);
+    }
+    ctx.strokeStyle = '#cfc7b5';
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // Active Blue Navigation Route from Player to Pin!
+    if (pin) {
+      const zMin = Math.min(playerZ, pin.z);
+      const zMax = Math.max(playerZ, pin.z);
+      ctx.beginPath();
+      const [sx, sy] = this.worldToFullCanvas(playerX, playerZ);
+      ctx.moveTo(sx, sy);
+      for (let z = zMin; z <= zMax; z += 14) {
+        const tz = playerZ <= pin.z ? z : zMax - (z - zMin);
+        const [rx, ry] = this.worldToFullCanvas(getRoadCenterX(tz), tz);
+        ctx.lineTo(rx, ry);
+      }
+      const [px, py] = this.worldToFullCanvas(pin.x, pin.z);
+      ctx.lineTo(px, py);
+      ctx.strokeStyle = '#247ba0';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+
+    // Draw all 6 clickable destination pins & crisp Thai labels
+    for (const d of MAP_DESTINATIONS) {
+      const [dx, dy] = this.worldToFullCanvas(d.x, d.z);
+      ctx.fillStyle = d.color;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#1b1e22';
+      ctx.font = '600 11.5px "IBM Plex Sans Thai", sans-serif';
+      const labelLeft = dx > w * 0.6;
+      ctx.textAlign = labelLeft ? 'right' : 'left';
+      ctx.fillText(d.shortName, dx + (labelLeft ? -10 : 10), dy + 4);
+    }
+    ctx.textAlign = 'left';
+
+    // Draw Custom Pin ring
+    if (pin) {
+      const [px, py] = this.worldToFullCanvas(pin.x, pin.z);
+      ctx.strokeStyle = '#c85a32';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(px, py, 11, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Player live blue-green dot
+    const [ux, uy] = this.worldToFullCanvas(playerX, playerZ);
+    ctx.fillStyle = '#1e563b';
+    ctx.beginPath();
+    ctx.arc(ux, uy, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
+}

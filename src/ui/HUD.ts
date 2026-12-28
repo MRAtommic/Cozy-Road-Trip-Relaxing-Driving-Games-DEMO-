@@ -1,0 +1,877 @@
+import {
+  gameStore,
+  GameState,
+  GraphicsQuality,
+  SHOP_CATALOG,
+  VehicleId,
+} from '../state/gameStore';
+import { MAP_DESTINATIONS, PhoneGPSController } from './PhoneMap';
+
+// Handcrafted SVG Line-Art Icons (Zero generic emojis)
+const ICON_BOWL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M7 19h10"/><path d="M9 7c0-1.5 1-2 1-3.5"/><path d="M14 7c0-1.5 1-2 1-3.5"/></svg>`;
+const ICON_CANTEEN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h4v3h-4z"/><rect x="6" y="6" width="12" height="15" rx="4"/><path d="M9 12h6"/></svg>`;
+const ICON_MOON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>`;
+const ICON_CHECK = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>`;
+const ICON_HEADLIGHT = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 6a6 6 0 0 0 0 12h2V6h-2z"/><path d="M16 8h5"/><path d="M16 12h5"/><path d="M16 16h5"/></svg>`;
+const ICON_BRAKE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><path d="M4.5 7.5a9 9 0 0 0 0 9"/><path d="M19.5 7.5a9 9 0 0 1 0 9"/></svg>`;
+
+function buildSpeedDialSVG(): string {
+  // 0 to 140 km/h mapped from -130 deg to +130 deg
+  const ticks: string[] = [];
+  for (let kmh = 0; kmh <= 140; kmh += 10) {
+    const major = kmh % 20 === 0;
+    const deg = -130 + (kmh / 140) * 260;
+    const rad = ((deg - 90) * Math.PI) / 180;
+    const rOuter = 76;
+    const rInner = major ? 66 : 71;
+    const x1 = 88 + Math.cos(rad) * rInner;
+    const y1 = 88 + Math.sin(rad) * rInner;
+    const x2 = 88 + Math.cos(rad) * rOuter;
+    const y2 = 88 + Math.sin(rad) * rOuter;
+    ticks.push(
+      `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${
+        kmh >= 120 ? '#c85a32' : major ? '#f2ece0' : '#6c737c'
+      }" stroke-width="${major ? 2 : 1.2}"/>`
+    );
+    if (major) {
+      const rTxt = 54;
+      const tx = 88 + Math.cos(rad) * rTxt;
+      const ty = 88 + Math.sin(rad) * rTxt + 3.5;
+      ticks.push(
+        `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="middle" fill="#d9d2c2" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="600">${kmh}</text>`
+      );
+    }
+  }
+  return `
+    <svg viewBox="0 0 176 176" width="176" height="176">
+      <circle cx="88" cy="88" r="82" fill="none" stroke="#282d33" stroke-width="1"/>
+      ${ticks.join('')}
+      <g id="speed-needle" transform="rotate(-130 88 88)">
+        <polygon points="88,24 85.2,92 90.8,92" fill="#c85a32"/>
+        <circle cx="88" cy="88" r="7" fill="#2a2f35" stroke="#c85a32" stroke-width="2"/>
+      </g>
+    </svg>`;
+}
+
+function buildAuxDialSVG(): string {
+  // Top arc: RPM (0 - 6 x1000) from -120 to +40 deg; bottom-right arc: Fuel
+  const ticks: string[] = [];
+  for (let i = 0; i <= 6; i++) {
+    const deg = -125 + (i / 6) * 200;
+    const rad = ((deg - 90) * Math.PI) / 180;
+    const x1 = 61 + Math.cos(rad) * 44;
+    const y1 = 61 + Math.sin(rad) * 44;
+    const x2 = 61 + Math.cos(rad) * 52;
+    const y2 = 61 + Math.sin(rad) * 52;
+    ticks.push(
+      `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${
+        i >= 5 ? '#c85a32' : '#f2ece0'
+      }" stroke-width="1.6"/>`
+    );
+    const tx = 61 + Math.cos(rad) * 35;
+    const ty = 61 + Math.sin(rad) * 35 + 3;
+    ticks.push(
+      `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="middle" fill="#bdb6a6" font-family="JetBrains Mono, monospace" font-size="8.5">${i}</text>`
+    );
+  }
+  return `
+    <svg viewBox="0 0 122 122" width="122" height="122">
+      ${ticks.join('')}
+      <text x="61" y="47" text-anchor="middle" fill="#6f767f" font-family="JetBrains Mono, monospace" font-size="7">RPM x1000</text>
+      <g id="rpm-needle" transform="rotate(-125 61 61)">
+        <polygon points="61,16 59,64 63,64" fill="#e6a23c"/>
+        <circle cx="61" cy="61" r="5" fill="#2a2f35" stroke="#e6a23c" stroke-width="1.5"/>
+      </g>
+      <text x="40" y="99" fill="#8b929a" font-family="JetBrains Mono, monospace" font-size="7.5">E</text>
+      <text x="80" y="99" fill="#8b929a" font-family="JetBrains Mono, monospace" font-size="7.5">F</text>
+      <rect x="46" y="93" width="30" height="5" rx="1" fill="#262b30"/>
+      <rect id="fuel-bar" x="46" y="93" width="26" height="5" rx="1" fill="#e6a23c"/>
+    </svg>`;
+}
+
+function formatClock(hours: number): string {
+  const h = Math.floor(hours) % 24;
+  const m = Math.floor((hours - Math.floor(hours)) * 60);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function compassLabel(deg: number): [string, string, string] {
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const idx = Math.round(deg / 45) % 8;
+  return [dirs[(idx + 7) % 8], dirs[idx], dirs[(idx + 1) % 8]];
+}
+
+export class GameHUD {
+  private readonly root: HTMLElement;
+  private onStartGame: () => void;
+  private onResumePointer: () => void;
+  private onSelectVehicle: (id: VehicleId) => void;
+
+  // Cached DOM references for 60fps zero-layout-thrash updates
+  private titleEl!: HTMLElement;
+  private vehCards!: NodeListOf<HTMLButtonElement>;
+  private hudLayer!: HTMLElement;
+  private clockEl!: HTMLElement;
+  private walletEl!: HTMLElement;
+  private compassLeft!: HTMLElement;
+  private compassCenter!: HTMLElement;
+  private compassRight!: HTMLElement;
+  private zoneEl!: HTMLElement;
+  private zoneSubEl!: HTMLElement;
+  private journalWrap!: HTMLElement;
+  private journalPillText!: HTMLElement;
+  private checklistEl!: HTMLElement;
+  private heldBanner!: HTMLElement;
+  private heldText!: HTMLElement;
+
+  private hungerFill!: HTMLElement;
+  private thirstFill!: HTMLElement;
+  private energyFill!: HTMLElement;
+
+  private dashCluster!: HTMLElement;
+  private speedNeedle!: SVGElement;
+  private rpmNeedle!: SVGElement;
+  private fuelBar!: SVGRectElement;
+  private speedDigital!: HTMLElement;
+  private odometerEl!: HTMLElement;
+  private gearBadge!: HTMLElement;
+  private lampHead!: HTMLElement;
+  private lampBrake!: HTMLElement;
+
+  private reticleEl!: HTMLElement;
+  private promptEl!: HTMLElement;
+  private promptKey!: HTMLElement;
+  private promptLabel!: HTMLElement;
+  private promptSub!: HTMLElement;
+
+  private toastEl!: HTMLElement;
+  private toastTitle!: HTMLElement;
+  private toastSub!: HTMLElement;
+  private pointerHintEl!: HTMLElement;
+
+  private dialogueEl!: HTMLElement;
+  private dialogueSpeaker!: HTMLElement;
+  private dialogueRole!: HTMLElement;
+  private dialogueBody!: HTMLElement;
+
+  private shopScrim!: HTMLElement;
+  private shopListEl!: HTMLElement;
+  private receiptLinesEl!: HTMLElement;
+  private receiptTotalEl!: HTMLElement;
+  private receiptWalletEl!: HTMLElement;
+
+  private bagScrim!: HTMLElement;
+  private bagGridEl!: HTMLElement;
+  private bagWalletEl!: HTMLElement;
+  private bagStampsEl!: HTMLElement;
+
+  private phoneDashEl!: HTMLElement;
+  private phoneDashDestEl!: HTMLElement;
+  private phoneDashDistEl!: HTMLElement;
+  private phoneScrim!: HTMLElement;
+  private phoneDestListEl!: HTMLElement;
+  private phoneGps!: PhoneGPSController;
+
+  private settingsScrim!: HTMLElement;
+  private qualityBtns!: NodeListOf<HTMLButtonElement>;
+  private masterRange!: HTMLInputElement;
+  private engineRange!: HTMLInputElement;
+  private masterValEl!: HTMLElement;
+  private engineValEl!: HTMLElement;
+  private muteCheck!: HTMLInputElement;
+
+  private shopCart: Record<string, number> = {};
+  private lastChecklistSignature = '';
+  private lastToastId = 0;
+  private lastModalState = 'none';
+  private lastInvSignature = '';
+
+  constructor(
+    root: HTMLElement,
+    onStartGame: () => void,
+    onResumePointer: () => void,
+    onSelectVehicle: (id: VehicleId) => void
+  ) {
+    this.root = root;
+    this.onStartGame = onStartGame;
+    this.onResumePointer = onResumePointer;
+    this.onSelectVehicle = onSelectVehicle;
+    this.mount();
+    this.render(gameStore.getState(), false);
+  }
+
+  private mount(): void {
+    this.root.innerHTML = `
+      <!-- 1. Ultra-Clean Minimalist Title Screen -->
+      <section class="title-screen" id="title-screen">
+        <div class="title-hero">
+          <h1 class="title-heading">ทางไกล</h1>
+          <div class="vehicle-tabs">
+            <button class="veh-tab active" data-veh="pickup">รถกระบะ</button>
+            <button class="veh-tab" data-veh="campervan">รถบ้าน</button>
+            <button class="veh-tab" data-veh="sedan">รถเก๋ง</button>
+          </div>
+          <div class="title-btn-row">
+            <button class="btn-primary" id="btn-start">
+              <span>เริ่มเดินทาง</span>
+            </button>
+            <button class="btn-ghost" id="btn-title-settings">ตั้งค่า</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Quiet, Breathable In-Game HUD -->
+      <div class="hud-layer hidden" id="hud-layer">
+        <!-- Top Minimal Strip: Clock · Zone · Wallet -->
+        <header class="top-bar">
+          <div class="compass-strip">
+            <span class="clock-readout" id="hud-clock">08:36</span>
+            <span class="zone-tag" id="hud-zone">บ้านพักชานเมือง</span>
+            <span class="wallet-readout" id="hud-wallet">฿3,500</span>
+          </div>
+        </header>
+        <button class="hud-settings-btn" id="btn-hud-settings">ตั้งค่า [O]</button>
+
+        <!-- Top Left: 1-line Compact Goal Pill + Foldable [Tab] Memo -->
+        <aside class="journal-wrap collapsed" id="journal-wrap">
+          <div class="journal-pill">
+            <span id="journal-pill-text">เก็บของขึ้นรถ 0/4</span>
+            <span class="tab-k">[Tab]</span>
+          </div>
+          <div class="journal-card">
+            <ul class="checklist" id="checklist-el"></ul>
+          </div>
+          <div class="held-banner hidden" id="held-banner">
+            <span id="held-text">กำลังถือ...</span>
+            <span>[E]</span>
+          </div>
+        </aside>
+
+        <!-- Bottom Left: 3 Minimal Icon + Bar Gauges Only -->
+        <section class="survival-cluster">
+          <div class="stat-row">
+            <span class="stat-icon">${ICON_BOWL}</span>
+            <div class="stat-track"><div class="stat-fill hunger" id="bar-hunger"></div></div>
+          </div>
+          <div class="stat-row">
+            <span class="stat-icon">${ICON_CANTEEN}</span>
+            <div class="stat-track"><div class="stat-fill thirst" id="bar-thirst"></div></div>
+          </div>
+          <div class="stat-row">
+            <span class="stat-icon">${ICON_MOON}</span>
+            <div class="stat-track"><div class="stat-fill energy" id="bar-energy"></div></div>
+          </div>
+        </section>
+
+        <!-- Bottom Right: Analog Mechanical Vehicle Gauges -->
+        <section class="dash-cluster hidden" id="dash-cluster">
+          <div class="gauge-housing aux-housing">
+            ${buildAuxDialSVG()}
+          </div>
+          <div class="gauge-housing speed-housing">
+            ${buildSpeedDialSVG()}
+            <div class="gear-badge" id="gear-badge">D</div>
+            <div class="pilot-lamps">
+              <div class="pilot-lamp" id="lamp-head" title="ไฟหน้า [L]">${ICON_HEADLIGHT}</div>
+              <div class="pilot-lamp" id="lamp-brake" title="เบรก">${ICON_BRAKE}</div>
+            </div>
+            <div class="dash-center-readout">
+              <div class="speed-digital" id="speed-digital">0</div>
+              <div class="speed-unit">KM/H</div>
+              <div class="odometer-box" id="odometer-el">001248.6</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Reticle & Keycap Prompt -->
+        <div class="reticle" id="reticle"></div>
+        <div class="interact-prompt hidden" id="interact-prompt">
+          <div class="prompt-keycap" id="prompt-key">E</div>
+          <div class="prompt-copy">
+            <div class="prompt-label" id="prompt-label"></div>
+            <div class="prompt-sub" id="prompt-sub"></div>
+          </div>
+        </div>
+
+        <!-- Editorial Toast -->
+        <div class="toast-slip hidden" id="toast-slip">
+          <div class="toast-title" id="toast-title"></div>
+          <div class="toast-sub" id="toast-sub"></div>
+        </div>
+
+        <!-- Click-to-look hint when pointer unlocked on foot -->
+        <div class="pointer-hint hidden" id="pointer-hint">คลิกหน้าจอเพื่อหันมุมกล้องด้วยเมาส์</div>
+
+        <!-- Editorial NPC Dialogue Card -->
+        <div class="dialogue-card hidden" id="dialogue-card">
+          <div class="dialogue-head">
+            <div>
+              <span class="dialogue-speaker" id="dlg-speaker"></span>
+              <span class="dialogue-role" id="dlg-role"></span>
+            </div>
+            <button class="dialogue-close" id="dlg-close">[Esc] ปิด</button>
+          </div>
+          <div class="dialogue-body" id="dlg-body"></div>
+        </div>
+
+        <!-- Mini-Mart Receipt Shop Modal -->
+        <div class="modal-scrim hidden" id="shop-scrim">
+          <div class="shop-layout">
+            <div class="shop-shelves">
+              <div class="modal-top">
+                <div class="modal-title">มินิมาร์ท ชานเมือง · เลือกซื้อเสบียงและวัตถุดิบ</div>
+                <button class="modal-close-btn" id="shop-close">[Esc] ออกร้าน</button>
+              </div>
+              <div class="shop-list" id="shop-list"></div>
+            </div>
+            <div class="receipt-slip">
+              <div class="receipt-header">
+                <div class="receipt-store">ใบเสร็จรับเงิน · มินิมาร์ท ชานเมือง</div>
+                <div class="receipt-meta">ทางหลวงหมายเลข 104 · TAX INV</div>
+              </div>
+              <div class="receipt-lines" id="receipt-lines"></div>
+              <div class="receipt-totals">
+                <div class="big"><span>ยอดสุทธิ</span><span id="receipt-total">฿0</span></div>
+                <div class="sub"><span>เงินในกระเป๋า</span><span id="receipt-wallet">฿3,500</span></div>
+              </div>
+              <button class="btn-checkout" id="btn-checkout">ชำระเงินและเก็บใส่รถ</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inventory Bag & Landmarks Modal [I] -->
+        <div class="modal-scrim hidden" id="bag-scrim">
+          <div class="bag-panel">
+            <div class="modal-top" style="border-color: rgba(27,30,34,0.16);">
+              <div class="modal-title">กระเป๋าเสบียงและสมุดแลนด์มาร์ค · <span id="bag-wallet">฿3,500</span></div>
+              <button class="modal-close-btn" id="bag-close">[I / Esc] ปิด</button>
+            </div>
+            <div style="font-size:12px; color:#5a5f64;">คลิกที่อาหารหรือเครื่องดื่มเพื่อทาน/ดื่มจริง (กาแฟสดช่วยแก้ง่วง)</div>
+            <div class="bag-grid" id="bag-grid"></div>
+            <div class="landmark-stamps" id="bag-stamps"></div>
+          </div>
+        </div>
+
+        <!-- In-Car Dashboard Smartphone GPS Mount (Click or Press [M] to Pin Route) -->
+        <aside class="phone-dash hidden" id="phone-dash" title="กด [M] เพื่อเปิดแผนที่ปักหมุดนำทาง">
+          <div class="phone-dash-screen">
+            <canvas id="mini-gps-canvas" width="220" height="160"></canvas>
+          </div>
+          <div class="phone-dash-bar">
+            <span class="phone-dash-dest" id="phone-dash-dest">ปักหมุด [M]</span>
+            <span class="phone-dash-dist" id="phone-dash-dist">--</span>
+          </div>
+        </aside>
+
+        <!-- Full Interactive Smartphone GPS Modal [M] -->
+        <div class="modal-scrim hidden" id="phone-scrim">
+          <div class="phone-device">
+            <div class="phone-map-wrap">
+              <canvas id="full-gps-canvas" width="440" height="520"></canvas>
+            </div>
+            <div class="phone-side">
+              <div>
+                <div class="phone-app-head">
+                  <span class="phone-app-title">แผนที่นำทาง · ทางหลวง 104</span>
+                  <button class="modal-close-btn" id="phone-close">[M / Esc]</button>
+                </div>
+                <div style="font-size:11.5px; color:rgba(242,236,224,0.65); margin:8px 0 10px;">
+                  แตะสถานที่ด้านล่าง หรือคลิกบนแผนที่เพื่อปักหมุดนำทาง
+                </div>
+                <div class="phone-dest-list" id="phone-dest-list"></div>
+              </div>
+              <button class="phone-clear-btn" id="phone-clear-pin">ยกเลิกหมุดนำทาง</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings Modal (Accessible from BOTH Title Screen & In-Game [O]) -->
+      <div class="modal-scrim hidden" id="settings-scrim">
+        <div class="settings-panel">
+          <div class="modal-top">
+            <div class="modal-title">ตั้งค่าเกม</div>
+            <button class="modal-close-btn" id="settings-close">[Esc] ปิด</button>
+          </div>
+
+          <div class="setting-group">
+            <div class="setting-label">
+              <span>ความละเอียดกราฟิก</span>
+              <span class="setting-val" id="q-desc">กลาง</span>
+            </div>
+            <div class="quality-seg">
+              <button class="q-btn" data-q="low">ต่ำ (ลื่นสุด)</button>
+              <button class="q-btn" data-q="medium">กลาง</button>
+              <button class="q-btn" data-q="high">สูง (เงาชัด)</button>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="setting-label">
+              <span>เสียงหลัก</span>
+              <span class="setting-val" id="val-master">75%</span>
+            </div>
+            <input type="range" min="0" max="100" value="75" class="vol-slider" id="range-master" />
+          </div>
+
+          <div class="setting-group">
+            <div class="setting-label">
+              <span>เสียงเครื่องยนต์และรถ</span>
+              <span class="setting-val" id="val-engine">75%</span>
+            </div>
+            <input type="range" min="0" max="100" value="75" class="vol-slider" id="range-engine" />
+          </div>
+
+          <div class="setting-group">
+            <label class="mute-toggle">
+              <input type="checkbox" id="check-mute" />
+              <span>ปิดเสียงทั้งหมด</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.titleEl = document.getElementById('title-screen')!;
+    this.vehCards = this.root.querySelectorAll<HTMLButtonElement>('.veh-tab');
+    this.vehCards.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const vid = btn.dataset.veh as VehicleId;
+        this.onSelectVehicle(vid);
+      });
+    });
+    this.hudLayer = document.getElementById('hud-layer')!;
+    this.clockEl = document.getElementById('hud-clock')!;
+    this.walletEl = document.getElementById('hud-wallet')!;
+    this.zoneEl = document.getElementById('hud-zone')!;
+    this.journalWrap = document.getElementById('journal-wrap')!;
+    this.journalPillText = document.getElementById('journal-pill-text')!;
+    this.checklistEl = document.getElementById('checklist-el')!;
+    this.heldBanner = document.getElementById('held-banner')!;
+    this.heldText = document.getElementById('held-text')!;
+
+    this.hungerFill = document.getElementById('bar-hunger')!;
+    this.thirstFill = document.getElementById('bar-thirst')!;
+    this.energyFill = document.getElementById('bar-energy')!;
+
+    this.dashCluster = document.getElementById('dash-cluster')!;
+    this.speedNeedle = document.getElementById('speed-needle') as unknown as SVGElement;
+    this.rpmNeedle = document.getElementById('rpm-needle') as unknown as SVGElement;
+    this.fuelBar = document.getElementById('fuel-bar') as unknown as SVGRectElement;
+    this.speedDigital = document.getElementById('speed-digital')!;
+    this.odometerEl = document.getElementById('odometer-el')!;
+    this.gearBadge = document.getElementById('gear-badge')!;
+    this.lampHead = document.getElementById('lamp-head')!;
+    this.lampBrake = document.getElementById('lamp-brake')!;
+
+    this.reticleEl = document.getElementById('reticle')!;
+    this.promptEl = document.getElementById('interact-prompt')!;
+    this.promptKey = document.getElementById('prompt-key')!;
+    this.promptLabel = document.getElementById('prompt-label')!;
+    this.promptSub = document.getElementById('prompt-sub')!;
+
+    this.toastEl = document.getElementById('toast-slip')!;
+    this.toastTitle = document.getElementById('toast-title')!;
+    this.toastSub = document.getElementById('toast-sub')!;
+    this.pointerHintEl = document.getElementById('pointer-hint')!;
+
+    this.dialogueEl = document.getElementById('dialogue-card')!;
+    this.dialogueSpeaker = document.getElementById('dlg-speaker')!;
+    this.dialogueRole = document.getElementById('dlg-role')!;
+    this.dialogueBody = document.getElementById('dlg-body')!;
+
+    this.shopScrim = document.getElementById('shop-scrim')!;
+    this.shopListEl = document.getElementById('shop-list')!;
+    this.receiptLinesEl = document.getElementById('receipt-lines')!;
+    this.receiptTotalEl = document.getElementById('receipt-total')!;
+    this.receiptWalletEl = document.getElementById('receipt-wallet')!;
+
+    this.bagScrim = document.getElementById('bag-scrim')!;
+    this.bagGridEl = document.getElementById('bag-grid')!;
+    this.bagWalletEl = document.getElementById('bag-wallet')!;
+    this.bagStampsEl = document.getElementById('bag-stamps')!;
+
+    this.phoneDashEl = document.getElementById('phone-dash')!;
+    this.phoneDashDestEl = document.getElementById('phone-dash-dest')!;
+    this.phoneDashDistEl = document.getElementById('phone-dash-dist')!;
+    this.phoneScrim = document.getElementById('phone-scrim')!;
+    this.phoneDestListEl = document.getElementById('phone-dest-list')!;
+
+    this.phoneGps = new PhoneGPSController(
+      document.getElementById('mini-gps-canvas') as HTMLCanvasElement,
+      document.getElementById('full-gps-canvas') as HTMLCanvasElement,
+      (pin) => {
+        gameStore.getState().setNavPin(pin);
+        if (pin) {
+          gameStore.getState().showToast(`ปักหมุดนำทาง: ${pin.label}`, 'ดูเส้นทางบนจอมือถือในรถได้เลย');
+        }
+      }
+    );
+
+    this.phoneDashEl.addEventListener('click', () => {
+      gameStore.getState().openModal('phone');
+    });
+    document.getElementById('phone-close')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+    });
+    document.getElementById('phone-clear-pin')!.addEventListener('click', () => {
+      gameStore.getState().setNavPin(null);
+      gameStore.getState().showToast('ยกเลิกหมุดนำทางแล้ว');
+    });
+
+    // Mount quick Thai destination buttons inside Phone GPS App
+    this.phoneDestListEl.innerHTML = MAP_DESTINATIONS.map(
+      (d) => `
+      <button class="phone-dest-btn" data-dest="${d.id}">
+        <span><span class="phone-dot" style="background:${d.color}"></span>${d.name}</span>
+        <span style="font-family:var(--font-mono); font-size:11px; opacity:0.7;">นำทาง →</span>
+      </button>`
+    ).join('');
+    this.phoneDestListEl.querySelectorAll<HTMLButtonElement>('.phone-dest-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const d = MAP_DESTINATIONS.find((x) => x.id === btn.dataset.dest);
+        if (d) {
+          gameStore.getState().setNavPin({ label: d.name, x: d.x, z: d.z });
+          gameStore.getState().showToast(`ตั้งหมุดนำทาง: ${d.name}`);
+          gameStore.getState().closeModal();
+        }
+      });
+    });
+
+    this.settingsScrim = document.getElementById('settings-scrim')!;
+    this.qualityBtns = this.root.querySelectorAll<HTMLButtonElement>('.q-btn');
+    this.masterRange = document.getElementById('range-master') as HTMLInputElement;
+    this.engineRange = document.getElementById('range-engine') as HTMLInputElement;
+    this.masterValEl = document.getElementById('val-master')!;
+    this.engineValEl = document.getElementById('val-engine')!;
+    this.muteCheck = document.getElementById('check-mute') as HTMLInputElement;
+
+    document.getElementById('btn-title-settings')!.addEventListener('click', () => {
+      gameStore.getState().openModal('settings');
+    });
+    document.getElementById('btn-hud-settings')!.addEventListener('click', () => {
+      gameStore.getState().openModal('settings');
+    });
+    document.getElementById('settings-close')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+    });
+
+    this.qualityBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const q = btn.dataset.q as GraphicsQuality;
+        gameStore.getState().updateSettings({ graphics: q });
+      });
+    });
+    this.masterRange.addEventListener('input', () => {
+      gameStore.getState().updateSettings({ masterVolume: Number(this.masterRange.value) });
+    });
+    this.engineRange.addEventListener('input', () => {
+      gameStore.getState().updateSettings({ engineVolume: Number(this.engineRange.value) });
+    });
+    this.muteCheck.addEventListener('change', () => {
+      gameStore.getState().updateSettings({ muted: this.muteCheck.checked });
+    });
+
+    document.getElementById('btn-start')!.addEventListener('click', () => {
+      this.onStartGame();
+    });
+    this.pointerHintEl.addEventListener('click', () => {
+      this.onResumePointer();
+    });
+    document.getElementById('dlg-close')!.addEventListener('click', () => {
+      gameStore.getState().setDialogue(null);
+    });
+    document.getElementById('shop-close')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+    });
+    document.getElementById('bag-close')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+    });
+    document.getElementById('btn-checkout')!.addEventListener('click', () => {
+      if (gameStore.getState().buyItems(this.shopCart)) {
+        this.shopCart = {};
+      }
+    });
+  }
+
+  private renderShopModal(money: number): void {
+    this.shopListEl.innerHTML = SHOP_CATALOG.map((item) => {
+      const q = this.shopCart[item.id] ?? 0;
+      return `
+        <div class="shop-row">
+          <div>
+            <div class="shop-item-name">${item.name}</div>
+            <div class="shop-item-desc">${item.desc}</div>
+          </div>
+          <div class="shop-price">฿${item.price}</div>
+          <div class="stepper">
+            <button class="step-btn" data-act="dec" data-id="${item.id}">-</button>
+            <span class="step-qty">${q}</span>
+            <button class="step-btn" data-act="inc" data-id="${item.id}">+</button>
+          </div>
+        </div>`;
+    }).join('');
+
+    this.shopListEl.querySelectorAll<HTMLButtonElement>('.step-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.id!;
+        const act = btn.dataset.act;
+        const cur = this.shopCart[id] ?? 0;
+        this.shopCart[id] = act === 'inc' ? Math.min(9, cur + 1) : Math.max(0, cur - 1);
+        this.renderShopModal(gameStore.getState().money);
+      });
+    });
+
+    let total = 0;
+    const lines: string[] = [];
+    for (const item of SHOP_CATALOG) {
+      const q = this.shopCart[item.id] ?? 0;
+      if (q > 0) {
+        total += item.price * q;
+        lines.push(`<div class="receipt-line"><span>${item.name} x${q}</span><span>฿${item.price * q}</span></div>`);
+      }
+    }
+    this.receiptLinesEl.innerHTML =
+      lines.length > 0
+        ? lines.join('')
+        : `<div style="color:#6d7278; font-size:12px; text-align:center; padding-top:28px;">ยังไม่ได้เลือกสินค้า</div>`;
+    this.receiptTotalEl.textContent = `฿${total.toLocaleString()}`;
+    this.receiptWalletEl.textContent = `฿${money.toLocaleString()}`;
+  }
+
+  private renderBagModal(s: GameState): void {
+    this.bagWalletEl.textContent = `฿${s.money.toLocaleString()}`;
+    if (s.inventory.length === 0) {
+      this.bagGridEl.innerHTML = `<div style="grid-column:1/-1; color:#5a5f64; font-size:13px;">ยังไม่มีเสบียงในกระเป๋า — แวะซื้อได้ที่ มินิมาร์ท ชานเมือง</div>`;
+    } else {
+      this.bagGridEl.innerHTML = s.inventory
+        .map((entry) => {
+          const def = SHOP_CATALOG.find((x) => x.id === entry.itemId);
+          if (!def) return '';
+          const usable = !!(def.hungerGain || def.thirstGain || def.energyGain);
+          return `
+            <div class="bag-item">
+              <div>
+                <div style="font-size:13px; font-weight:700;">${def.name} <span style="font-family:var(--font-mono); color:#1e563b;">x${entry.qty}</span></div>
+                <div style="font-size:11px; color:#5a5f64;">${def.desc}</div>
+              </div>
+              ${usable ? `<button class="bag-use-btn" data-use="${def.id}">ทาน / ดื่ม</button>` : `<span style="font-size:11px; color:#6b7075;">วัตถุดิบ</span>`}
+            </div>`;
+        })
+        .join('');
+      this.bagGridEl.querySelectorAll<HTMLButtonElement>('.bag-use-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          gameStore.getState().useInventoryItem(btn.dataset.use!);
+        });
+      });
+    }
+
+    const mDone = s.visitedLandmarks.includes('mountain_overlook');
+    const cDone = s.visitedLandmarks.includes('coastal_lighthouse');
+    const tDone = s.visitedLandmarks.includes('thai_temple');
+    this.bagStampsEl.innerHTML = `
+      <span class="stamp-pill ${tDone ? 'stamped' : ''}">${tDone ? '✓ ' : ''}วัดผาสนธรรมาราม</span>
+      <span class="stamp-pill ${mDone ? 'stamped' : ''}">${mDone ? '✓ ' : ''}จุดชมวิวผาสน</span>
+      <span class="stamp-pill ${cDone ? 'stamped' : ''}">${cDone ? '✓ ' : ''}แหลมประภาคาร หาดทางไกล</span>
+    `;
+  }
+
+  public render(s: GameState, isPointerLocked: boolean): void {
+    const isPlaying = s.gameMode === 'playing';
+    this.titleEl.classList.toggle('hidden', isPlaying);
+    this.hudLayer.classList.toggle('hidden', !isPlaying);
+    this.vehCards.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.veh === s.selectedVehicleId);
+    });
+
+    // Settings Modal works from BOTH Title Screen and In-Game!
+    this.settingsScrim.classList.toggle('hidden', s.activeModal !== 'settings');
+    if (s.activeModal === 'settings') {
+      this.qualityBtns.forEach((b) =>
+        b.classList.toggle('active', b.dataset.q === s.settings.graphics)
+      );
+      const qLabel =
+        s.settings.graphics === 'low' ? 'ต่ำ' : s.settings.graphics === 'medium' ? 'กลาง' : 'สูง';
+      const qDesc = document.getElementById('q-desc');
+      if (qDesc) qDesc.textContent = qLabel;
+      this.masterRange.value = String(s.settings.masterVolume);
+      this.engineRange.value = String(s.settings.engineVolume);
+      this.masterValEl.textContent = `${s.settings.masterVolume}%`;
+      this.engineValEl.textContent = `${s.settings.engineVolume}%`;
+      this.muteCheck.checked = s.settings.muted;
+    }
+
+    if (!isPlaying) return;
+
+    // Top minimal bar
+    this.clockEl.textContent = formatClock(s.timeHours);
+    this.walletEl.textContent = `฿${s.money.toLocaleString()}`;
+    this.zoneEl.textContent = s.zoneName;
+
+    // 1-line compact goal pill + expandable [Tab] memo
+    const packedCount = s.items.filter((i) => i.packed).length;
+    this.journalPillText.textContent =
+      packedCount < s.items.length
+        ? `เก็บของขึ้นรถ ${packedCount}/${s.items.length}`
+        : !s.leftCityObjectiveDone
+        ? 'ขับรถออกจากเมือง'
+        : `แลนด์มาร์ค ${s.visitedLandmarks.length}/2`;
+    this.journalWrap.classList.toggle('collapsed', !s.journalOpen);
+    const sig =
+      s.items.map((i) => (i.packed ? '1' : '0')).join('') + (s.leftCityObjectiveDone ? '1' : '0');
+    if (sig !== this.lastChecklistSignature) {
+      this.lastChecklistSignature = sig;
+      const rows = s.items
+        .map(
+          (i) => `
+          <li class="check-row ${i.packed ? 'done' : ''}">
+            <span class="check-box">${i.packed ? ICON_CHECK : ''}</span>
+            <span class="check-text">
+              <span class="check-name">${i.name}</span>
+              <span class="check-detail">${i.packed ? 'จัดเก็บขึ้นท้ายกระบะแล้ว' : i.detail}</span>
+            </span>
+          </li>`
+        )
+        .join('');
+      const exitRow = `
+        <li class="check-row ${s.leftCityObjectiveDone ? 'done' : ''}">
+          <span class="check-box">${s.leftCityObjectiveDone ? ICON_CHECK : ''}</span>
+          <span class="check-text">
+            <span class="check-name">ขับรถออกจากเมืองสู่ทางหลวง 104</span>
+            <span class="check-detail">${s.leftCityObjectiveDone ? 'ออกสู่เส้นทางธรรมชาติแล้ว' : 'ขับตรงไปทางทิศเหนือผ่านป้ายทางหลวง'}</span>
+          </span>
+        </li>`;
+      this.checklistEl.innerHTML = rows + exitRow;
+    }
+
+    // Held item badge
+    if (s.heldItemId) {
+      const held = s.items.find((i) => i.id === s.heldItemId);
+      this.heldText.textContent = `ถือ: ${held?.name ?? ''}`;
+      this.heldBanner.classList.remove('hidden');
+    } else {
+      this.heldBanner.classList.add('hidden');
+    }
+
+    // Survival bars (minimalist icon + bar only)
+    this.setBar(this.hungerFill, s.hunger);
+    this.setBar(this.thirstFill, s.thirst);
+    this.setBar(this.energyFill, s.energy);
+
+    const driving = s.controlMode === 'driving';
+
+    // Driving Analog Cluster
+    this.dashCluster.classList.toggle('hidden', !driving);
+    if (driving) {
+      const clampedSpeed = Math.min(140, Math.max(0, s.speedKmh));
+      const speedDeg = -130 + (clampedSpeed / 140) * 260;
+      this.speedNeedle.setAttribute('transform', `rotate(${speedDeg.toFixed(1)} 88 88)`);
+
+      const rpmNorm = Math.min(1, Math.max(0, s.rpm / 6000));
+      const rpmDeg = -125 + rpmNorm * 200;
+      this.rpmNeedle.setAttribute('transform', `rotate(${rpmDeg.toFixed(1)} 61 61)`);
+
+      const fuelW = Math.max(0, (s.fuel / 100) * 30);
+      this.fuelBar.setAttribute('width', fuelW.toFixed(1));
+      this.fuelBar.setAttribute('fill', s.fuel < 20 ? '#c85a32' : '#e6a23c');
+
+      this.speedDigital.textContent = String(Math.round(clampedSpeed));
+      this.odometerEl.textContent = s.odometerKm.toFixed(1).padStart(8, '0');
+      this.gearBadge.textContent = s.gear;
+      this.lampHead.classList.toggle('head-on', s.headlights);
+      this.lampBrake.classList.toggle('brake-on', s.braking);
+    }
+
+    // Reticle & Interaction Prompt (works both on foot AND at Gas Pump while driving!)
+    const modalOpen = s.activeModal !== 'none';
+    this.reticleEl.classList.toggle('hidden', driving || modalOpen);
+    if (!modalOpen && s.interactionPrompt) {
+      this.promptKey.textContent = s.interactionPrompt.key;
+      this.promptLabel.textContent = s.interactionPrompt.label;
+      this.promptSub.textContent = '';
+      this.promptEl.classList.remove('hidden');
+    } else {
+      this.promptEl.classList.add('hidden');
+    }
+
+    // Pointer lock helper hint on desktop only (mobile uses touch-drag!)
+    const isCoarse = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 900;
+    this.pointerHintEl.classList.toggle(
+      'hidden',
+      driving || isPointerLocked || modalOpen || !!s.activeDialogue || isCoarse
+    );
+
+    // NPC Dialogue card
+    if (s.activeDialogue && !modalOpen) {
+      this.dialogueSpeaker.textContent = s.activeDialogue.name;
+      this.dialogueRole.textContent = s.activeDialogue.role;
+      this.dialogueBody.textContent = s.activeDialogue.text;
+      this.dialogueEl.classList.remove('hidden');
+    } else {
+      this.dialogueEl.classList.add('hidden');
+    }
+
+    // Shop, Bag & Smartphone GPS Modals
+    this.shopScrim.classList.toggle('hidden', s.activeModal !== 'shop');
+    this.bagScrim.classList.toggle('hidden', s.activeModal !== 'inventory');
+    this.phoneScrim.classList.toggle('hidden', s.activeModal !== 'phone');
+
+    // In-Car Dashboard Smartphone Mini-GPS (live update when driving!)
+    this.phoneDashEl.classList.toggle('hidden', !driving || modalOpen);
+    if (driving && !modalOpen) {
+      this.phoneGps.renderMini(s.playerX, s.playerZ, s.headingDeg, s.navPin);
+      if (s.navPin) {
+        const distM = Math.round(Math.hypot(s.navPin.x - s.playerX, s.navPin.z - s.playerZ));
+        this.phoneDashDestEl.textContent = s.navPin.label;
+        this.phoneDashDistEl.textContent =
+          distM >= 1000 ? `${(distM / 1000).toFixed(1)} กม.` : `${distM} ม.`;
+      } else {
+        this.phoneDashDestEl.textContent = 'แผนที่ [M]';
+        this.phoneDashDistEl.textContent = '--';
+      }
+    }
+
+    if (s.activeModal === 'phone') {
+      this.phoneGps.renderFull(s.playerX, s.playerZ, s.navPin);
+      this.phoneDestListEl.querySelectorAll<HTMLButtonElement>('.phone-dest-btn').forEach((btn) => {
+        const d = MAP_DESTINATIONS.find((x) => x.id === btn.dataset.dest);
+        btn.classList.toggle('active', !!(d && s.navPin && s.navPin.label === d.name));
+      });
+    }
+
+    const invSig =
+      s.money +
+      '|' +
+      s.inventory.map((e) => `${e.itemId}:${e.qty}`).join(',') +
+      '|' +
+      s.visitedLandmarks.join(',');
+
+    if (s.activeModal === 'shop' && this.lastModalState !== 'shop') {
+      this.shopCart = {};
+      this.renderShopModal(s.money);
+    }
+    if (s.activeModal === 'inventory' && (this.lastModalState !== 'inventory' || invSig !== this.lastInvSignature)) {
+      this.renderBagModal(s);
+    }
+    this.lastModalState = s.activeModal;
+    this.lastInvSignature = invSig;
+
+    // Toast notification
+    if (s.toast) {
+      if (s.toast.id !== this.lastToastId) {
+        this.lastToastId = s.toast.id;
+        this.toastTitle.textContent = s.toast.title;
+        this.toastSub.textContent = s.toast.subtitle ?? '';
+      }
+      this.toastEl.classList.remove('hidden');
+    } else {
+      this.toastEl.classList.add('hidden');
+    }
+  }
+
+  private setBar(fillEl: HTMLElement, value: number): void {
+    const v = Math.round(Math.max(0, Math.min(100, value)));
+    fillEl.style.width = `${v}%`;
+    fillEl.classList.toggle('low', v < 30);
+  }
+}

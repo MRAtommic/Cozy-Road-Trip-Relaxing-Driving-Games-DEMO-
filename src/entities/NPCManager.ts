@@ -1,0 +1,452 @@
+import * as THREE from 'three';
+import { getRoadCenterX, getRoadElevation, getRoadTangent, getTerrainHeight } from '../world/RoadSpline';
+import { CharacterInstance, createRiggedCharacter } from './CharacterRig';
+
+interface NPCCar {
+  mesh: THREE.Group;
+  wheels: THREE.Mesh[];
+  headlights: THREE.MeshStandardMaterial;
+  taillights: THREE.MeshStandardMaterial;
+  z: number;
+  dir: 1 | -1; // +1 = northbound (left lane -2.7m), -1 = southbound (right lane +2.7m)
+  baseSpeed: number;
+  currentSpeed: number;
+}
+
+export interface NPCPedestrian {
+  id: string;
+  name: string;
+  role: string;
+  lines: string[];
+  lineIndex: number;
+  rig: CharacterInstance;
+  homePos: THREE.Vector3;
+  walkAxis: 'z' | 'none';
+  walkRange: number;
+  walkPhase: number;
+  walkSpeed: number;
+  currentPos: THREE.Vector3;
+}
+
+function buildLightweightNPCCar(bodyColor: number, isSuv: boolean): {
+  mesh: THREE.Group;
+  wheels: THREE.Mesh[];
+  headlights: THREE.MeshStandardMaterial;
+  taillights: THREE.MeshStandardMaterial;
+} {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: bodyColor,
+    roughness: 0.28,
+    metalness: 0.45,
+  });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x1a2630,
+    roughness: 0.12,
+    metalness: 0.45,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.7 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x181a1c, roughness: 0.88 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xa6adb5, metalness: 0.8, roughness: 0.28 });
+  const headlights = new THREE.MeshStandardMaterial({
+    color: 0xfff4d6,
+    emissive: 0xffeab0,
+    emissiveIntensity: 0.4,
+  });
+  const taillights = new THREE.MeshStandardMaterial({
+    color: 0x991212,
+    emissive: 0xd91a1a,
+    emissiveIntensity: 0.4,
+  });
+
+  // Lower body (+Z is forward)
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.62, 4.35), bodyMat);
+  lower.position.y = 0.62;
+  g.add(lower);
+
+  // Upper cabin
+  const cabLen = isSuv ? 2.55 : 1.95;
+  const cabH = isSuv ? 0.62 : 0.52;
+  const cabZ = isSuv ? -0.35 : -0.15;
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.56, cabH, cabLen), bodyMat);
+  cabin.position.set(0, 0.93 + cabH / 2, cabZ);
+  g.add(cabin);
+
+  // Tinted wrap-around glass
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(1.59, cabH * 0.72, cabLen * 0.88), glassMat);
+  glass.position.set(0, 0.93 + cabH * 0.48, cabZ);
+  g.add(glass);
+
+  // Bumpers
+  const fBump = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.22, 0.24), trimMat);
+  fBump.position.set(0, 0.36, 2.15);
+  g.add(fBump);
+  const rBump = fBump.clone();
+  rBump.position.z = -2.15;
+  g.add(rBump);
+
+  // Headlights & Taillights
+  for (const sx of [-0.62, 0.62]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.08), headlights);
+    hl.position.set(sx, 0.72, 2.18);
+    g.add(hl);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.08), taillights);
+    tl.position.set(sx, 0.72, -2.18);
+    g.add(tl);
+  }
+
+  // 4 Wheels
+  const wheels: THREE.Mesh[] = [];
+  const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.22, 16);
+  wheelGeo.rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.24, 12);
+  rimGeo.rotateZ(Math.PI / 2);
+
+  for (const [wx, wz] of [[-0.86, 1.32], [0.86, 1.32], [-0.86, -1.32], [0.86, -1.32]]) {
+    const w = new THREE.Mesh(wheelGeo, tireMat);
+    w.position.set(wx, 0.34, wz);
+    const r = new THREE.Mesh(rimGeo, rimMat);
+    w.add(r);
+    g.add(w);
+    wheels.push(w);
+  }
+
+  return { mesh: g, wheels, headlights, taillights };
+}
+
+function buildNPCPedestrianMesh(shirtColor: number, pantsColor: number, hatColor?: number) {
+  const root = new THREE.Group();
+  const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.84 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.86 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xdfb292, roughness: 0.65 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x221d1a, roughness: 0.8 });
+
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.34, 6, 12), shirtMat);
+  torso.position.y = 1.12;
+  torso.castShadow = true;
+  root.add(torso);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12), skinMat);
+  head.position.y = 1.54;
+  head.castShadow = true;
+  root.add(head);
+
+  const hair = new THREE.Mesh(
+    new THREE.SphereGeometry(0.138, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    hatColor ? new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.8 }) : hairMat
+  );
+  hair.position.y = 1.56;
+  root.add(hair);
+
+  const makeLimb = (x: number, y: number, len: number, r: number, mat: THREE.Material) => {
+    const p = new THREE.Group();
+    p.position.set(x, y, 0);
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 5, 10), mat);
+    m.position.y = -len / 2 - r * 0.5;
+    m.castShadow = true;
+    p.add(m);
+    root.add(p);
+    return p;
+  };
+
+  const leftLeg = makeLimb(-0.1, 0.85, 0.52, 0.07, pantsMat);
+  const rightLeg = makeLimb(0.1, 0.85, 0.52, 0.07, pantsMat);
+  const leftArm = makeLimb(-0.24, 1.32, 0.36, 0.055, shirtMat);
+  const rightArm = makeLimb(0.24, 1.32, 0.36, 0.055, shirtMat);
+
+  return { root, leftLeg, rightLeg, leftArm, rightArm };
+}
+
+export class NPCManager {
+  public readonly group = new THREE.Group();
+  private readonly cars: NPCCar[] = [];
+  public readonly pedestrians: NPCPedestrian[] = [];
+
+  constructor(scene: THREE.Scene) {
+    scene.add(this.group);
+    this.spawnTrafficCars();
+    this.spawnPedestrians();
+  }
+
+  private spawnTrafficCars(): void {
+    const carConfigs: Array<{ z: number; dir: 1 | -1; color: number; suv: boolean; speed: number }> = [
+      { z: 65, dir: 1, color: 0xd9d5cc, suv: false, speed: 12.5 },
+      { z: 185, dir: -1, color: 0x3b4d5c, suv: true, speed: 13.0 },
+      { z: 340, dir: 1, color: 0x8f3428, suv: false, speed: 14.5 },
+      { z: 540, dir: -1, color: 0x2c3238, suv: true, speed: 13.5 },
+      { z: 780, dir: 1, color: 0x5c6e58, suv: true, speed: 11.5 },
+      { z: 1020, dir: -1, color: 0xc29b4a, suv: false, speed: 12.0 },
+      { z: 1320, dir: 1, color: 0x385c75, suv: false, speed: 14.0 },
+      { z: 1580, dir: -1, color: 0xe2dfd7, suv: true, speed: 13.5 },
+    ];
+
+    for (const cfg of carConfigs) {
+      const built = buildLightweightNPCCar(cfg.color, cfg.suv);
+      this.group.add(built.mesh);
+      this.cars.push({
+        ...built,
+        z: cfg.z,
+        dir: cfg.dir,
+        baseSpeed: cfg.speed,
+        currentSpeed: cfg.speed,
+      });
+    }
+  }
+
+  private spawnPedestrians(): void {
+    const specs: Array<{
+      id: string;
+      name: string;
+      role: string;
+      x: number;
+      z: number;
+      axis: 'z' | 'none';
+      range: number;
+      shirt: number;
+      pants: number;
+      hat?: number;
+      lines: string[];
+    }> = [
+      {
+        id: 'npc_neighbor',
+        name: 'ลุงสมชาย',
+        role: 'เพื่อนบ้านชานเมือง',
+        x: 7.4,
+        z: -14,
+        axis: 'z',
+        range: 9,
+        shirt: 0x4b6e57,
+        pants: 0x3a3d40,
+        lines: [
+          'อ้าว ออกทริปวันหยุดยาวเหรอหลาน! อย่าลืมแวะมินิมาร์ทฝั่งตรงข้ามตุนน้ำกับข้าวก่อนนะ',
+          'ทางขึ้นภูเขาป่าสนช่วงสาย ๆ อากาศดีมาก ขับตรงออกไปทางทิศเหนือเลย!',
+        ],
+      },
+      {
+        id: 'npc_minimart',
+        name: 'พี่แนน',
+        role: 'พนักงานมินิมาร์ท ชานเมือง',
+        x: -9.8,
+        z: 33.5,
+        axis: 'none',
+        range: 0,
+        shirt: 0x1e563b,
+        pants: 0x26292e,
+        lines: [
+          'ยินดีต้อนรับค่ะ! กด [E] ที่หน้าร้านเพื่อเลือกซื้อเสบียง ข้าวกล่อง กาแฟสด และวัตถุดิบแคมป์ปิ้งได้เลยนะคะ',
+          'ถ้าขับทางไกลเริ่มง่วง แนะนำกาแฟสดเย็นสักแก้ว ช่วยให้ตาสว่างขึ้นเยอะเลยค่ะ!',
+        ],
+      },
+      {
+        id: 'npc_barista',
+        name: 'บาริสต้าต้น',
+        role: 'โรงคั่วกาแฟ ทางไกล',
+        x: -9.2,
+        z: 4.5,
+        axis: 'none',
+        range: 0,
+        shirt: 0x5c3e26,
+        pants: 0x2e3136,
+        lines: [
+          'กลิ่นกาแฟคั่วใหม่ ๆ ตอนเช้าเหมาะกับวันออกเดินทางจริง ๆ นะครับ!',
+          'เลยเมืองออกไปประมาณ 400 เมตรจะมีปั๊มน้ำมันและจุดพักรถ ก่อนขึ้นเขาป่าสนครับ',
+        ],
+      },
+      {
+        id: 'npc_walker_1',
+        name: 'แพรว',
+        role: 'ชาวเมืองชานเมือง',
+        x: -7.2,
+        z: 68,
+        axis: 'z',
+        range: 18,
+        shirt: 0xc97b5d,
+        pants: 0x3c4d63,
+        lines: [
+          'วันนี้อากาศแจ่มใสมากเลยค่ะ รถสวยจัง กำลังจะขับไปทะเลเหรอคะ?',
+          'ปลายทางหลวง 104 มีประภาคารสีแดงขาวสวยมาก อย่าลืมแวะเช็กอินนะคะ!',
+        ],
+      },
+      {
+        id: 'npc_walker_2',
+        name: 'บอย',
+        role: 'ช่างอู่แต่งรถ Overland',
+        x: -9.5,
+        z: 180,
+        axis: 'z',
+        range: 10,
+        shirt: 0x3b4856,
+        pants: 0x282b2e,
+        hat: 0xc85a32,
+        lines: [
+          'เช็กลมยางกับน้ำมันให้พร้อมก่อนขึ้นเขาป่าสนนะครับ ทางโค้งชันพอสมควรเลย!',
+          'ถ้าอยากลองเปลี่ยนฟีลรถ กลับไปกด [G] หน้าบ้านสลับระหว่างกระบะ รถบ้าน กับรถเก๋งได้ตลอดนะ',
+        ],
+      },
+      {
+        id: 'npc_gas_attendant',
+        name: 'พี่เจษ',
+        role: 'พนักงานปั๊มทางหลวง 104',
+        x: getRoadCenterX(430) + 15.5,
+        z: 428,
+        axis: 'none',
+        range: 0,
+        shirt: 0xc85a32,
+        pants: 0x252a30,
+        hat: 0x1e563b,
+        lines: [
+          'สวัสดีครับ! ขับรถจอดเทียบหัวจ่ายแล้วกด [E] เติมน้ำมันเต็มถังได้เลยครับ ลิตรละ 36 บาท',
+          'พ้นปั๊มนี้ไปจะเป็นทางขึ้นเขาป่าสนแล้ว วิวด้านบนจุดชมวิวผาสนสวยสุด ๆ ครับ!',
+        ],
+      },
+      {
+        id: 'npc_temple',
+        name: 'ลุงบุญ',
+        role: 'มัคนายก วัดผาสนธรรมาราม',
+        x: getRoadCenterX(555) + 14.5,
+        z: 552,
+        axis: 'none',
+        range: 0,
+        shirt: 0xe6e0d4,
+        pants: 0x4a3c2f,
+        lines: [
+          'สาธุครับโยม! เชิญแวะไหว้พระพุทธรูปปางสมาธิขอพรเดินทางปลอดภัยก่อนขึ้นเขาป่าสนนะครับ',
+          'สามารถปักหมุดในมือถือ [M] เพื่อดูเส้นทางไปจุดชมวิวผาสนหรือหาดประภาคารได้เลยครับ',
+        ],
+      },
+      {
+        id: 'npc_hiker',
+        name: 'หมอก',
+        role: 'นักถ่ายภาพธรรมชาติ',
+        x: getRoadCenterX(865) - 18.5,
+        z: 866,
+        axis: 'none',
+        range: 0,
+        shirt: 0x3f5a44,
+        pants: 0x423a31,
+        hat: 0xd4b67c,
+        lines: [
+          'ขึ้นมาถึงจุดชมวิวผาสนแล้ว! ลมเย็นสบายมาก อย่าลืมกด [E] เช็กอินป้ายแลนด์มาร์คตรงนี้นะครับ',
+          'ขับลงเขาไปอีกนิดเดียวก็จะเห็นทะเลสีฟ้ากับประภาคารหาดทางไกลแล้วครับ!',
+        ],
+      },
+      {
+        id: 'npc_lighthouse',
+        name: 'ลุงต่าย',
+        role: 'คนดูแลประภาคารหาดทางไกล',
+        x: getRoadCenterX(1560) + 14.5,
+        z: 1554,
+        axis: 'none',
+        range: 0,
+        shirt: 0x2b5a75,
+        pants: 0x3b3d40,
+        hat: 0xeae2d0,
+        lines: [
+          'ยินดีต้อนรับสู่แหลมประภาคาร หาดทางไกล! ขับรถมาไกลเหนื่อยไหมครับ?',
+          'ช่วงเย็นลองกด [T] เปลี่ยนเป็นตอนพระอาทิตย์ตกดูนะ แสงสะท้อนน้ำทะเลตรงนี้สวยจับใจเลย!',
+        ],
+      },
+    ];
+
+    for (const s of specs) {
+      const rig = createRiggedCharacter({
+        jacketColor: s.shirt,
+        pantsColor: s.pants,
+        showBackpack: s.id === 'npc_hiker',
+      });
+      const y = s.z < 210 ? 0.15 : getTerrainHeight(s.x, s.z);
+      const pos = new THREE.Vector3(s.x, y, s.z);
+      rig.root.position.copy(pos);
+      this.group.add(rig.root);
+
+      this.pedestrians.push({
+        id: s.id,
+        name: s.name,
+        role: s.role,
+        lines: s.lines,
+        lineIndex: 0,
+        rig,
+        homePos: pos.clone(),
+        walkAxis: s.axis,
+        walkRange: s.range,
+        walkPhase: Math.random() * Math.PI * 2,
+        walkSpeed: 0.42 + Math.random() * 0.2,
+        currentPos: pos.clone(),
+      });
+    }
+  }
+
+  public update(
+    dt: number,
+    playerCarPos: THREE.Vector3,
+    isNight: boolean
+  ): void {
+    // 1. Update NPC Traffic Vehicles along the exact curved 4-zone highway spline
+    for (const car of this.cars) {
+      const laneOffset = car.dir === 1 ? -2.75 : 2.75;
+      const roadX = getRoadCenterX(car.z);
+      const curX = roadX + laneOffset;
+      const dzToPlayer = (playerCarPos.z - car.z) * car.dir;
+      const dxToPlayer = Math.abs(playerCarPos.x - curX);
+      const blockedByPlayer = dzToPlayer > 0 && dzToPlayer < 16 && dxToPlayer < 3.6;
+
+      let blockedByNpc = false;
+      for (const other of this.cars) {
+        if (other === car || other.dir !== car.dir) continue;
+        const dAhead = (other.z - car.z) * car.dir;
+        if (dAhead > 0 && dAhead < 18) {
+          blockedByNpc = true;
+          break;
+        }
+      }
+
+      const targetSpeed = blockedByPlayer || blockedByNpc ? 0 : car.baseSpeed;
+      car.currentSpeed = THREE.MathUtils.lerp(car.currentSpeed, targetSpeed, Math.min(1, dt * 4.5));
+      car.z += car.dir * car.currentSpeed * dt;
+
+      if (car.z > 1680) car.z = -60;
+      if (car.z < -65) car.z = 1675;
+
+      const nx = getRoadCenterX(car.z) + laneOffset;
+      const ny = getRoadElevation(car.z) + 0.04;
+      const tangent = getRoadTangent(car.z).multiplyScalar(car.dir);
+
+      car.mesh.position.set(nx, ny, car.z);
+      car.mesh.lookAt(nx + tangent.x * 5, ny + tangent.y * 5, car.z + tangent.z * 5);
+
+      const spinDelta = (car.currentSpeed * dt) / 0.34;
+      for (const w of car.wheels) {
+        w.rotation.x += spinDelta;
+      }
+      car.headlights.emissiveIntensity = isNight ? 3.2 : 0.35;
+      car.taillights.emissiveIntensity = targetSpeed === 0 ? 3.5 : isNight ? 1.4 : 0.35;
+    }
+
+    // 2. Animate ONLY Nearby Rigged Skeletal NPC Pedestrians (distance-cull > 140m -> huge CPU/GPU savings!)
+    for (const p of this.pedestrians) {
+      const distSq =
+        (p.currentPos.x - playerCarPos.x) ** 2 + (p.currentPos.z - playerCarPos.z) ** 2;
+      const visible = distSq < 140 * 140;
+      p.rig.root.visible = visible;
+      if (!visible) continue;
+
+      if (p.walkAxis === 'z' && p.walkRange > 0) {
+        p.walkPhase += dt * p.walkSpeed;
+        const offset = Math.sin(p.walkPhase) * p.walkRange;
+        const vel = Math.cos(p.walkPhase);
+        const nz = p.homePos.z + offset;
+        const ny = nz < 210 ? 0.15 : getTerrainHeight(p.homePos.x, nz);
+
+        p.currentPos.set(p.homePos.x, ny, nz);
+        p.rig.root.position.copy(p.currentPos);
+        p.rig.root.rotation.y = vel >= 0 ? Math.PI : 0;
+        p.rig.setAction('Walk', 0.95);
+      } else {
+        p.rig.root.rotation.y =
+          p.homePos.x < getRoadCenterX(p.homePos.z) ? -Math.PI / 2 : Math.PI / 2;
+        p.rig.setAction('Idle', 1.0);
+      }
+      p.rig.update(dt);
+    }
+  }
+}

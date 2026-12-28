@@ -1,0 +1,569 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { InputManager } from '../core/InputManager';
+import { gameStore, VEHICLE_CATALOG, VehicleId, VehicleSpec } from '../state/gameStore';
+import { assetUrl } from '../core/assets';
+import { getTerrainHeight, getZoneAt, WORLD_Z_MAX, WORLD_Z_MIN } from '../world/RoadSpline';
+import { WorldHotspot } from '../world/OpenWorld';
+
+const GEAR_SPEED_THRESHOLDS = [0, 7.2, 13.8, 21.5, 30.5, 50.0]; // m/s per gear 1..5
+const GEAR_TORQUE_MULT = [0, 1.55, 1.18, 0.94, 0.76, 0.62];
+
+export class VehicleController {
+  public readonly root = new THREE.Group();
+  public readonly chassisGroup = new THREE.Group();
+
+  private readonly gltfLoader = new GLTFLoader();
+  private activeModel: THREE.Group | null = null;
+  private activeSpec: VehicleSpec = VEHICLE_CATALOG.pickup;
+  private loadGeneration = 0;
+
+  private wheelSpinners: THREE.Object3D[] = [];
+  private frontSteerPivots: THREE.Object3D[] = [];
+  private cargoSlots: THREE.Object3D[] = [];
+  private readonly packedItems = new Map<string, THREE.Object3D>();
+  private headlightMaterials: THREE.MeshStandardMaterial[] = [];
+  private taillightMaterials: THREE.MeshStandardMaterial[] = [];
+  private readonly spotLights: THREE.SpotLight[] = [];
+  private readonly spotTargets: THREE.Object3D[] = [];
+
+  // Realistic 2D World Velocity & Dynamic Handling State
+  public speed = 0; // signed forward speed m/s
+  private velX = 0;
+  private velZ = 0;
+  private yawRate = 0;
+  public steerAngle = 0;
+  private wheelSpinAngle = 0;
+
+  // Automatic 5-Speed Gearbox State
+  private currentGear = 1;
+  private shiftTimer = 0;
+  private smoothRpm = 820;
+
+  // Spring-Damper Suspension Dynamics
+  private bodyPitch = 0;
+  private pitchVel = 0;
+  private bodyRoll = 0;
+  private rollVel = 0;
+  private smoothTerrainPitch = 0;
+
+  // Dynamic Camera State
+  private camPosSmooth = new THREE.Vector3();
+  private camLookSmooth = new THREE.Vector3();
+  private cameraInitialized = false;
+
+  constructor(scene: THREE.Scene) {
+    // Park cleanly under the sunlit carport facing the main road (-X)
+    this.root.position.set(11.4, 0, 5.0);
+    this.root.rotation.y = -Math.PI / 2;
+    this.root.add(this.chassisGroup);
+    scene.add(this.root);
+
+    this.setupHeadlightSpots();
+    this.loadVehicle(gameStore.getState().selectedVehicleId);
+  }
+
+  private setupHeadlightSpots(): void {
+    for (const sx of [-0.65, 0.65]) {
+      const spot = new THREE.SpotLight(0xfff1d6, 0, 65, Math.PI * 0.25, 0.52, 1.3);
+      spot.position.set(sx, 1.04, 2.48);
+      const target = new THREE.Object3D();
+      target.position.set(sx * 0.85, 0.2, 24);
+      this.chassisGroup.add(target);
+      spot.target = target;
+      this.chassisGroup.add(spot);
+      this.spotLights.push(spot);
+      this.spotTargets.push(target);
+    }
+  }
+
+  public loadVehicle(vehicleId: VehicleId): void {
+    const spec = VEHICLE_CATALOG[vehicleId];
+    this.activeSpec = spec;
+    const myGen = ++this.loadGeneration;
+
+    // Detach any already-packed 3D items safely so we can re-attach them to the new vehicle!
+    for (const itemMesh of this.packedItems.values()) {
+      itemMesh.parent?.remove(itemMesh);
+    }
+
+    // Clear and properly dispose old vehicle GPU buffers to prevent VRAM leaks
+    if (this.activeModel) {
+      this.activeModel.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry?.dispose();
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) m?.dispose?.();
+        }
+      });
+      this.chassisGroup.remove(this.activeModel);
+      this.activeModel = null;
+    }
+    this.wheelSpinners = [];
+    this.frontSteerPivots = [];
+    this.cargoSlots = [];
+    this.headlightMaterials = [];
+    this.taillightMaterials = [];
+
+    // Update SpotLight mounts to match this vehicle's headlights
+    this.spotLights.forEach((s, idx) => {
+      const sx = idx === 0 ? -0.65 : 0.65;
+      s.position.set(sx, spec.headlightY, spec.headlightZ);
+    });
+
+    this.gltfLoader.load(
+      assetUrl(spec.modelUrl),
+      (gltf) => {
+        if (myGen !== this.loadGeneration) return;
+        const model = gltf.scene;
+        model.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            const mat = obj.material;
+            if (obj.name.startsWith('Glass_')) {
+              obj.material = new THREE.MeshPhysicalMaterial({
+                color: 0x16242f,
+                roughness: 0.05,
+                metalness: 0.2,
+                clearcoat: 1.0,
+                clearcoatRoughness: 0.03,
+                transparent: true,
+                opacity: 0.56,
+              });
+            } else if (mat instanceof THREE.MeshStandardMaterial) {
+              if (obj.name.startsWith('Light_Head') || obj.name === 'Light_RoofBarLens') {
+                this.headlightMaterials.push(mat);
+              } else if (obj.name.startsWith('Light_Tail')) {
+                this.taillightMaterials.push(mat);
+              }
+            }
+          }
+        });
+
+        this.activeModel = model;
+        this.chassisGroup.add(model);
+
+        // Wire up wheels from Blender hierarchy (Wheel_FL/FR/RL/RR)
+        for (const wName of ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR']) {
+          const wObj = model.getObjectByName(wName);
+          if (!wObj || !wObj.parent) continue;
+
+          if (wName === 'Wheel_FL' || wName === 'Wheel_FR') {
+            const pivot = new THREE.Group();
+            pivot.name = `${wName}_SteerPivot`;
+            pivot.position.copy(wObj.position);
+            wObj.parent.add(pivot);
+            wObj.position.set(0, 0, 0);
+            pivot.add(wObj);
+            this.frontSteerPivots.push(pivot);
+          }
+          this.wheelSpinners.push(wObj);
+        }
+
+        // Gather Cargo Slots & re-attach packed gear
+        for (let i = 1; i <= 4; i++) {
+          const slot = model.getObjectByName(`Bed_CargoSlot_${i}`);
+          if (slot) this.cargoSlots.push(slot);
+        }
+
+        let idx = 0;
+        for (const itemMesh of this.packedItems.values()) {
+          this.placeMeshInSlot(itemMesh, idx++);
+        }
+
+        this.syncLights(gameStore.getState().headlights, false);
+      },
+      undefined,
+      (err) => {
+        console.error(`Failed to load ${spec.modelUrl}:`, err);
+      }
+    );
+  }
+
+  private placeMeshInSlot(itemMesh: THREE.Object3D, idx: number): void {
+    itemMesh.visible = true;
+    itemMesh.scale.setScalar(1.0);
+    const slot = this.cargoSlots[idx % Math.max(1, this.cargoSlots.length)];
+    if (slot) {
+      itemMesh.position.set(0, 0, 0);
+      itemMesh.rotation.set(0, idx * 0.28, 0);
+      slot.add(itemMesh);
+    } else {
+      itemMesh.position.set((idx % 2 === 0 ? -0.35 : 0.35), 0.78, -1.1 - Math.floor(idx / 2) * 0.75);
+      this.chassisGroup.add(itemMesh);
+    }
+  }
+
+  public attachCargoItem(itemId: string, itemMesh: THREE.Object3D): boolean {
+    if (this.packedItems.has(itemId)) return false;
+    const idx = this.packedItems.size;
+    this.packedItems.set(itemId, itemMesh);
+    this.placeMeshInSlot(itemMesh, idx);
+    return true;
+  }
+
+  public getBedWorldPos(out = new THREE.Vector3()): THREE.Vector3 {
+    const [x, y, z] = this.activeSpec.bedInteractLocal;
+    return out.set(x, y, z).applyMatrix4(this.root.matrixWorld);
+  }
+
+  public getDriverDoorWorldPos(out = new THREE.Vector3()): THREE.Vector3 {
+    const [x, y, z] = this.activeSpec.driverDoorLocal;
+    return out.set(x, y, z).applyMatrix4(this.root.matrixWorld);
+  }
+
+  public getExitPosition(out = new THREE.Vector3()): THREE.Vector3 {
+    const [x, , z] = this.activeSpec.driverDoorLocal;
+    return out.set(x - 0.35, 0.0, z).applyMatrix4(this.root.matrixWorld);
+  }
+
+  public syncLights(headlightsOn: boolean, braking: boolean): void {
+    const spotIntensity = headlightsOn ? 48 : 0;
+    for (const s of this.spotLights) {
+      s.intensity = spotIntensity;
+    }
+    for (const m of this.headlightMaterials) {
+      m.emissiveIntensity = headlightsOn ? 3.5 : 0.35;
+    }
+    for (const m of this.taillightMaterials) {
+      m.emissiveIntensity = braking ? 4.4 : headlightsOn ? 1.4 : 0.35;
+    }
+  }
+
+  private nearbyFuelStation = false;
+
+  public isNearFuelStation(): boolean {
+    return this.nearbyFuelStation;
+  }
+
+  public update(
+    dt: number,
+    input: InputManager,
+    isDriving: boolean,
+    colliders: THREE.Box3[],
+    hotspots: WorldHotspot[],
+    camera: THREE.PerspectiveCamera
+  ): void {
+    const state = gameStore.getState();
+    const spec = this.activeSpec;
+
+    let throttle = 0;
+    let brakeInput = 0;
+    let steerInput = 0;
+    let handbrake = false;
+
+    if (isDriving && state.gameMode === 'playing' && state.activeModal === 'none') {
+      if (input.isDown('KeyW') || input.isDown('ArrowUp')) throttle += 1;
+      if (input.isDown('KeyS') || input.isDown('ArrowDown')) brakeInput += 1;
+      if (input.isDown('KeyA') || input.isDown('ArrowLeft')) steerInput += 1;
+      if (input.isDown('KeyD') || input.isDown('ArrowRight')) steerInput -= 1;
+      handbrake = input.isDown('Space');
+
+      // Mobile Touch Pedals & Steering Buttons
+      throttle = Math.min(1, throttle + input.virtualThrottle);
+      brakeInput = Math.min(1, brakeInput + input.virtualBrake);
+      steerInput = THREE.MathUtils.clamp(steerInput + input.virtualSteer, -1, 1);
+    }
+
+    // Decompose world velocity into vehicle-local forward & lateral components
+    const yaw = this.root.rotation.y;
+    const fwdX = Math.sin(yaw);
+    const fwdZ = Math.cos(yaw);
+    const rightX = Math.cos(yaw);
+    const rightZ = -Math.sin(yaw);
+
+    let vForward = this.velX * fwdX + this.velZ * fwdZ;
+    let vLateral = this.velX * rightX + this.velZ * rightZ;
+
+    // 1. Automatic 5-Speed Gearbox Logic
+    if (this.shiftTimer > 0) {
+      this.shiftTimer = Math.max(0, this.shiftTimer - dt);
+    }
+    if (vForward > 0.5) {
+      if (
+        this.currentGear < 5 &&
+        vForward > GEAR_SPEED_THRESHOLDS[this.currentGear] &&
+        throttle > 0
+      ) {
+        this.currentGear++;
+        this.shiftTimer = 0.16; // brief authentic torque pause during shift
+      } else if (
+        this.currentGear > 1 &&
+        vForward < GEAR_SPEED_THRESHOLDS[this.currentGear - 1] * 0.78
+      ) {
+        this.currentGear--;
+      }
+    } else {
+      this.currentGear = 1;
+    }
+
+    // 2. Longitudinal Forces (Engine Torque, Aerodynamic Drag, Rolling Resistance, ABS Braking)
+    const hasFuel = state.fuel > 0.1;
+    let longAccel = 0;
+    let isBrakingVisual = false;
+
+    if (throttle > 0 && hasFuel) {
+      if (vForward < -0.6) {
+        longAccel = spec.brakeForce;
+        isBrakingVisual = true;
+      } else {
+        const shiftFactor = this.shiftTimer > 0 ? 0.25 : 1.0;
+        const speedRatio = Math.max(0, vForward / spec.maxSpeedMs);
+        const topSpeedTaper = Math.max(0, 1 - Math.pow(speedRatio, 2.2));
+        longAccel = spec.accelForce * GEAR_TORQUE_MULT[this.currentGear] * shiftFactor * topSpeedTaper;
+      }
+    } else if (brakeInput > 0) {
+      if (vForward > 0.5) {
+        longAccel = -spec.brakeForce;
+        isBrakingVisual = true;
+      } else if (hasFuel) {
+        longAccel = -7.2; // reverse gear
+      }
+    }
+
+    // Natural engine braking + quadratic air drag
+    const aeroDrag = -0.011 * vForward * Math.abs(vForward);
+    const rollingRes = -Math.sign(vForward) * (isDriving ? 1.45 : 6.5);
+    if (Math.abs(vForward) < 0.08 && throttle === 0 && brakeInput === 0) {
+      vForward = 0;
+    } else {
+      vForward += (longAccel + aeroDrag + rollingRes) * dt;
+    }
+
+    if (handbrake) {
+      isBrakingVisual = true;
+      const hb = 22.0 * dt;
+      if (Math.abs(vForward) < hb) vForward = 0;
+      else vForward -= Math.sign(vForward) * hb;
+    }
+
+    vForward = THREE.MathUtils.clamp(vForward, -8.5, spec.maxSpeedMs);
+
+    // 3. Speed-Sensitive Steering + Return-to-Center Spring
+    const speedFactor = THREE.MathUtils.clamp(Math.abs(vForward) / spec.maxSpeedMs, 0, 1);
+    const maxSteer = THREE.MathUtils.lerp(0.56, 0.17, Math.pow(speedFactor, 0.72));
+    const targetSteer = steerInput * maxSteer;
+    const steerSpeed = steerInput !== 0 ? 6.5 : 8.5 + Math.abs(vForward) * 0.25; // auto-centers faster at speed
+    this.steerAngle = THREE.MathUtils.lerp(this.steerAngle, targetSteer, Math.min(1, dt * steerSpeed));
+
+    // 4. Yaw Dynamics + Lateral Tire Grip (gives realistic cornering weight & handbrake drift!)
+    const targetYawRate =
+      Math.abs(vForward) > 0.1
+        ? (vForward / spec.wheelbase) * Math.tan(this.steerAngle) * (handbrake ? 1.38 : 1.0)
+        : 0;
+    this.yawRate = THREE.MathUtils.lerp(this.yawRate, targetYawRate, Math.min(1, dt * (handbrake ? 5.5 : 10.5)));
+    this.root.rotation.y += this.yawRate * dt;
+
+    // Lateral friction (low when handbrake pulled -> smooth drift!)
+    const latGrip = handbrake ? 1.9 : spec.grip;
+    vLateral = THREE.MathUtils.lerp(vLateral, 0, Math.min(1, dt * latGrip));
+
+    // Recompose new world velocity from updated heading
+    const nYaw = this.root.rotation.y;
+    const nFwdX = Math.sin(nYaw);
+    const nFwdZ = Math.cos(nYaw);
+    const nRightX = Math.cos(nYaw);
+    const nRightZ = -Math.sin(nYaw);
+
+    this.velX = nFwdX * vForward + nRightX * vLateral;
+    this.velZ = nFwdZ * vForward + nRightZ * vLateral;
+    this.speed = vForward;
+
+    // Apply translation across the full 1.75 km 4-Zone World & conform to real terrain elevation!
+    const prevPos = this.root.position.clone();
+    const nextX = THREE.MathUtils.clamp(this.root.position.x + this.velX * dt, -220, 220);
+    const nextZ = THREE.MathUtils.clamp(this.root.position.z + this.velZ * dt, WORLD_Z_MIN, WORLD_Z_MAX - 12);
+    const groundY = Math.max(-0.2, getTerrainHeight(nextX, nextZ));
+
+    // Smoothly track terrain pitch so hills never jitter suspension or cockpit camera!
+    const frontSampleY = getTerrainHeight(nextX + nFwdX * 1.8, nextZ + nFwdZ * 1.8);
+    const rearSampleY = getTerrainHeight(nextX - nFwdX * 1.8, nextZ - nFwdZ * 1.8);
+    const rawTerrainPitch = Math.atan2(frontSampleY - rearSampleY, 3.6);
+    this.smoothTerrainPitch = THREE.MathUtils.lerp(
+      this.smoothTerrainPitch,
+      rawTerrainPitch,
+      Math.min(1, dt * 8)
+    );
+    if (isDriving && Math.abs(vForward) > 0.2) {
+      vForward -= Math.sin(this.smoothTerrainPitch) * 4.2 * dt;
+    }
+
+    this.root.position.set(nextX, THREE.MathUtils.lerp(this.root.position.y, groundY, Math.min(1, dt * 14)), nextZ);
+
+    const truckBox = new THREE.Box3(
+      new THREE.Vector3(this.root.position.x - 1.15, this.root.position.y + 0.2, this.root.position.z - 1.15),
+      new THREE.Vector3(this.root.position.x + 1.15, this.root.position.y + 2.1, this.root.position.z + 1.15)
+    );
+    for (const col of colliders) {
+      if (truckBox.intersectsBox(col)) {
+        const center = col.getCenter(new THREE.Vector3());
+        const pushX = this.root.position.x - center.x;
+        const pushZ = this.root.position.z - center.z;
+        const pushLen = Math.hypot(pushX, pushZ) || 1;
+        this.root.position.copy(prevPos);
+        this.root.position.x += (pushX / pushLen) * 0.08;
+        this.root.position.z += (pushZ / pushLen) * 0.08;
+        this.velX *= -0.18;
+        this.velZ *= -0.18;
+        this.speed *= -0.18;
+        break;
+      }
+    }
+
+    // 5. Wheel Steering & Spin Animation
+    for (const pivot of this.frontSteerPivots) {
+      pivot.rotation.y = this.steerAngle;
+    }
+    this.wheelSpinAngle += (vForward * dt) / spec.wheelRadius;
+    for (const w of this.wheelSpinners) {
+      w.rotation.x = this.wheelSpinAngle;
+    }
+
+    // 6. Spring-Damper Suspension Weight Transfer + Real Hill Slope Pitch!
+    const soft = spec.suspensionSoftness;
+    const targetPitch = THREE.MathUtils.clamp(-longAccel * 0.0024 * soft, -0.042, 0.048);
+    const lateralG = vForward * this.yawRate;
+    const targetRoll = THREE.MathUtils.clamp(-lateralG * 0.0055 * soft, -0.075, 0.075);
+
+    const springK = 36 / soft;
+    const dampC = 9.5;
+    this.pitchVel += ((targetPitch - this.bodyPitch) * springK - this.pitchVel * dampC) * dt;
+    this.bodyPitch += this.pitchVel * dt;
+    this.rollVel += ((targetRoll - this.bodyRoll) * springK - this.rollVel * dampC) * dt;
+    this.bodyRoll += this.rollVel * dt;
+
+    // Tilt chassis nose up smoothly with hill slope (-X rotation lifts +Z nose!)
+    this.chassisGroup.rotation.x = -this.smoothTerrainPitch + this.bodyPitch;
+    this.chassisGroup.rotation.z = this.bodyRoll;
+
+    // CRITICAL: Refresh matrixWorld immediately AFTER moving & tilting chassis so hood/cockpit camera has ZERO 1-frame jitter!
+    this.root.updateMatrixWorld(true);
+
+    this.syncLights(state.headlights, isBrakingVisual);
+
+    // 7. Telemetry, Realistic RPM, Gas Pump Detection & 4-Zone Updates
+    this.nearbyFuelStation = false;
+    if (isDriving) {
+      const speedKmh = Math.abs(vForward) * 3.6;
+      const distKm = (Math.hypot(this.velX, this.velZ) * dt) / 1000;
+      const fuelBurn = (0.04 + Math.abs(throttle) * 0.16) * dt;
+
+      const gearLabel =
+        vForward < -0.25
+          ? 'R'
+          : Math.abs(vForward) < 0.25 && throttle === 0
+          ? 'N'
+          : `D${this.currentGear}`;
+
+      const gMin = GEAR_SPEED_THRESHOLDS[this.currentGear - 1] * 0.65;
+      const gMax = GEAR_SPEED_THRESHOLDS[this.currentGear];
+      const gearFrac = THREE.MathUtils.clamp((Math.abs(vForward) - gMin) / Math.max(1, gMax - gMin), 0, 1);
+      const targetRpm =
+        vForward < -0.2
+          ? 1200 + Math.abs(vForward) * 260
+          : this.shiftTimer > 0
+          ? 2100
+          : 820 + gearFrac * 4300 + throttle * 450;
+      this.smoothRpm = THREE.MathUtils.lerp(this.smoothRpm, targetRpm, Math.min(1, dt * 9));
+
+      const headingDeg = (THREE.MathUtils.radToDeg(Math.atan2(nFwdX, nFwdZ)) + 360) % 360;
+      const zone = getZoneAt(this.root.position.x, this.root.position.z);
+
+      let leftCity = state.leftCityObjectiveDone;
+      if (this.root.position.z > 215 && !leftCity) {
+        leftCity = true;
+        state.showToast('ออกจากเมืองสำเร็จ!', 'มุ่งหน้าสู่จุดพักรถ ปั๊มน้ำมัน ภูเขาป่าสน และชายทะเล');
+      }
+
+      // Check if pulled up right beside a Gas Station Pump while driving!
+      let drivingPrompt = null;
+      for (const h of hotspots) {
+        if (h.type === 'fuel') {
+          const d = this.root.position.distanceTo(h.position);
+          if (d < h.radius + 3.0) {
+            this.nearbyFuelStation = true;
+            drivingPrompt = { key: 'E', label: h.label, sublabel: h.sublabel };
+            break;
+          }
+        }
+      }
+      state.setInteractionPrompt(drivingPrompt);
+
+      state.updateTelemetry({
+        speedKmh,
+        rpm: THREE.MathUtils.clamp(this.smoothRpm, 780, 5800),
+        fuel: Math.max(0, state.fuel - fuelBurn),
+        gear: gearLabel,
+        braking: isBrakingVisual,
+        odometerKm: state.odometerKm + distKm,
+        headingDeg,
+        zoneName: zone.name,
+        zoneSub: zone.sub,
+        leftCityObjectiveDone: leftCity,
+      });
+
+      this.updateCamera(dt, camera, state.cameraMode);
+    } else {
+      this.cameraInitialized = false;
+    }
+  }
+
+  private updateCamera(
+    dt: number,
+    camera: THREE.PerspectiveCamera,
+    mode: 'chase' | 'chase_far' | 'hood'
+  ): void {
+    const spec = this.activeSpec;
+    const forward = new THREE.Vector3(Math.sin(this.root.rotation.y), 0, Math.cos(this.root.rotation.y));
+
+    if (mode === 'hood') {
+      // Lock cockpit/hood camera directly onto updated chassisGroup.matrixWorld -> 100% silky-smooth, ZERO shake!
+      const [hx, hy, hz] = spec.hoodCamLocal;
+      const hoodPos = new THREE.Vector3(hx, hy, hz).applyMatrix4(this.chassisGroup.matrixWorld);
+      const hoodLook = new THREE.Vector3(hx, hy - 0.18, hz + 18).applyMatrix4(
+        this.chassisGroup.matrixWorld
+      );
+      camera.position.copy(hoodPos);
+      camera.lookAt(hoodLook);
+      camera.fov = THREE.MathUtils.lerp(camera.fov, 64, Math.min(1, dt * 6));
+      camera.updateProjectionMatrix();
+      return;
+    }
+
+    // Dynamic chase camera with gentle cornering sway & speed-based pullback!
+    const speedNorm = Math.abs(this.speed) / spec.maxSpeedMs;
+    const distMult = mode === 'chase_far' ? 1.28 : 1.0;
+    const dist = (spec.chaseDist + speedNorm * 1.1) * distMult;
+    const height = spec.chaseHeight * (mode === 'chase_far' ? 1.14 : 1.0);
+
+    const sideSway = new THREE.Vector3(Math.cos(this.root.rotation.y), 0, -Math.sin(this.root.rotation.y))
+      .multiplyScalar(-this.yawRate * 0.55);
+
+    const desiredPos = this.root.position
+      .clone()
+      .addScaledVector(forward, -dist)
+      .add(sideSway)
+      .add(new THREE.Vector3(0, height, 0));
+    const desiredLook = this.root.position
+      .clone()
+      .addScaledVector(forward, 5.5)
+      .add(new THREE.Vector3(0, 1.25, 0));
+
+    if (!this.cameraInitialized) {
+      this.camPosSmooth.copy(desiredPos);
+      this.camLookSmooth.copy(desiredLook);
+      this.cameraInitialized = true;
+    } else {
+      this.camPosSmooth.lerp(desiredPos, Math.min(1, dt * 6.8));
+      this.camLookSmooth.lerp(desiredLook, Math.min(1, dt * 9.5));
+    }
+
+    camera.position.copy(this.camPosSmooth);
+    camera.lookAt(this.camLookSmooth);
+
+    const targetFov = 56 + speedNorm * 13;
+    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 4.5));
+    camera.updateProjectionMatrix();
+  }
+}

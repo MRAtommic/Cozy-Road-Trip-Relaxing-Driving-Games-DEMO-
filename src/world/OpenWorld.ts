@@ -1,0 +1,621 @@
+import * as THREE from 'three';
+import { PBRMaterialSet } from './Textures';
+import { spawnModel } from './ModelLibrary';
+import { buildInstancedTrees } from './Trees';
+import { buildThaiTempleComplex, buildTraditionalThaiHouse } from './ThaiLandmarks';
+import {
+  getRoadCenterX,
+  getRoadElevation,
+  getTerrainHeight,
+  ROAD_HALF_WIDTH,
+  WORLD_Z_MAX,
+} from './RoadSpline';
+
+export interface WorldHotspot {
+  id: string;
+  type: 'shop' | 'fuel' | 'landmark';
+  position: THREE.Vector3;
+  radius: number;
+  label: string;
+  sublabel: string;
+  landmarkId?: string;
+}
+
+export interface OpenWorldResult {
+  group: THREE.Group;
+  colliders: THREE.Box3[];
+  hotspots: WorldHotspot[];
+  oceanMesh: THREE.Mesh;
+  updateWater: (elapsed: number) => void;
+}
+
+function makePlaqueTex(bg: string, title: string, subtitle: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.strokeStyle = '#f2ece0';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(14, 14, 484, 228);
+  ctx.fillStyle = '#f6f2e9';
+  ctx.font = 'bold 42px "IBM Plex Sans Thai", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(title, 256, 108);
+  ctx.fillStyle = '#f4d37e';
+  ctx.font = '600 28px "IBM Plex Sans Thai", sans-serif';
+  ctx.fillText(subtitle, 256, 176);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Builds the continuous 3D curved asphalt ribbon & painted markings from Z = 210 to 1720
+ * seamlessly continuing from CityZone's straight main road!
+ */
+function buildCurvedHighwayRibbon(mats: PBRMaterialSet): THREE.Group {
+  const g = new THREE.Group();
+  const zStart = 210;
+  const zEnd = WORLD_Z_MAX;
+  const steps = 280;
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const leftLinePos: number[] = [];
+  const rightLinePos: number[] = [];
+  const centerDashMatrices: THREE.Matrix4[] = [];
+
+  for (let i = 0; i <= steps; i++) {
+    const z = THREE.MathUtils.lerp(zStart, zEnd, i / steps);
+    const cx = getRoadCenterX(z);
+    const cy = getRoadElevation(z) + 0.04;
+
+    // Approximate perpendicular vector on XZ
+    const dx = getRoadCenterX(z + 1) - getRoadCenterX(z - 1);
+    const len = Math.hypot(dx, 2);
+    const perpX = 2 / len;
+    const perpZ = -dx / len;
+
+    const lx = cx - perpX * ROAD_HALF_WIDTH;
+    const lz = z - perpZ * ROAD_HALF_WIDTH;
+    const rx = cx + perpX * ROAD_HALF_WIDTH;
+    const rz = z + perpZ * ROAD_HALF_WIDTH;
+
+    positions.push(lx, cy, lz, rx, cy, rz);
+    const vCoord = (z - zStart) * 0.16;
+    uvs.push(0, vCoord, 2, vCoord);
+
+    // Edge lines
+    leftLinePos.push(cx - perpX * 4.95, cy + 0.015, z - perpZ * 4.95);
+    leftLinePos.push(cx - perpX * 4.75, cy + 0.015, z - perpZ * 4.75);
+    rightLinePos.push(cx + perpX * 4.75, cy + 0.015, z + perpZ * 4.75);
+    rightLinePos.push(cx + perpX * 4.95, cy + 0.015, z + perpZ * 4.95);
+
+    if (i < steps) {
+      const a = i * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      indices.push(a, c, b, b, c, d);
+    }
+
+    // Center dashed yellow line every 2 steps
+    if (i % 2 === 0 && i < steps) {
+      const nextZ = THREE.MathUtils.lerp(zStart, zEnd, (i + 0.7) / steps);
+      const nx = getRoadCenterX(nextZ);
+      const ny = getRoadElevation(nextZ) + 0.055;
+      const mid = new THREE.Vector3((cx + nx) / 2, (cy + 0.015 + ny) / 2, (z + nextZ) / 2);
+      const dir = new THREE.Vector3(nx - cx, ny - (cy + 0.015), nextZ - z);
+      const segLen = dir.length();
+      dir.normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+      const mat = new THREE.Matrix4().compose(mid, q, new THREE.Vector3(0.22, 0.02, segLen));
+      centerDashMatrices.push(mat);
+    }
+  }
+
+  const roadGeo = new THREE.BufferGeometry();
+  roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  roadGeo.setIndex(indices);
+  roadGeo.computeVertexNormals();
+
+  const roadMat = mats.asphaltRoad.clone();
+  if (roadMat.map) {
+    roadMat.map = roadMat.map.clone();
+    roadMat.map.repeat.set(1, 1);
+    roadMat.map.needsUpdate = true;
+  }
+  const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+  roadMesh.receiveShadow = true;
+  g.add(roadMesh);
+
+  // White shoulder strips
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xeae5d9, roughness: 0.7 });
+  for (const pts of [leftLinePos, rightLinePos]) {
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    lg.setIndex(indices);
+    lg.computeVertexNormals();
+    const lm = new THREE.Mesh(lg, whiteMat);
+    lm.receiveShadow = true;
+    g.add(lm);
+  }
+
+  // Instanced dashed yellow centerline (1 draw call for entire 1.5km highway!)
+  const dashGeo = new THREE.BoxGeometry(1, 1, 1);
+  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xdfb13f, roughness: 0.65 });
+  const dashes = new THREE.InstancedMesh(dashGeo, yellowMat, centerDashMatrices.length);
+  centerDashMatrices.forEach((m, idx) => dashes.setMatrixAt(idx, m));
+  dashes.instanceMatrix.needsUpdate = true;
+  g.add(dashes);
+
+  // Instanced Mountain Guardrail Posts along Zone 3 mountain pass (Z = 600..1130)
+  const postMatrices: THREE.Matrix4[] = [];
+  for (let z = 600; z <= 1130; z += 10) {
+    const cx = getRoadCenterX(z);
+    const cy = getRoadElevation(z);
+    for (const side of [-1, 1]) {
+      const gx = cx + side * (ROAD_HALF_WIDTH + 0.65);
+      postMatrices.push(new THREE.Matrix4().makeTranslation(gx, cy + 0.45, z));
+    }
+  }
+  const postInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.14, 0.9, 0.14),
+    mats.darkSteel,
+    postMatrices.length
+  );
+  postMatrices.forEach((m, idx) => postInst.setMatrixAt(idx, m));
+  postInst.instanceMatrix.needsUpdate = true;
+  g.add(postInst);
+
+  return g;
+}
+
+/**
+ * Continuous Sculpted 3D Terrain Mesh for Zones 2, 3 & 4 (Z = 220 to 1860, X = -260 to +280)
+ * Vertex-colored cleanly: lush green valley -> deep pine mountain rock -> warm golden coastal sand!
+ */
+function buildSculptedTerrain(): THREE.Mesh {
+  const widthX = 540;
+  const depthZ = 1660;
+  const geo = new THREE.PlaneGeometry(widthX, depthZ, 72, 130);
+  geo.rotateX(-Math.PI / 2);
+
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+
+  const valleyGrass = new THREE.Color(0x52693c);
+  const mountainPine = new THREE.Color(0x3a5235);
+  const mountainRock = new THREE.Color(0x6c6e6a);
+  const beachSand = new THREE.Color(0xdcc79c);
+  const shoulderGravel = new THREE.Color(0x7c786e);
+  const tmp = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const wx = pos.getX(i) + 10;
+    const wz = pos.getZ(i) + 220 + depthZ / 2; // covers Z in [220, 1880]
+    pos.setX(i, wx);
+    pos.setZ(i, wz);
+
+    const h = getTerrainHeight(wx, wz);
+    pos.setY(i, h - 0.04);
+
+    const roadX = getRoadCenterX(wz);
+    const distRoad = Math.abs(wx - roadX);
+
+    if (wz > 1185 && wx > roadX + 7) {
+      // Golden sandy beach on the east ocean side!
+      const sandBlend = THREE.MathUtils.smoothstep(wx - roadX, 8, 18);
+      tmp.copy(valleyGrass).lerp(beachSand, sandBlend);
+    } else if (distRoad < 9.2) {
+      tmp.copy(shoulderGravel);
+    } else if (h > 14) {
+      const rockT = THREE.MathUtils.clamp((h - 14) / 28, 0, 1);
+      tmp.copy(mountainPine).lerp(mountainRock, rockT);
+    } else {
+      const mt = THREE.MathUtils.smoothstep(wz, 480, 740);
+      tmp.copy(valleyGrass).lerp(mountainPine, mt * 0.75);
+    }
+
+    colors[i * 3] = tmp.r;
+    colors[i * 3 + 1] = tmp.g;
+    colors[i * 3 + 2] = tmp.b;
+  }
+
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.94,
+    metalness: 0.0,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
+ * Zone 2: Highway Gas Station & Rest Stop (Z = 430, East side of road)
+ */
+function buildGasStationRestStop(
+  mats: PBRMaterialSet,
+  colliders: THREE.Box3[],
+  hotspots: WorldHotspot[]
+): THREE.Group {
+  const g = new THREE.Group();
+  const z = 430;
+  const rx = getRoadCenterX(z);
+  const ry = getRoadElevation(z);
+  const baseX = rx + 21;
+
+  // Wide concrete station forecourt connecting cleanly to the highway
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(36, 0.16, 62), mats.concrete);
+  pad.position.set(rx + 20, ry + 0.06, z);
+  pad.receiveShadow = true;
+  g.add(pad);
+
+  // Fuel Canopy (Highway Green & Warm Cream fascia)
+  const canopyRoof = new THREE.Mesh(
+    new THREE.BoxGeometry(14, 0.9, 20),
+    new THREE.MeshStandardMaterial({ color: 0x1e563b, roughness: 0.45 })
+  );
+  canopyRoof.position.set(baseX - 3, ry + 5.2, z - 4);
+  canopyRoof.castShadow = true;
+  g.add(canopyRoof);
+
+  const stripe = new THREE.Mesh(
+    new THREE.BoxGeometry(14.15, 0.22, 20.15),
+    new THREE.MeshStandardMaterial({ color: 0xe6a23c, roughness: 0.4 })
+  );
+  stripe.position.set(baseX - 3, ry + 4.88, z - 4);
+  g.add(stripe);
+
+  // Canopy Columns + 2 Fuel Pump Islands
+  for (const pz of [z - 9, z + 1]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.55, 5.0, 0.55), mats.plasterWall);
+    col.position.set(baseX - 3, ry + 2.5, pz);
+    col.castShadow = true;
+    g.add(col);
+
+    // Concrete pump island
+    const island = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.22, 3.8), mats.concrete);
+    island.position.set(baseX - 3, ry + 0.15, pz);
+    g.add(island);
+
+    // Detailed Fuel Dispenser Pump
+    const pump = new THREE.Mesh(
+      new THREE.BoxGeometry(0.72, 1.85, 0.52),
+      new THREE.MeshStandardMaterial({ color: 0xc85a32, roughness: 0.35 })
+    );
+    pump.position.set(baseX - 3, ry + 1.15, pz + 1.1);
+    pump.castShadow = true;
+    g.add(pump);
+
+    const screen = new THREE.Mesh(
+      new THREE.BoxGeometry(0.75, 0.42, 0.38),
+      new THREE.MeshBasicMaterial({ color: 0x1e2524 })
+    );
+    screen.position.set(baseX - 3, ry + 1.55, pz + 1.1);
+    g.add(screen);
+  }
+
+  // Station Rest Kiosk & Restroom Building
+  const shop = new THREE.Mesh(new THREE.BoxGeometry(8.5, 4.2, 18), mats.brickWall);
+  shop.position.set(baseX + 10.5, ry + 2.1, z);
+  shop.castShadow = true;
+  shop.receiveShadow = true;
+  g.add(shop);
+  colliders.push(
+    new THREE.Box3(
+      new THREE.Vector3(baseX + 6.2, ry, z - 9),
+      new THREE.Vector3(baseX + 14.8, ry + 4.5, z + 9)
+    )
+  );
+
+  // Glowing Highway Rest Stop Pylon Sign
+  const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.45, 9.0, 0.45), mats.darkSteel);
+  pylon.position.set(rx + 8.5, ry + 4.5, z - 24);
+  g.add(pylon);
+  const signTex = makePlaqueTex('#1e563b', 'ปั๊มน้ำมัน ทางหลวง 104', 'ดีเซล · เบนซิน · จุดพักรถ');
+  const signMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(4.8, 2.4, 0.24),
+    [
+      mats.darkSteel,
+      mats.darkSteel,
+      mats.darkSteel,
+      mats.darkSteel,
+      new THREE.MeshBasicMaterial({ map: signTex }),
+      new THREE.MeshBasicMaterial({ map: signTex }),
+    ]
+  );
+  signMesh.position.set(rx + 8.5, ry + 8.0, z - 24);
+  g.add(signMesh);
+
+  // Poly Haven outdoor wooden benches & lamp at the rest stop
+  spawnModel(g, '/assets/models/ph/painted_wooden_bench/painted_wooden_bench_1k.gltf', {
+    position: new THREE.Vector3(baseX + 5.0, ry + 0.14, z + 13),
+    rotationY: -Math.PI / 2,
+    targetHeight: 0.88,
+  });
+  spawnModel(g, '/assets/models/ph/street_lamp_01/street_lamp_01_1k.gltf', {
+    position: new THREE.Vector3(rx + 9.2, ry + 0.14, z + 20),
+    targetHeight: 6.4,
+  });
+
+  // Warm canopy glow
+  const glow = new THREE.PointLight(0xffe1b0, 3.2, 26, 1.5);
+  glow.position.set(baseX - 3, ry + 4.5, z - 4);
+  g.add(glow);
+
+  // Fueling Hotspot right beside the fuel pumps (works on foot OR directly from inside your car!)
+  hotspots.push({
+    id: 'gas_station_104',
+    type: 'fuel',
+    position: new THREE.Vector3(baseX - 5.5, ry, z - 4),
+    radius: 7.0,
+    label: 'เติมน้ำมันเต็มถัง (฿36/ลิตร)',
+    sublabel: 'ปั๊มน้ำมันและจุดพักรถ ทางหลวง 104',
+  });
+
+  return g;
+}
+
+/**
+ * Zone 3: Pine Mountain Overlook Pull-Out & Landmark Viewing Deck (Z = 865, Y = +24m)
+ */
+function buildMountainOverlook(
+  mats: PBRMaterialSet,
+  hotspots: WorldHotspot[]
+): THREE.Group {
+  const g = new THREE.Group();
+  const z = 865;
+  const rx = getRoadCenterX(z);
+  const ry = getRoadElevation(z);
+  const deckX = rx - 15.5;
+
+  // Scenic parking turnout apron
+  const turnout = new THREE.Mesh(new THREE.BoxGeometry(16, 0.2, 34), mats.concrete);
+  turnout.position.set(rx - 12, ry + 0.04, z);
+  turnout.receiveShadow = true;
+  g.add(turnout);
+
+  // Elevated Timber Viewing Deck cantilevered toward the mountain vista
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.28, 15), mats.woodDeck);
+  deck.position.set(deckX - 5.5, ry + 0.25, z);
+  deck.castShadow = true;
+  deck.receiveShadow = true;
+  g.add(deck);
+
+  // Timber safety railing along viewing edge
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.05, 14.8), mats.warmTimber);
+  rail.position.set(deckX - 9.1, ry + 0.85, z);
+  g.add(rail);
+
+  // Landmark Wooden Signboard ("จุดชมวิวผาสน · ความสูง 820 ม.")
+  const postL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.8, 0.18), mats.warmTimber);
+  postL.position.set(deckX - 2.2, ry + 1.4, z - 5.2);
+  g.add(postL);
+  const postR = postL.clone();
+  postR.position.set(deckX - 2.2, ry + 1.4, z - 2.4);
+  g.add(postR);
+
+  const plaqueTex = makePlaqueTex('#2c3a2d', 'จุดชมวิวผาสน', 'LANDMARK · ความสูง 820 ม.');
+  const board = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 1.45, 3.0),
+    new THREE.MeshBasicMaterial({ map: plaqueTex })
+  );
+  board.position.set(deckX - 2.2, ry + 2.05, z - 3.8);
+  g.add(board);
+
+  spawnModel(g, '/assets/models/ph/painted_wooden_bench/painted_wooden_bench_1k.gltf', {
+    position: new THREE.Vector3(deckX - 5.0, ry + 0.39, z + 3.2),
+    rotationY: -Math.PI / 2,
+    targetHeight: 0.86,
+  });
+
+  hotspots.push({
+    id: 'landmark_mountain',
+    type: 'landmark',
+    landmarkId: 'mountain_overlook',
+    position: new THREE.Vector3(deckX - 3.5, ry, z),
+    radius: 6.5,
+    label: 'เช็กอินแลนด์มาร์ค "จุดชมวิวผาสน"',
+    sublabel: 'บันทึกความทรงจำบนยอดเขาป่าสนลงสมุดเดินทาง',
+  });
+
+  return g;
+}
+
+/**
+ * Zone 4: Animated Turquoise Ocean + Red-and-White Coastal Lighthouse Landmark (Z = 1560)
+ */
+function buildCoastalLighthouseAndOcean(
+  mats: PBRMaterialSet,
+  colliders: THREE.Box3[],
+  hotspots: WorldHotspot[]
+): { group: THREE.Group; oceanMesh: THREE.Mesh; updateWater: (elapsed: number) => void } {
+  const g = new THREE.Group();
+
+  // Shimmering Reflective Turquoise Ocean Plane (GPU-friendly — zero per-frame CPU vertex buffer uploads!)
+  const oceanGeo = new THREE.PlaneGeometry(760, 1150, 1, 1);
+  oceanGeo.rotateX(-Math.PI / 2);
+  const oceanMat = new THREE.MeshStandardMaterial({
+    color: 0x1b7a8c,
+    roughness: 0.14,
+    metalness: 0.48,
+    transparent: true,
+    opacity: 0.92,
+  });
+  const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
+  oceanMesh.position.set(390, -0.35, 1600);
+  oceanMesh.receiveShadow = true;
+  g.add(oceanMesh);
+
+  const updateWater = (elapsed: number) => {
+    oceanMesh.position.y = -0.35 + Math.sin(elapsed * 1.1) * 0.09;
+  };
+
+  // Coastal Lighthouse & Beach Overlook at Z = 1560
+  const z = 1560;
+  const rx = getRoadCenterX(z);
+  const ry = getRoadElevation(z);
+  const lhX = rx + 20;
+
+  // Beachfront concrete parking & timber promenade
+  const lot = new THREE.Mesh(new THREE.BoxGeometry(22, 0.2, 34), mats.concrete);
+  lot.position.set(rx + 14, ry + 0.04, z);
+  lot.receiveShadow = true;
+  g.add(lot);
+
+  // Classic Red-and-White Striped Lighthouse Tower (16m tall!)
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf4eee2, roughness: 0.6 });
+  const redMat = new THREE.MeshStandardMaterial({ color: 0xc23e2b, roughness: 0.55 });
+  const bandHeights = [
+    { y: 1.5, r1: 2.3, r2: 2.05, h: 3.0, m: whiteMat },
+    { y: 4.5, r1: 2.05, r2: 1.8, h: 3.0, m: redMat },
+    { y: 7.5, r1: 1.8, r2: 1.55, h: 3.0, m: whiteMat },
+    { y: 10.5, r1: 1.55, r2: 1.32, h: 3.0, m: redMat },
+    { y: 13.0, r1: 1.32, r2: 1.25, h: 2.0, m: whiteMat },
+  ];
+  for (const b of bandHeights) {
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(b.r2, b.r1, b.h, 20), b.m);
+    seg.position.set(lhX + 5, ry + b.y, z);
+    seg.castShadow = true;
+    seg.receiveShadow = true;
+    g.add(seg);
+  }
+  // Lantern room glass + domed roof + warm beacon light
+  const gallery = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 1.65, 0.28, 20), mats.darkSteel);
+  gallery.position.set(lhX + 5, ry + 14.1, z);
+  g.add(gallery);
+
+  const lanternGlass = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.15, 1.15, 1.8, 16),
+    new THREE.MeshBasicMaterial({ color: 0xffe8a3 })
+  );
+  lanternGlass.position.set(lhX + 5, ry + 15.1, z);
+  g.add(lanternGlass);
+
+  const dome = new THREE.Mesh(new THREE.ConeGeometry(1.5, 1.6, 16), redMat);
+  dome.position.set(lhX + 5, ry + 16.8, z);
+  g.add(dome);
+
+  const beacon = new THREE.PointLight(0xffdd88, 6.0, 48, 1.4);
+  beacon.position.set(lhX + 5, ry + 15.2, z);
+  g.add(beacon);
+
+  colliders.push(
+    new THREE.Box3(
+      new THREE.Vector3(lhX + 2.4, ry, z - 2.6),
+      new THREE.Vector3(lhX + 7.6, ry + 16, z + 2.6)
+    )
+  );
+
+  // Coastal Landmark Sign
+  const plaqueTex = makePlaqueTex('#1b5869', 'แหลมประภาคาร · หาดทางไกล', 'LANDMARK · ปลายทางชายทะเล');
+  const board = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 1.5, 3.2),
+    new THREE.MeshBasicMaterial({ map: plaqueTex })
+  );
+  board.position.set(rx + 12, ry + 2.0, z - 8);
+  g.add(board);
+
+  spawnModel(g, '/assets/models/ph/painted_wooden_bench/painted_wooden_bench_1k.gltf', {
+    position: new THREE.Vector3(rx + 15, ry + 0.14, z + 8),
+    rotationY: Math.PI / 2,
+    targetHeight: 0.88,
+  });
+
+  hotspots.push({
+    id: 'landmark_lighthouse',
+    type: 'landmark',
+    landmarkId: 'coastal_lighthouse',
+    position: new THREE.Vector3(rx + 16, ry, z),
+    radius: 8.5,
+    label: 'เช็กอินแลนด์มาร์ค "แหลมประภาคาร หาดทางไกล"',
+    sublabel: 'ถึงปลายทางชายทะเล! บันทึกตราประทับลงสมุดเดินทาง',
+  });
+
+  return { group: g, oceanMesh, updateWater };
+}
+
+export function buildOpenWorld(mats: PBRMaterialSet): OpenWorldResult {
+  const group = new THREE.Group();
+  const colliders: THREE.Box3[] = [];
+  const hotspots: WorldHotspot[] = [
+    // Walk-In Mini-Mart Shop Hotspot in Zone 1 City!
+    {
+      id: 'city_minimart',
+      type: 'shop',
+      position: new THREE.Vector3(-10.2, 0, 36),
+      radius: 5.2,
+      label: 'เข้ามินิมาร์ท ชานเมือง (ซื้อเสบียง & วัตถุดิบ)',
+      sublabel: 'ซื้อข้าวกล่อง น้ำดื่ม กาแฟสด เนื้อย่าง ถ่านก่อไฟ ใส่รถ',
+    },
+  ];
+
+  // 1. Continuous Curved 1.5km Highway Ribbon (Z = 210..1720)
+  group.add(buildCurvedHighwayRibbon(mats));
+
+  // 2. Sculpted Multi-Zone 3D Terrain (Valley -> Pine Mountains -> Sandy Coast)
+  group.add(buildSculptedTerrain());
+
+  // 3. Zone 2: Gas Station & Rest Stop + Traditional Countryside Thai House + Thai Temple & Golden Buddha!
+  group.add(buildGasStationRestStop(mats, colliders, hotspots));
+  group.add(buildTraditionalThaiHouse(getRoadCenterX(310) - 22, 310, 1, mats, colliders));
+  group.add(buildThaiTempleComplex(mats, colliders, hotspots));
+
+  // 4. Zone 3: Pine Mountain Overlook Landmark
+  group.add(buildMountainOverlook(mats, hotspots));
+
+  // 5. Zone 4: Reflective Ocean & Coastal Lighthouse Landmark
+  const coast = buildCoastalLighthouseAndOcean(mats, colliders, hotspots);
+  group.add(coast.group);
+
+  // 6. FAST INSTANCED PINE FOREST & VALLEY TREES (Zero lag, replaces 913MB pine_tree_01!)
+  const pines: Array<{ x: number; y: number; z: number; s: number }> = [];
+  for (let z = 240; z <= 1140; z += 28) {
+    const rx = getRoadCenterX(z);
+    for (const side of [-1, 1]) {
+      if (z > 375 && z < 485 && side === 1) continue; // keep gas station forecourt clear
+      if (z > 515 && z < 598 && side === 1) continue; // keep Thai temple plaza clear
+      if (z > 825 && z < 905 && side === -1) continue; // keep mountain overlook deck clear
+      const offset = 12 + ((z * 13) % 18);
+      const tx = rx + side * offset;
+      const ty = getTerrainHeight(tx, z);
+      pines.push({ x: tx, y: ty - 0.15, z, s: 1.0 + ((z % 5) * 0.14) });
+    }
+  }
+  const coastalTrees: Array<{ x: number; y: number; z: number; s: number }> = [];
+  for (let z = 1220; z <= 1680; z += 48) {
+    const rx = getRoadCenterX(z);
+    const tx = rx - 14 - (z % 8);
+    coastalTrees.push({ x: tx, y: getTerrainHeight(tx, z) - 0.1, z, s: 1.2 });
+  }
+  group.add(buildInstancedTrees(pines, coastalTrees));
+
+  for (let z = 1260; z <= 1650; z += 120) {
+    const rx = getRoadCenterX(z);
+    const bx = rx + 11.5;
+    spawnModel(group, '/assets/models/ph/boulder_01/boulder_01_1k.gltf', {
+      position: new THREE.Vector3(bx, getTerrainHeight(bx, z) - 0.1, z),
+      rotationY: z * 0.3,
+      targetHeight: 1.15,
+      castShadow: false,
+    });
+  }
+
+  return {
+    group,
+    colliders,
+    hotspots,
+    oceanMesh: coast.oceanMesh,
+    updateWater: coast.updateWater,
+  };
+}

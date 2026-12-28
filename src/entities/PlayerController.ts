@@ -1,0 +1,371 @@
+import * as THREE from 'three';
+import { InputManager } from '../core/InputManager';
+import { gameStore, VEHICLE_CATALOG } from '../state/gameStore';
+import { WorldItem } from '../world/StarterHome';
+import { VehicleController } from './VehicleController';
+import { getTerrainHeight, getZoneAt } from '../world/RoadSpline';
+import { WorldHotspot } from '../world/OpenWorld';
+import { NPCPedestrian } from './NPCManager';
+import { CharacterInstance, createRiggedCharacter } from './CharacterRig';
+
+export class PlayerController {
+  public readonly position = new THREE.Vector3();
+  public yaw = 0.58;
+  public pitch = -0.08;
+
+  private readonly eyeHeight = 1.66;
+  private readonly playerRadius = 0.36;
+  private bobTimer = 0;
+  private avatarHeading = 0.58;
+  private camPosSmooth = new THREE.Vector3();
+  private camInitialized = false;
+
+  private readonly rig: CharacterInstance;
+  private nearbyAction: (() => void) | null = null;
+  private nearbyEnterVehicle = false;
+
+  constructor(scene: THREE.Scene, spawnPoint: THREE.Vector3) {
+    this.position.copy(spawnPoint);
+    this.rig = createRiggedCharacter({
+      jacketColor: 0xb54c2e,
+      pantsColor: 0x2c3642,
+      showBackpack: true,
+    });
+    this.rig.root.position.copy(spawnPoint);
+    scene.add(this.rig.root);
+  }
+
+  public setVisible(v: boolean): void {
+    this.rig.root.visible = v;
+  }
+
+  public setPosition(pos: THREE.Vector3, lookAtTarget?: THREE.Vector3): void {
+    this.position.copy(pos);
+    this.camInitialized = false;
+    if (lookAtTarget) {
+      const dx = lookAtTarget.x - pos.x;
+      const dz = lookAtTarget.z - pos.z;
+      this.yaw = Math.atan2(-dx, -dz);
+      this.avatarHeading = this.yaw;
+      this.pitch = -0.06;
+    }
+  }
+
+  public triggerInteract(): void {
+    if (this.nearbyAction) {
+      this.nearbyAction();
+    }
+  }
+
+  public canEnterVehicle(): boolean {
+    return this.nearbyEnterVehicle;
+  }
+
+  public update(
+    dt: number,
+    input: InputManager,
+    camera: THREE.PerspectiveCamera,
+    colliders: THREE.Box3[],
+    items: WorldItem[],
+    vehicle: VehicleController,
+    hotspots: WorldHotspot[],
+    npcs: NPCPedestrian[]
+  ): void {
+    const state = gameStore.getState();
+    if (state.gameMode !== 'playing' || state.controlMode !== 'foot') {
+      this.rig.root.visible = false;
+      this.camInitialized = false;
+      return;
+    }
+    if (state.activeModal !== 'none') {
+      input.consumeMouseDelta();
+      this.rig.setAction('Idle');
+      this.rig.update(dt);
+      return;
+    }
+
+    // 1. Mouse look (Pointer Lock)
+    const mouse = input.consumeMouseDelta();
+    const sens = 0.0021;
+    this.yaw -= mouse.x * sens;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - mouse.y * sens, -1.15, 1.05);
+
+    // 2. Movement vector on XZ plane
+    const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+
+    const move = new THREE.Vector3();
+    if (input.isDown('KeyW') || input.isDown('ArrowUp')) move.add(forward);
+    if (input.isDown('KeyS') || input.isDown('ArrowDown')) move.sub(forward);
+    if (input.isDown('KeyD') || input.isDown('ArrowRight')) move.add(right);
+    if (input.isDown('KeyA') || input.isDown('ArrowLeft')) move.sub(right);
+
+    // Blend smooth 360-degree Mobile Virtual Joystick!
+    if (Math.abs(input.virtualMoveX) > 0.08 || Math.abs(input.virtualMoveY) > 0.08) {
+      move.addScaledVector(forward, input.virtualMoveY);
+      move.addScaledVector(right, input.virtualMoveX);
+    }
+
+    const isMoving = move.lengthSq() > 0.01;
+    const isSprinting =
+      input.isDown('ShiftLeft') || input.isDown('ShiftRight') || input.virtualSprint;
+
+    if (isMoving) {
+      move.normalize();
+      const speed = isSprinting ? 5.8 : 3.5;
+      const step = move.clone().multiplyScalar(speed * dt);
+
+      const tryX = this.position.x + step.x;
+      if (!this.collidesAt(tryX, this.position.z, colliders)) {
+        this.position.x = tryX;
+      }
+      const tryZ = this.position.z + step.z;
+      if (!this.collidesAt(this.position.x, tryZ, colliders)) {
+        this.position.z = tryZ;
+      }
+
+      const targetHeading = Math.atan2(-move.x, -move.z);
+      let diff = targetHeading - this.avatarHeading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.avatarHeading += diff * Math.min(1, dt * 11);
+
+      this.bobTimer += dt * (isSprinting ? 12.0 : 8.0);
+    } else {
+      this.bobTimer = 0;
+    }
+
+    // Smooth ground height conforming to starter home deck OR real 4-zone terrain elevation
+    const inHouseDeck =
+      this.position.x >= 13.6 &&
+      this.position.x <= 25.2 &&
+      this.position.z >= -6.3 &&
+      this.position.z <= 2.3;
+    const terrainY = Math.max(-0.15, getTerrainHeight(this.position.x, this.position.z));
+    const targetY = inHouseDeck ? 0.2 : terrainY;
+    this.position.y = THREE.MathUtils.lerp(this.position.y, targetY, Math.min(1, dt * 14));
+
+    // Update Blender 5.3 Rigged Skeletal Character & Animations!
+    const isThirdPerson = state.footCameraMode === 'third';
+    this.rig.root.visible = isThirdPerson;
+    this.rig.root.position.copy(this.position);
+    this.rig.root.rotation.y = isThirdPerson ? this.avatarHeading : this.yaw;
+
+    if (state.heldItemId) {
+      this.rig.setAction('Carry', isMoving ? (isSprinting ? 1.45 : 1.05) : 0.05);
+    } else if (isMoving) {
+      this.rig.setAction('Walk', isSprinting ? 1.55 : 1.05);
+    } else {
+      this.rig.setAction('Idle', 1.0);
+    }
+    this.rig.update(dt);
+
+    // 3. First-Person OR Third-Person Camera
+    if (isThirdPerson) {
+      const shoulderOffset = right.clone().multiplyScalar(0.36);
+      const lookPivot = new THREE.Vector3(
+        this.position.x,
+        this.position.y + 1.48,
+        this.position.z
+      ).add(shoulderOffset);
+
+      const desiredDist = inHouseDeck ? 2.4 : 3.4;
+      const cosP = Math.cos(this.pitch);
+      const backDir = new THREE.Vector3(
+        Math.sin(this.yaw) * cosP,
+        -Math.sin(this.pitch) + 0.18,
+        Math.cos(this.yaw) * cosP
+      ).normalize();
+
+      let safeDist = desiredDist;
+      for (let d = 0.7; d <= desiredDist; d += 0.28) {
+        const sample = lookPivot.clone().addScaledVector(backDir, d);
+        if (this.pointInCollider(sample, colliders)) {
+          safeDist = Math.max(0.65, d - 0.3);
+          break;
+        }
+      }
+
+      const desiredPos = lookPivot.clone().addScaledVector(backDir, safeDist);
+      desiredPos.y = Math.max(this.position.y + 0.45, desiredPos.y);
+
+      if (!this.camInitialized) {
+        this.camPosSmooth.copy(desiredPos);
+        this.camInitialized = true;
+      } else {
+        this.camPosSmooth.lerp(desiredPos, Math.min(1, dt * 14));
+      }
+
+      camera.position.copy(this.camPosSmooth);
+      camera.lookAt(lookPivot.clone().addScaledVector(forward, 1.5));
+      camera.fov = THREE.MathUtils.lerp(camera.fov, 60, Math.min(1, dt * 6));
+      camera.updateProjectionMatrix();
+    } else {
+      const bobOffset = isMoving ? Math.sin(this.bobTimer) * 0.03 : 0;
+      camera.position.set(
+        this.position.x,
+        this.position.y + this.eyeHeight + bobOffset,
+        this.position.z
+      );
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = this.yaw;
+      camera.rotation.x = this.pitch;
+      camera.rotation.z = 0;
+      camera.fov = THREE.MathUtils.lerp(camera.fov, 64, Math.min(1, dt * 6));
+      camera.updateProjectionMatrix();
+    }
+
+    const headingDeg = (THREE.MathUtils.radToDeg(Math.atan2(forward.x, forward.z)) + 360) % 360;
+    const zone = getZoneAt(this.position.x, this.position.z);
+    state.updateTelemetry({ headingDeg, zoneName: zone.name, zoneSub: zone.sub });
+
+    this.scanInteractions(items, vehicle, hotspots, npcs, input);
+  }
+
+  private pointInCollider(pt: THREE.Vector3, colliders: THREE.Box3[]): boolean {
+    for (const c of colliders) {
+      if (c.containsPoint(pt)) return true;
+    }
+    return false;
+  }
+
+  private collidesAt(x: number, z: number, colliders: THREE.Box3[]): boolean {
+    const r = this.playerRadius;
+    const yBase = Math.max(0, getTerrainHeight(x, z));
+    const pBox = new THREE.Box3(
+      new THREE.Vector3(x - r, yBase + 0.25, z - r),
+      new THREE.Vector3(x + r, yBase + 1.8, z + r)
+    );
+    for (const c of colliders) {
+      if (pBox.intersectsBox(c)) return true;
+    }
+    return false;
+  }
+
+  private scanInteractions(
+    items: WorldItem[],
+    vehicle: VehicleController,
+    hotspots: WorldHotspot[],
+    npcs: NPCPedestrian[],
+    input: InputManager
+  ): void {
+    const state = gameStore.getState();
+    this.nearbyAction = null;
+    this.nearbyEnterVehicle = false;
+
+    const bedPos = vehicle.getBedWorldPos();
+    const doorPos = vehicle.getDriverDoorWorldPos();
+    const distBed = this.position.distanceTo(new THREE.Vector3(bedPos.x, this.position.y, bedPos.z));
+    const distDoor = this.position.distanceTo(
+      new THREE.Vector3(doorPos.x, this.position.y, doorPos.z)
+    );
+    const vehName = VEHICLE_CATALOG[state.selectedVehicleId].name;
+
+    if (state.heldItemId) {
+      const held = items.find((i) => i.id === state.heldItemId);
+      if (held && (distBed < 3.4 || this.position.distanceTo(vehicle.root.position) < 3.8)) {
+        this.nearbyAction = () => {
+          held.packed = true;
+          this.rig.carryAnchor.remove(held.mesh);
+          vehicle.attachCargoItem(held.id, held.mesh);
+          state.markItemPacked(held.id);
+          const remaining = gameStore.getState().items.filter((x) => !x.packed).length;
+          if (remaining === 0) {
+            state.showToast('แพ็คของครบทุกรายการแล้ว!', `เดินไปที่ประตู ${vehName} แล้วกด [F] ออกเดินทาง`);
+          } else {
+            state.showToast(`จัดเก็บ "${held.name}" ขึ้นรถแล้ว`, `เหลืออีก ${remaining} รายการ`);
+          }
+        };
+        state.setInteractionPrompt({
+          key: 'E',
+          label: `วาง "${held.name}" ขึ้นท้ายรถ`,
+        });
+        return;
+      }
+      state.setInteractionPrompt(null);
+      return;
+    }
+
+    let closestItem: WorldItem | null = null;
+    let closestDist = 2.5;
+    for (const item of items) {
+      if (item.pickedUp || item.packed) continue;
+      const d = this.position.distanceTo(
+        new THREE.Vector3(item.position.x, this.position.y, item.position.z)
+      );
+      if (d < closestDist) {
+        closestDist = d;
+        closestItem = item;
+      }
+    }
+
+    if (closestItem) {
+      const target = closestItem;
+      this.nearbyAction = () => {
+        target.pickedUp = true;
+        target.mesh.position.set(0, -0.06, 0);
+        target.mesh.rotation.set(0, 0, 0);
+        target.mesh.visible = true;
+        this.rig.carryAnchor.add(target.mesh);
+        state.setHeldItem(target.id);
+        state.showToast(`หยิบ "${target.name}" แล้ว`, 'นำไปวางขึ้นท้ายรถ [E]');
+      };
+      state.setInteractionPrompt({
+        key: 'E',
+        label: `หยิบ ${target.name}`,
+      });
+      return;
+    }
+
+    for (const h of hotspots) {
+      const d = Math.hypot(this.position.x - h.position.x, this.position.z - h.position.z);
+      if (d < h.radius) {
+        this.nearbyAction = () => {
+          if (h.type === 'shop') {
+            input.exitPointerLock();
+            state.openModal('shop');
+          } else if (h.type === 'fuel') {
+            state.refuelVehicle();
+          } else if (h.type === 'landmark' && h.landmarkId) {
+            state.visitLandmark(h.landmarkId, h.label.replace('เช็กอินแลนด์มาร์ค ', ''));
+          }
+        };
+        state.setInteractionPrompt({
+          key: 'E',
+          label: h.label,
+        });
+        return;
+      }
+    }
+
+    for (const npc of npcs) {
+      const d = Math.hypot(
+        this.position.x - npc.currentPos.x,
+        this.position.z - npc.currentPos.z
+      );
+      if (d < 3.2) {
+        this.nearbyAction = () => {
+          const line = npc.lines[npc.lineIndex % npc.lines.length];
+          npc.lineIndex++;
+          state.setDialogue({ name: npc.name, role: npc.role, text: line });
+        };
+        state.setInteractionPrompt({
+          key: 'E',
+          label: `คุยกับ ${npc.name}`,
+        });
+        return;
+      }
+    }
+
+    if (distDoor < 3.2 || this.position.distanceTo(vehicle.root.position) < 3.7) {
+      this.nearbyEnterVehicle = true;
+      state.setInteractionPrompt({
+        key: 'F',
+        label: `ขับ ${vehName}`,
+      });
+      return;
+    }
+
+    state.setInteractionPrompt(null);
+  }
+}
