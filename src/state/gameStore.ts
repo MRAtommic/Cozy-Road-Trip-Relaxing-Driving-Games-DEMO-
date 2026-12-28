@@ -55,9 +55,12 @@ export const TRIP_MISSIONS: TripMissionDef[] = [
   { id: 'visit_market', title: 'ชิมของอร่อยตลาดสด กม.2', reward: 250, hint: 'ขับออกจากเมืองไปแวะซื้อของตลาดสด' },
   { id: 'photo_temple', title: 'ถ่ายรูปวัดผาสนธรรมาราม [P]', reward: 400, hint: 'กด [P] แถววัดหรือองค์พระใหญ่' },
   { id: 'visit_mountain', title: 'พิชิตจุดชมวิวผาสน', reward: 500, hint: 'ไต่เขาป่าสนขึ้นเช็กอิน [E]' },
-  { id: 'catch_fish', title: 'ตกปลาทะเลที่ท่าเรือไม้', reward: 350, hint: 'เดินไปปลายท่าเรือ กม.14.5 กด [E]' },
+  { id: 'drink_coffee', title: 'จิบกาแฟดริป ดอยหมอก คาเฟ่', reward: 200, hint: 'แวะคาเฟ่บนเขา กม.0.93 กด [E]' },
+  { id: 'catch_fish', title: 'ตกปลาทะเลที่ท่าเรือไม้', reward: 350, hint: 'เดินไปปลายท่าเรือ กม.1.45 กด [E]' },
   { id: 'photo_lighthouse', title: 'ถ่ายรูปแหลมประภาคาร [P]', reward: 600, hint: 'กด [P] ใกล้ประภาคารหาดทางไกล' },
+  { id: 'beachcomb', title: 'เก็บเปลือกหอยริมหาด', reward: 250, hint: 'เดินเก็บของที่หาด กม.1.69 กด [E]' },
   { id: 'visit_bay', title: 'สุดทางแหลมชมตะวัน อ่าวใต้', reward: 1000, hint: 'ขับครบ 3.4 กม. ถึงปลายทาง' },
+  { id: 'visit_island', title: 'นั่งเรือไปเกาะทางไกล', reward: 700, hint: 'ขึ้นเรือหางยาวที่อ่าวใต้ กด [E]' },
 ];
 
 export interface PolaroidPhoto {
@@ -418,6 +421,7 @@ export interface GameState {
   visitedLandmarks: string[];
   completedMissions: string[];
   ownedParts: string[];
+  skyLanternPulse: number;
 
   journalOpen: boolean;
   interactionPrompt: InteractionPrompt | null;
@@ -450,6 +454,10 @@ export interface GameState {
   completeDeliveryIfAtDest: (x: number, z: number) => boolean;
   goFishing: () => void;
   drawFortuneStick: () => void;
+  drinkCafeCoffee: () => void;
+  releaseSkyLantern: () => void;
+  beachcombTreasure: () => void;
+  visitIslandExcursion: () => void;
   setHeldItem: (id: string | null) => void;
   markItemPacked: (id: string) => void;
   buyItems: (cart: Record<string, number>) => boolean;
@@ -567,6 +575,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
   visitedLandmarks: saved.visitedLandmarks ?? [],
   completedMissions: saved.completedMissions ?? [],
   ownedParts: saved.ownedParts ?? [],
+  skyLanternPulse: 0,
 
   journalOpen: false,
   interactionPrompt: null,
@@ -793,6 +802,78 @@ export const gameStore = createStore<GameState>((set, get) => ({
     ];
     const f = fortunes[Math.floor(Math.random() * fortunes.length)];
     s.setDialogue({ name: 'เซียมซี วัดผาสนธรรมาราม', role: 'เสี่ยงทายประจำวัน', text: f });
+  },
+  drinkCafeCoffee: () => {
+    const s = get();
+    if (s.money < 45) {
+      s.showToast('เงินไม่พอซื้อกาแฟ', 'ต้องการ ฿45 สำหรับกาแฟดริปแก้วร้อน');
+      return;
+    }
+    set({
+      money: s.money - 45,
+      energy: Math.min(100, s.energy + 55),
+      thirst: Math.min(100, s.thirst + 35),
+    });
+    const done = get().completeMission('drink_coffee');
+    persistProgress(get());
+    if (!done) {
+      s.showToast('กาแฟดริปหอมกรุ่น (฿45)', 'พลังงาน +55% · ความสดชื่น +35% หายง่วงทันที!');
+    }
+  },
+  releaseSkyLantern: () => {
+    const s = get();
+    if (s.money < 50) {
+      s.showToast('เงินไม่พอปล่อยโคมลอย', 'ต้องการ ฿50 ร่วมทำบุญโคมลอยขอพร');
+      return;
+    }
+    const blessing = [120, 180, 220, 320][Math.floor(Math.random() * 4)];
+    set({
+      money: s.money - 50 + blessing,
+      energy: Math.min(100, s.energy + 12),
+      skyLanternPulse: s.skyLanternPulse + 1,
+    });
+    persistProgress(get());
+    s.showToast('ปล่อยโคมลอยสีทองขึ้นฟ้าแล้ว!', `ขอพรสำเร็จ · ได้รับโชคลาภ +฿${blessing}`);
+  },
+  beachcombTreasure: () => {
+    const s = get();
+    const finds = [
+      { name: 'หอยสังข์ทองหายาก!', val: 420 },
+      { name: 'หินแก้วทะเลสีมรกต', val: 190 },
+      { name: 'เปลือกหอยมุกสีชมพู', val: 140 },
+      { name: 'ปะการังขาวรูปดาว', val: 85 },
+    ];
+    const pick = finds[Math.floor(Math.random() * finds.length)];
+    set({
+      money: s.money + pick.val,
+      energy: Math.max(0, s.energy - 3),
+    });
+    const done = get().completeMission('beachcomb');
+    persistProgress(get());
+    if (!done) {
+      s.showToast(`เก็บได้ "${pick.name}"`, `ขายให้นักท่องเที่ยวได้ +฿${pick.val}`);
+    }
+  },
+  visitIslandExcursion: () => {
+    const s = get();
+    if (s.money < 150) {
+      s.showToast('เงินไม่พอซื้อตั๋วเรือหางยาว', 'ต้องการ ฿150 เพื่อนั่งเรือไปเกาะทางไกล');
+      return;
+    }
+    const pearl = [420, 560, 720][Math.floor(Math.random() * 3)];
+    set({
+      money: s.money - 150 + pearl,
+      energy: 100,
+      thirst: 100,
+      visitedLandmarks: s.visitedLandmarks.includes('koh_tangklai')
+        ? s.visitedLandmarks
+        : [...s.visitedLandmarks, 'koh_tangklai'],
+    });
+    const done = get().completeMission('visit_island');
+    persistProgress(get());
+    if (!done) {
+      s.showToast('ล่องเรือเที่ยว "เกาะทางไกล" สนุกมาก!', `ดำน้ำเจอไข่มุกทะเล +฿${pearl} · พลังเต็ม 100%!`);
+    }
   },
   setHeldItem: (heldItemId) => set({ heldItemId }),
   markItemPacked: (id) => {

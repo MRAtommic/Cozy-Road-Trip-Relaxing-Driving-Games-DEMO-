@@ -206,6 +206,11 @@ export class GameHUD {
   private crashTextEl!: HTMLElement;
   private onSettleCrash?: (carIdx: number) => void;
   private onUnstuckCar?: () => void;
+  private onToggleRadio?: () => void;
+  private onNextRadio?: () => void;
+  private radioPillEl!: HTMLElement;
+  private radioToggleBtn!: HTMLButtonElement;
+  private radioStationEl!: HTMLElement;
 
   private phoneDashEl!: HTMLElement;
   private phoneDashDestEl!: HTMLElement;
@@ -256,6 +261,18 @@ export class GameHUD {
 
     this.mount();
     this.render(gameStore.getState(), false);
+  }
+
+  public setRadioCallbacks(onToggle: () => void, onNext: () => void): void {
+    this.onToggleRadio = onToggle;
+    this.onNextRadio = onNext;
+  }
+
+  public setRadioState(playing: boolean, stationLabel: string): void {
+    if (!this.radioToggleBtn || !this.radioStationEl) return;
+    this.radioToggleBtn.textContent = playing ? 'ปิดเพลง' : 'เปิดเพลง';
+    this.radioToggleBtn.classList.toggle('playing', playing);
+    this.radioStationEl.textContent = playing ? stationLabel : 'วิทยุรถ [N]';
   }
 
   public getCockpitGpsCanvas(): HTMLCanvasElement {
@@ -341,6 +358,12 @@ export class GameHUD {
             <div class="stat-track"><div class="stat-fill energy" id="bar-energy"></div></div>
           </div>
         </section>
+
+        <!-- Compact In-Car Radio Controller Pill (PC & Quick Click) -->
+        <div class="radio-pill hidden" id="hud-radio-pill">
+          <button class="radio-btn" id="btn-radio-toggle" title="เปิด/ปิดเพลงในรถ [N]">เปิดเพลง</button>
+          <button class="radio-station-btn" id="btn-radio-next" title="เปลี่ยนคลื่นวิทยุ [J]">วิทยุรถ [N]</button>
+        </div>
 
         <!-- Bottom Right: Analog Mechanical Vehicle Gauges -->
         <section class="dash-cluster hidden" id="dash-cluster">
@@ -658,6 +681,17 @@ export class GameHUD {
     this.cookBodyEl = document.getElementById('cook-body')!;
 
     this.phoneDashEl = document.getElementById('phone-dash')!;
+    this.radioPillEl = document.getElementById('hud-radio-pill')!;
+    this.radioToggleBtn = document.getElementById('btn-radio-toggle') as HTMLButtonElement;
+    this.radioStationEl = document.getElementById('btn-radio-next')!;
+    this.radioToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onToggleRadio?.();
+    });
+    this.radioStationEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onNextRadio?.();
+    });
     this.phoneDashDestEl = document.getElementById('phone-dash-dest')!;
     this.phoneDashDistEl = document.getElementById('phone-dash-dist')!;
     this.phoneScrim = document.getElementById('phone-scrim')!;
@@ -1083,7 +1117,7 @@ export class GameHUD {
       ? `ส่งของ: ${s.deliveryJob.destLabel} (+฿${s.deliveryJob.reward})`
       : nextMission
       ? `${nextMission.title} · +฿${nextMission.reward}`
-      : `ครบภารกิจ 7/7 · นักเดินทางมือโปร!`;
+      : `ครบภารกิจ ${TRIP_MISSIONS.length}/${TRIP_MISSIONS.length} · นักเดินทางมือโปร!`;
     this.journalWrap.classList.toggle('collapsed', !s.journalOpen);
     const sig =
       s.completedMissions.join(',') + '|' + s.items.map((i) => (i.packed ? '1' : '0')).join('');
@@ -1185,6 +1219,9 @@ export class GameHUD {
     this.phoneScrim.classList.toggle('hidden', s.activeModal !== 'phone');
     this.garageScrim.classList.toggle('hidden', s.activeModal !== 'garage');
     this.cookScrim.classList.toggle('hidden', s.activeModal !== 'cook');
+
+    // Show clickable Car Radio Pill cleanly whenever driving (hidden in modals & on narrow mobile where TouchControls handles it!)
+    this.radioPillEl.classList.toggle('hidden', !driving || modalOpen);
 
     // Update REAL-TIME 3D Dashboard Mounted Phone GPS screen when in Cockpit ('hood') view!
     const inCockpit = driving && s.cameraMode === 'hood' && !modalOpen;

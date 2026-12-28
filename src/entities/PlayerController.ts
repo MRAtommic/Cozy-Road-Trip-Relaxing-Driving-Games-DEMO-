@@ -375,6 +375,14 @@ export class PlayerController {
             state.goFishing();
           } else if (h.type === 'fortune') {
             state.drawFortuneStick();
+          } else if (h.type === 'coffee') {
+            state.drinkCafeCoffee();
+          } else if (h.type === 'lantern') {
+            state.releaseSkyLantern();
+          } else if (h.type === 'beachcomb') {
+            state.beachcombTreasure();
+          } else if (h.type === 'island') {
+            state.visitIslandExcursion();
           } else if (h.type === 'landmark' && h.landmarkId) {
             state.visitLandmark(h.landmarkId, h.label.replace('เช็กอินแลนด์มาร์ค ', ''));
           }

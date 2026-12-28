@@ -3,7 +3,7 @@ import { PBRMaterialSet } from './Textures';
 import { spawnModel } from './ModelLibrary';
 import { buildInstancedTrees } from './Trees';
 import { buildThaiTempleComplex, buildTraditionalThaiHouse } from './ThaiLandmarks';
-import { buildSouthernSunsetBay, buildThaiVillageMarket } from './ThaiMarketAndBay';
+import { buildDoiMokCafe, buildSouthernSunsetBay, buildThaiVillageMarket } from './ThaiMarketAndBay';
 import { createWaterShaderMaterial } from '../graphics/WaterShader';
 import { displaceRockGeometry } from '../graphics/Noise';
 import {
@@ -16,7 +16,19 @@ import {
 
 export interface WorldHotspot {
   id: string;
-  type: 'shop' | 'market' | 'fuel' | 'landmark' | 'garage' | 'job' | 'fish' | 'fortune';
+  type:
+    | 'shop'
+    | 'market'
+    | 'fuel'
+    | 'landmark'
+    | 'garage'
+    | 'job'
+    | 'fish'
+    | 'fortune'
+    | 'coffee'
+    | 'lantern'
+    | 'beachcomb'
+    | 'island';
   position: THREE.Vector3;
   radius: number;
   label: string;
@@ -677,8 +689,47 @@ export function buildOpenWorld(mats: PBRMaterialSet): OpenWorldResult {
     sublabel: 'จับปลากะพง/ปลาเก๋า/ปูม้า ขายรับเงิน ฿!',
   });
 
-  // 6. Zone 5 Extended Southern Coastal Bay (3.4 km Total Highway!)
+  // 6. Zone 5 Extended Southern Coastal Bay (3.4 km Total Highway!) + Offshore Island Excursion
   farGroup.add(buildSouthernSunsetBay(mats, colliders, hotspots));
+
+  // 7. Zone 3 Hillside Drip Coffee Bar ("ดอยหมอก คาเฟ่" at Z = 930)
+  farGroup.add(buildDoiMokCafe(mats, colliders, hotspots));
+
+  // 8. Temple Sky Lantern Wish Release Hotspot (Courtyard Z = 562)
+  hotspots.push({
+    id: 'temple_lantern',
+    type: 'lantern',
+    position: new THREE.Vector3(getRoadCenterX(555) + 28, getRoadElevation(555), 564),
+    radius: 6.5,
+    label: 'ปล่อยโคมลอยขอพร (฿50)',
+    sublabel: 'ลอยโคมสีทองขึ้นฟ้า · ลุ้นรับพรโชคลาภ +฿120–฿320',
+  });
+
+  // 9. Beachcombing Seashell & Sea-Glass Hunt Hotspot near Lighthouse Beach (Z = 1690)
+  const bcZ = 1690;
+  const bcX = getRoadCenterX(bcZ) + 22;
+  const bcY = Math.max(0.1, getTerrainHeight(bcX, bcZ));
+  const shellCluster = new THREE.Group();
+  const shellColors = [0xffe7d1, 0xf2c2b0, 0x7fd1c7, 0xf4d37e];
+  for (let i = 0; i < 6; i++) {
+    const sh = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.24, 0),
+      new THREE.MeshStandardMaterial({ color: shellColors[i % shellColors.length], roughness: 0.35 })
+    );
+    sh.position.set(Math.cos(i * 1.1) * 1.8, 0.14, Math.sin(i * 1.3) * 1.6);
+    sh.scale.set(1.2, 0.55, 0.9);
+    shellCluster.add(sh);
+  }
+  shellCluster.position.set(bcX, bcY, bcZ);
+  farGroup.add(shellCluster);
+  hotspots.push({
+    id: 'beach_seashells',
+    type: 'beachcomb',
+    position: new THREE.Vector3(bcX, bcY, bcZ),
+    radius: 8.5,
+    label: 'เดินเก็บเปลือกหอย & หินแก้วริมหาด',
+    sublabel: 'ลุ้นเจอหอยสังข์ทอง ขายได้ +฿80–฿420!',
+  });
 
   // 6. FAST INSTANCED PINE FOREST & VALLEY TREES (Zero lag, replaces 913MB pine_tree_01!)
   const pines: Array<{ x: number; y: number; z: number; s: number }> = [];

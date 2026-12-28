@@ -196,6 +196,32 @@ const hud = new GameHUD(
 vehicle.setCockpitGpsCanvas(hud.getCockpitGpsCanvas());
 const touchControls = new TouchControls(hudRoot, input);
 
+const handleToggleRadio = () => {
+  const on = audio.toggleRadio();
+  const st = AudioEngine.RADIO_STATIONS[audio.radioStationIdx];
+  gameStore
+    .getState()
+    .showToast(
+      on ? `เปิดเพลงในรถ: ${st.name} (${st.freq})` : 'ปิดเพลงวิทยุในรถแล้ว',
+      on ? 'กด [J] หรือปุ่มเปลี่ยนคลื่นเพื่อสลับเพลง' : ''
+    );
+};
+
+const handleNextRadio = () => {
+  const stName = audio.nextRadioStation();
+  const st = AudioEngine.RADIO_STATIONS[audio.radioStationIdx];
+  gameStore.getState().showToast(`เปลี่ยนคลื่นวิทยุ: ${stName}`, st.freq);
+};
+
+hud.setRadioCallbacks(handleToggleRadio, handleNextRadio);
+touchControls.setRadioCallbacks(handleToggleRadio, handleNextRadio);
+
+// Rising 3D Golden Thai Sky Lanterns (released from Temple courtyard!)
+const skyLanterns: Array<{ mesh: THREE.Mesh; speed: number; driftX: number; life: number }> = [];
+let lastLanternPulse = gameStore.getState().skyLanternPulse;
+const lanternGeo = new THREE.CylinderGeometry(0.28, 0.2, 0.56, 8);
+const lanternMat = new THREE.MeshBasicMaterial({ color: 0xffd06e });
+
 const raycaster = new THREE.Raycaster();
 const pointerNdc = new THREE.Vector2();
 
@@ -578,8 +604,32 @@ function animate(): void {
     const focusPos = isDriving || inGarage ? vehicle.root.position : player.position;
     gameStore.getState().completeDeliveryIfAtDest(focusPos.x, focusPos.z);
 
-    // Reward chime whenever player earns Baht (missions, delivery, fishing, clean driving!)
+    // Spawn rising glowing 3D Sky Lantern above Temple courtyard whenever player releases one!
     const curStateNow = gameStore.getState();
+    if (curStateNow.skyLanternPulse > lastLanternPulse) {
+      lastLanternPulse = curStateNow.skyLanternPulse;
+      const lm = new THREE.Mesh(lanternGeo, lanternMat);
+      lm.position.set(
+        openWorld.templePos.x - 4 + (Math.random() - 0.5) * 4,
+        openWorld.templePos.y + 2.4,
+        564 + (Math.random() - 0.5) * 4
+      );
+      scene.add(lm);
+      skyLanterns.push({ mesh: lm, speed: 2.2 + Math.random() * 0.8, driftX: (Math.random() - 0.5) * 0.6, life: 28 });
+    }
+    for (let i = skyLanterns.length - 1; i >= 0; i--) {
+      const l = skyLanterns[i];
+      l.life -= dt;
+      l.mesh.position.y += l.speed * dt;
+      l.mesh.position.x += l.driftX * dt;
+      l.mesh.rotation.y += dt * 0.8;
+      if (l.life <= 0) {
+        scene.remove(l.mesh);
+        skyLanterns.splice(i, 1);
+      }
+    }
+
+    // Reward chime whenever player earns Baht (missions, delivery, fishing, clean driving!)
     if (curStateNow.money > lastMoneyTrack) {
       audio.playReward();
     }
@@ -650,10 +700,12 @@ function animate(): void {
         fps: liveFps,
       });
       const cur = gameStore.getState();
+      const st = AudioEngine.RADIO_STATIONS[audio.radioStationIdx];
+      hud.setRadioState(audio.radioPlaying, `${st.freq} · ${st.name}`);
+      touchControls.setRadioPlaying(audio.radioPlaying);
       hud.render(cur, input.isPointerLocked);
       touchControls.render(cur);
       if (isDriving && cur.cameraMode === 'hood') {
-        const st = AudioEngine.RADIO_STATIONS[audio.radioStationIdx];
         const hh = Math.floor(cur.timeHours) % 24;
         const mm = Math.floor((cur.timeHours - Math.floor(cur.timeHours)) * 60);
         vehicle.updateRadioScreen(

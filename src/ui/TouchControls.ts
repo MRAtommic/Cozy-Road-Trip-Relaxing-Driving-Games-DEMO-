@@ -21,9 +21,16 @@ export class TouchControls {
   // Driving mode elements
   private driveLayer!: HTMLElement;
 
-  // Top-right quick utility buttons
+  // Top-right compact utility bar + collapsible menu drawer (Zero clutter!)
   private btnView!: HTMLButtonElement;
+  private btnRadio!: HTMLButtonElement;
+  private btnRadioNext!: HTMLButtonElement;
+  private btnMenu!: HTMLButtonElement;
+  private menuDrawer!: HTMLElement;
   private btnSecondary!: HTMLButtonElement;
+  private menuOpen = false;
+  private onToggleRadio?: () => void;
+  private onNextRadio?: () => void;
 
   private joyTouchId: number | null = null;
   private steerLeftHeld = false;
@@ -35,21 +42,39 @@ export class TouchControls {
     this.mount();
   }
 
+  public setRadioCallbacks(onToggle: () => void, onNext: () => void): void {
+    this.onToggleRadio = onToggle;
+    this.onNextRadio = onNext;
+  }
+
+  public setRadioPlaying(playing: boolean): void {
+    if (!this.btnRadio) return;
+    this.btnRadio.classList.toggle('active', playing);
+    this.btnRadio.textContent = playing ? 'เพลง:เปิด' : 'เพลง';
+  }
+
   private mount(): void {
     const wrap = document.createElement('div');
     wrap.className = 'touch-ui hidden';
     wrap.id = 'touch-ui';
     wrap.innerHTML = `
-      <!-- Top-Right Compact Utility Row -->
-      <div class="touch-top-actions">
-        <button class="t-pill" id="t-map" aria-label="แผนที่">แผนที่</button>
-        <button class="t-pill" id="t-bag" aria-label="กระเป๋า">กระเป๋า</button>
-        <button class="t-pill" id="t-view" aria-label="มุมมอง">มุมมอง</button>
-        <button class="t-pill" id="t-sec" aria-label="กางเต็นท์">กางเต็นท์</button>
-        <button class="t-pill" id="t-photo" aria-label="ถ่ายรูป">ถ่ายรูป</button>
-        <button class="t-pill" id="t-garage" aria-label="แต่งรถ">แต่งรถ</button>
-        <button class="t-pill" id="t-fs" aria-label="เต็มจอ">เต็มจอ</button>
-        <button class="t-pill" id="t-set" aria-label="ตั้งค่า">ตั้งค่า</button>
+      <!-- Top-Right Clean Single-Row Controls + Collapsible Drawer -->
+      <div class="touch-top-wrap">
+        <div class="touch-top-actions">
+          <button class="t-pill" id="t-map" aria-label="แผนที่">แผนที่</button>
+          <button class="t-pill hidden" id="t-radio" aria-label="เปิดปิดเพลง">เพลง</button>
+          <button class="t-pill" id="t-view" aria-label="มุมมอง">กล้อง</button>
+          <button class="t-pill t-menu-btn" id="t-menu" aria-label="เมนู">เมนู ▾</button>
+        </div>
+        <div class="touch-menu-drawer hidden" id="t-drawer">
+          <button class="t-pill hidden" id="t-radio-next">เปลี่ยนคลื่น FM</button>
+          <button class="t-pill" id="t-sec">กางเต็นท์</button>
+          <button class="t-pill" id="t-bag">กระเป๋า</button>
+          <button class="t-pill" id="t-photo">ถ่ายรูป</button>
+          <button class="t-pill" id="t-garage">แต่งรถ</button>
+          <button class="t-pill" id="t-fs">เต็มจอ</button>
+          <button class="t-pill" id="t-set">ตั้งค่า</button>
+        </div>
       </div>
 
       <!-- On-Foot Touch Layer: Left Virtual Joystick + Right Context Action Buttons -->
@@ -91,6 +116,10 @@ export class TouchControls {
     this.btnInteract = wrap.querySelector('#t-interact')!;
     this.btnEnterCar = wrap.querySelector('#t-enter')!;
     this.btnView = wrap.querySelector('#t-view')!;
+    this.btnRadio = wrap.querySelector('#t-radio')!;
+    this.btnRadioNext = wrap.querySelector('#t-radio-next')!;
+    this.btnMenu = wrap.querySelector('#t-menu')!;
+    this.menuDrawer = wrap.querySelector('#t-drawer')!;
     this.btnSecondary = wrap.querySelector('#t-sec')!;
 
     this.bindJoystick();
@@ -188,20 +217,37 @@ export class TouchControls {
   }
 
   private bindButtons(wrap: HTMLElement): void {
-    const tap = (sel: string, fn: () => void) => {
+    const closeMenu = () => {
+      this.menuOpen = false;
+      this.menuDrawer.classList.add('hidden');
+      this.btnMenu.classList.remove('active');
+      this.btnMenu.textContent = 'เมนู ▾';
+    };
+
+    const tap = (sel: string, fn: () => void, autoClose = false) => {
       const el = wrap.querySelector(sel)!;
       el.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (autoClose) closeMenu();
         fn();
       });
     };
 
-    tap('#t-map', () => this.input.triggerKey('KeyM'));
-    tap('#t-bag', () => this.input.triggerKey('KeyI'));
-    tap('#t-photo', () => this.input.triggerKey('KeyP'));
-    tap('#t-garage', () => this.input.triggerKey('KeyU'));
-    tap('#t-fs', () => toggleFullscreenMode());
-    tap('#t-set', () => this.input.triggerKey('KeyO'));
+    tap('#t-menu', () => {
+      this.menuOpen = !this.menuOpen;
+      this.menuDrawer.classList.toggle('hidden', !this.menuOpen);
+      this.btnMenu.classList.toggle('active', this.menuOpen);
+      this.btnMenu.textContent = this.menuOpen ? 'ปิด ▴' : 'เมนู ▾';
+    });
+
+    tap('#t-map', () => this.input.triggerKey('KeyM'), true);
+    tap('#t-radio', () => this.onToggleRadio?.());
+    tap('#t-radio-next', () => this.onNextRadio?.());
+    tap('#t-bag', () => this.input.triggerKey('KeyI'), true);
+    tap('#t-photo', () => this.input.triggerKey('KeyP'), true);
+    tap('#t-garage', () => this.input.triggerKey('KeyU'), true);
+    tap('#t-fs', () => toggleFullscreenMode(), true);
+    tap('#t-set', () => this.input.triggerKey('KeyO'), true);
     tap('#t-interact', () => this.input.triggerKey('KeyE'));
     tap('#t-enter', () => this.input.triggerKey('KeyF'));
     tap('#t-exit', () => this.input.triggerKey('KeyF'));
@@ -213,11 +259,15 @@ export class TouchControls {
       this.input.triggerKey('KeyC');
     });
 
-    tap('#t-sec', () => {
-      // Triggers B on foot (pitch/pack tent) OR L while driving (headlights)
-      this.input.triggerKey('KeyB');
-      this.input.triggerKey('KeyL');
-    });
+    tap(
+      '#t-sec',
+      () => {
+        // Triggers B on foot (pitch/pack tent) OR L while driving (headlights)
+        this.input.triggerKey('KeyB');
+        this.input.triggerKey('KeyL');
+      },
+      true
+    );
 
     const syncSteer = () => {
       this.input.virtualSteer = (this.steerLeftHeld ? 1 : 0) - (this.steerRightHeld ? 1 : 0);
@@ -246,11 +296,21 @@ export class TouchControls {
       s.activeModal === 'none';
 
     this.container.classList.toggle('hidden', !showTouch);
-    if (!showTouch) return;
+    if (!showTouch) {
+      if (this.menuOpen) {
+        this.menuOpen = false;
+        this.menuDrawer.classList.add('hidden');
+        this.btnMenu.classList.remove('active');
+        this.btnMenu.textContent = 'เมนู ▾';
+      }
+      return;
+    }
 
     const driving = s.controlMode === 'driving';
     this.footLayer.classList.toggle('hidden', driving);
     this.driveLayer.classList.toggle('hidden', !driving);
+    this.btnRadio.classList.toggle('hidden', !driving);
+    this.btnRadioNext.classList.toggle('hidden', !driving);
 
     this.btnView.textContent = driving
       ? s.cameraMode === 'hood'

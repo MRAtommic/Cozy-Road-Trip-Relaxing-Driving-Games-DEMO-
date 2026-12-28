@@ -199,7 +199,87 @@ export function buildThaiVillageMarket(
 }
 
 /**
- * 2. Zone 5 Extended Coastal Bay Landmark: "แหลมชมตะวัน อ่าวใต้" (Z = 3150, total highway = 3.4 km!)
+ * 2. Zone 3 Hillside Drip Coffee Bar: "ดอยหมอก คาเฟ่" (Z = 930, West side of Highway 104)
+ * Restores Energy & Hydration quickly with warm Thai mountain cafe ambience!
+ */
+export function buildDoiMokCafe(
+  mats: PBRMaterialSet,
+  colliders: THREE.Box3[],
+  hotspots: WorldHotspot[]
+): THREE.Group {
+  const g = new THREE.Group();
+  const z = 930;
+  const rx = getRoadCenterX(z);
+  const ry = getRoadElevation(z);
+  const cx = rx - 15.5;
+
+  // Raised wooden viewing deck overlooking pine valley
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(16, 0.34, 18), mats.woodDeck);
+  deck.position.set(cx, ry + 0.16, z);
+  deck.receiveShadow = true;
+  deck.castShadow = true;
+  g.add(deck);
+
+  // Cozy coffee counter cabin + corrugated awning
+  const woodDark = new THREE.MeshStandardMaterial({ color: 0x4f3522, roughness: 0.82 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x2c4a3e, roughness: 0.65 });
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.15, 7.6), woodDark);
+  counter.position.set(cx - 2.6, ry + 0.9, z);
+  counter.castShadow = true;
+  g.add(counter);
+  colliders.push(
+    new THREE.Box3(
+      new THREE.Vector3(cx - 5.0, ry, z - 4.0),
+      new THREE.Vector3(cx - 0.3, ry + 3.4, z + 4.0)
+    )
+  );
+
+  // Awning posts + pitched cafe roof
+  for (const px of [cx - 4.8, cx + 1.2]) {
+    for (const pz of [z - 4.2, z + 4.2]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 3.2, 6), woodDark);
+      post.position.set(px, ry + 1.75, pz);
+      g.add(post);
+    }
+  }
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.22, 9.6), roofMat);
+  roof.position.set(cx - 1.8, ry + 3.45, z);
+  roof.rotation.z = -0.14;
+  roof.castShadow = true;
+  g.add(roof);
+
+  // Warm café signboard
+  const signTex = makeBannerTex('#2c4a3e', '#f4d37e', 'ดอยหมอก คาเฟ่', 'กาแฟดริป · ชาเขียว · พักง่วง ฿45');
+  const sign = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 1.3, 4.4),
+    [new THREE.MeshBasicMaterial({ map: signTex }), new THREE.MeshBasicMaterial({ map: signTex }), woodDark, woodDark, woodDark, woodDark]
+  );
+  sign.position.set(cx + 1.3, ry + 3.9, z);
+  g.add(sign);
+
+  // Two tiny warm coffee string bulbs
+  const bulbMat = new THREE.MeshStandardMaterial({ color: 0xffefc2, emissive: 0xffb84d, emissiveIntensity: 2.2 });
+  for (const bz of [-2.4, 2.4]) {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), bulbMat);
+    b.position.set(cx + 0.8, ry + 2.95, z + bz);
+    g.add(b);
+  }
+
+  hotspots.push({
+    id: 'doi_mok_cafe',
+    type: 'coffee',
+    position: new THREE.Vector3(cx + 1.8, ry + 0.2, z),
+    radius: 7.0,
+    label: 'ดื่มกาแฟดริป "ดอยหมอก คาเฟ่" (฿45)',
+    sublabel: 'ฟื้นพลังงาน +55% และความสดชื่น +35% ทันที!',
+  });
+
+  return g;
+}
+
+/**
+ * 3. Zone 5 Extended Coastal Bay Landmark: "แหลมชมตะวัน อ่าวใต้" (Z = 3150, total highway = 3.4 km!)
+ * + Scenic Offshore Tropical Island "เกาะทางไกล" + Long-tail Boat Excursion Pier!
  */
 export function buildSouthernSunsetBay(
   mats: PBRMaterialSet,
@@ -237,6 +317,60 @@ export function buildSouthernSunsetBay(
   roof.rotation.y = Math.PI / 4;
   g.add(roof);
 
+  // Scenic Offshore Tropical Island ("เกาะทางไกล") clearly visible across the turquoise bay!
+  const islandX = rx + 115;
+  const islandZ = z - 36;
+  const sandMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(24, 34, 3.6, 18),
+    new THREE.MeshStandardMaterial({ color: 0xe6d3a5, roughness: 0.92 })
+  );
+  sandMesh.position.set(islandX, 0.8, islandZ);
+  g.add(sandMesh);
+  const hillMesh = new THREE.Mesh(
+    new THREE.ConeGeometry(21, 18, 12),
+    new THREE.MeshStandardMaterial({ color: 0x356134, roughness: 0.95 })
+  );
+  hillMesh.position.set(islandX + 2, 10.5, islandZ - 2);
+  g.add(hillMesh);
+  // Stylized Island Palms & Long-tail Boat Waiting at the Bay Pier
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4f32, roughness: 0.9 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2e6b2e, roughness: 0.85 });
+  for (let i = 0; i < 6; i++) {
+    const ang = (i / 6) * Math.PI * 2;
+    const px = islandX + Math.cos(ang) * 18;
+    const pz = islandZ + Math.sin(ang) * 18;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 7.5, 6), trunkMat);
+    trunk.position.set(px, 5.2, pz);
+    trunk.rotation.z = Math.cos(ang) * 0.14;
+    const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.6, 0), leafMat);
+    crown.position.set(px - Math.cos(ang) * 0.5, 8.8, pz);
+    crown.scale.set(1.25, 0.55, 1.25);
+    g.add(trunk, crown);
+  }
+
+  // Boat Pier Signpost & Long-tail Boat Excursion Hotspot!
+  const pierTex = makeBannerTex('#1c6078', '#f4d37e', 'เรือไป "เกาะทางไกล"', 'ค่าตั๋ว ฿150 · ดำน้ำเก็บมุก!');
+  const pierBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 1.5, 3.8),
+    [new THREE.MeshBasicMaterial({ map: pierTex }), new THREE.MeshBasicMaterial({ map: pierTex }), postMat, postMat, postMat, postMat]
+  );
+  pierBoard.position.set(rx + 25.5, ry + 1.9, z - 2);
+  g.add(pierBoard);
+
+  // Floating decorative Thai long-tail boat beside the bay pier
+  const boatHull = new THREE.Mesh(
+    new THREE.BoxGeometry(2.1, 0.75, 6.4),
+    new THREE.MeshStandardMaterial({ color: 0x704224, roughness: 0.7 })
+  );
+  boatHull.position.set(rx + 36, 0.35, z - 2);
+  const boatRibbon = new THREE.Mesh(
+    new THREE.ConeGeometry(0.45, 2.2, 6),
+    new THREE.MeshStandardMaterial({ color: 0xe6a23c, roughness: 0.6 })
+  );
+  boatRibbon.position.set(rx + 36, 1.4, z - 5.2);
+  boatRibbon.rotation.x = -0.35;
+  g.add(boatHull, boatRibbon);
+
   // End-of-road stone barrier blocks so player cannot fall off the cliff
   const endBar = new THREE.Mesh(new THREE.BoxGeometry(12, 1.1, 0.8), mats.stoneWall);
   endBar.position.set(getRoadCenterX(3382), getRoadElevation(3382) + 0.55, 3382);
@@ -249,11 +383,20 @@ export function buildSouthernSunsetBay(
   );
 
   hotspots.push({
+    id: 'island_excursion',
+    type: 'island',
+    position: new THREE.Vector3(rx + 24, ry, z - 4),
+    radius: 7.5,
+    label: 'นั่งเรือหางยาวไป "เกาะทางไกล" (฿150)',
+    sublabel: 'พักผ่อนเต็มที่ + ลุ้นไข่มุกทะเลขายได้ ฿420–฿720!',
+  });
+
+  hotspots.push({
     id: 'landmark_sunset_bay',
     type: 'landmark',
     landmarkId: 'sunset_bay',
-    position: new THREE.Vector3(rx + 16, ry, z),
-    radius: 9.0,
+    position: new THREE.Vector3(rx + 16, ry, z + 6),
+    radius: 8.5,
     label: 'เช็กอินแลนด์มาร์ค "แหลมชมตะวัน อ่าวใต้"',
     sublabel: 'ครบเส้นทางมหากาพย์ 3.4 กม.!',
   });

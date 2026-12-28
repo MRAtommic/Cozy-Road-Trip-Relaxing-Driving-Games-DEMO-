@@ -16,9 +16,11 @@ export const MAP_DESTINATIONS: MapDestination[] = [
   { id: 'gas', name: 'ปั๊มน้ำมัน ทางหลวง 104', shortName: 'ปั๊มน้ำมัน', x: getRoadCenterX(430) + 16, z: 430, color: '#d48a28' },
   { id: 'temple', name: 'วัดผาสนธรรมาราม (องค์พระใหญ่)', shortName: 'วัด & พระใหญ่', x: getRoadCenterX(555) + 22, z: 555, color: '#cfa12b' },
   { id: 'mountain', name: 'จุดชมวิวผาสน (ยอดเขา)', shortName: 'จุดชมวิวผาสน', x: getRoadCenterX(865) - 15, z: 865, color: '#3b6b4c' },
+  { id: 'cafe', name: 'ดอยหมอก คาเฟ่ (กาแฟดริป)', shortName: 'ดอยหมอกคาเฟ่', x: getRoadCenterX(930) - 15, z: 930, color: '#6b4226' },
   { id: 'pier', name: 'ท่าเรือตกปลา หาดทางไกล', shortName: 'ท่าเรือตกปลา', x: getRoadCenterX(1450) + 46, z: 1450, color: '#247ba0' },
   { id: 'lighthouse', name: 'แหลมประภาคาร หาดทางไกล', shortName: 'ประภาคาร', x: getRoadCenterX(1560) + 16, z: 1560, color: '#2b6f8c' },
-  { id: 'sunset_bay', name: 'แหลมชมตะวัน อ่าวใต้ (3.4 กม.)', shortName: 'อ่าวใต้ 3.4 กม.', x: getRoadCenterX(3150) + 16, z: 3150, color: '#9c3c22' },
+  { id: 'beachcomb', name: 'หาดเก็บเปลือกหอย', shortName: 'หาดเก็บหอย', x: getRoadCenterX(1690) + 22, z: 1690, color: '#c48f65' },
+  { id: 'sunset_bay', name: 'อ่าวใต้ & เรือไปเกาะทางไกล (3.4 กม.)', shortName: 'อ่าวใต้/ไปเกาะ', x: getRoadCenterX(3150) + 20, z: 3150, color: '#9c3c22' },
 ];
 
 export interface NavPin {

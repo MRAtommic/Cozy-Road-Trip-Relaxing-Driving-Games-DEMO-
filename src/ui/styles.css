@@ -1606,33 +1606,116 @@ body,
   display: none;
 }
 
-.touch-top-actions {
+/* --- COMPACT DESKTOP IN-CAR RADIO CONTROLLER PILL --- */
+.radio-pill {
   position: fixed;
-  top: max(12px, env(safe-area-inset-top));
-  right: max(12px, env(safe-area-inset-right));
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  right: 24px;
+  bottom: 204px;
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
-  max-width: 220px;
+  padding: 5px 8px;
+  background: rgba(23, 26, 30, 0.84);
+  border: 1px solid rgba(242, 236, 224, 0.2);
+  border-radius: 999px;
   pointer-events: auto;
+  z-index: 15;
+}
+
+.radio-pill.hidden {
+  display: none;
+}
+
+.radio-btn,
+.radio-station-btn {
+  appearance: none;
+  border: none;
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 5px 10px;
+}
+
+.radio-btn {
+  background: rgba(242, 236, 224, 0.14);
+  color: var(--paper);
+}
+
+.radio-btn.playing {
+  background: var(--highway-bright);
+  color: var(--paper);
+}
+
+.radio-station-btn {
+  background: transparent;
+  color: #f4d37e;
+  padding: 5px 6px;
+}
+
+.radio-station-btn:hover {
+  text-decoration: underline;
+}
+
+.touch-top-wrap {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(10px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.touch-top-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.touch-menu-drawer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  min-width: 132px;
+  padding: 7px;
+  background: rgba(20, 23, 27, 0.92);
+  border: 1px solid rgba(242, 236, 224, 0.24);
+  border-radius: 8px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+}
+
+.touch-menu-drawer.hidden,
+.t-pill.hidden {
+  display: none;
 }
 
 .t-pill {
   appearance: none;
-  border: 1px solid rgba(242, 236, 224, 0.28);
-  background: rgba(23, 26, 30, 0.78);
+  border: 1px solid rgba(242, 236, 224, 0.26);
+  background: rgba(23, 26, 30, 0.82);
   color: var(--paper);
   font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
-  padding: 7px 11px;
-  border-radius: 4px;
-  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  min-height: 32px;
+  white-space: nowrap;
   touch-action: manipulation;
 }
 
+.t-pill.active,
 .t-pill:active {
+  background: var(--highway);
+  border-color: var(--highway-bright);
+}
+
+.t-menu-btn.active {
   background: var(--terracotta);
   border-color: var(--terracotta);
 }
@@ -1786,46 +1869,62 @@ body,
     padding: 28px 24px max(28px, env(safe-area-inset-bottom));
   }
 
+  /* Hide duplicate desktop utility bar & desktop radio pill on mobile (TouchControls handles them cleanly!) */
+  .hud-top-right,
+  .radio-pill {
+    display: none;
+  }
+
   .top-bar {
     top: max(10px, env(safe-area-inset-top));
-    left: 12px;
+    left: max(10px, env(safe-area-inset-left));
     transform: none;
     align-items: flex-start;
+    max-width: calc(100vw - 220px);
   }
 
   .compass-strip {
-    gap: 8px;
-    padding: 5px 10px;
-    font-size: 11px;
+    gap: 6px;
+    padding: 5px 8px;
+    font-size: 10.5px;
+    overflow: hidden;
+  }
+
+  .fps-pill {
+    display: none;
   }
 
   .zone-tag {
-    font-size: 11px;
-    padding: 2px 7px;
+    font-size: 10.5px;
+    padding: 2px 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 96px;
   }
 
   .journal-wrap {
-    top: 52px;
-    left: 12px;
-    width: 210px;
+    top: 48px;
+    left: max(10px, env(safe-area-inset-left));
+    width: 192px;
   }
 
   /* Move slim survival bars under top-left pill so bottom-left stays clear for joystick/steering! */
   .survival-cluster {
-    top: 90px;
+    top: 84px;
     bottom: auto;
-    left: 12px;
-    width: 112px;
-    padding: 7px 9px;
+    left: max(10px, env(safe-area-inset-left));
+    width: 106px;
+    padding: 6px 8px;
     gap: 5px;
   }
 
-  /* Compact analog speedometer tucked cleanly at top-right below utility buttons */
+  /* Compact analog speedometer tucked cleanly below single-row top-right touch bar */
   .dash-cluster {
-    top: 94px;
+    top: 52px;
     bottom: auto;
-    right: 12px;
-    transform: scale(0.64);
+    right: max(10px, env(safe-area-inset-right));
+    transform: scale(0.56);
     transform-origin: top right;
   }
 
