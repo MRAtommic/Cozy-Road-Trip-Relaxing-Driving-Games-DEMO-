@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type WeatherMode = 'sunny' | 'cloudy' | 'rain' | 'mist';
+export type WeatherMode = 'sunny' | 'cloudy' | 'rain' | 'storm' | 'mist';
 
 /**
  * Dynamic Weather & Cozy Rain System (Zero-Lag Instanced Rain Streaks + Atmospheric Fog & Light Modulation)
@@ -17,6 +17,9 @@ export class WeatherSystem {
   private readonly rainSpeeds: Float32Array;
   private readonly boxSize = 46;
   private readonly boxHeight = 26;
+  public lightningFlash = 0;
+  private lightningCooldown = 5.5;
+  private thunderDelay = -1;
 
   constructor(scene: THREE.Scene) {
     const isMobile =
@@ -56,16 +59,43 @@ export class WeatherSystem {
     scene.add(this.rainGroup);
   }
 
-  public update(dt: number, focusPos: THREE.Vector3, mode: WeatherMode): void {
-    const isRain = mode === 'rain';
+  public update(
+    dt: number,
+    focusPos: THREE.Vector3,
+    mode: WeatherMode,
+    onThunder?: () => void
+  ): void {
+    const isRain = mode === 'rain' || mode === 'storm';
     this.rainGroup.visible = isRain;
+
+    if (this.lightningFlash > 0) {
+      this.lightningFlash = Math.max(0, this.lightningFlash - dt * 3.8);
+    }
+    if (this.thunderDelay > 0) {
+      this.thunderDelay -= dt;
+      if (this.thunderDelay <= 0) {
+        this.thunderDelay = -1;
+        onThunder?.();
+      }
+    }
+    if (mode === 'storm') {
+      this.lightningCooldown -= dt;
+      if (this.lightningCooldown <= 0) {
+        this.lightningFlash = 1.0;
+        this.thunderDelay = 0.85 + Math.random() * 0.65;
+        this.lightningCooldown = 6.5 + Math.random() * 8.5;
+      }
+    }
+
     if (!isRain) return;
 
+    const windSlant = mode === 'storm' ? -0.42 : -0.14;
+    const speedMult = mode === 'storm' ? 1.45 : 1.0;
     this.rainGroup.position.set(focusPos.x, focusPos.y, focusPos.z);
     const pos = this.rainPositions;
     for (let i = 0; i < this.rainCount; i++) {
       const idx = i * 6;
-      const dy = this.rainSpeeds[i] * dt;
+      const dy = this.rainSpeeds[i] * speedMult * dt;
       pos[idx + 1] -= dy;
       pos[idx + 4] -= dy;
       if (pos[idx + 1] < -1.5) {
@@ -75,8 +105,8 @@ export class WeatherSystem {
         pos[idx] = nx;
         pos[idx + 1] = ny;
         pos[idx + 2] = nz;
-        pos[idx + 3] = nx - 0.14;
-        pos[idx + 4] = ny - 0.85;
+        pos[idx + 3] = nx + windSlant;
+        pos[idx + 4] = ny - (mode === 'storm' ? 1.25 : 0.85);
         pos[idx + 5] = nz;
       }
     }

@@ -2843,3 +2843,82 @@ body,
     grid-template-columns: 1fr;
   }
 }
+
+/* =========================================================
+   GRAND TRANSFORMATION 2.0 (v41): PHOTO STUDIO, TOUGE RACE, LICENSE PLATE & FILTERS
+   ========================================================= */
+.plate-input {
+  background: #23282f;
+  color: var(--paper);
+  border: 1px solid rgba(242, 236, 224, 0.26);
+  border-radius: 4px;
+  padding: 5px 8px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+
+.veh-stat-chip {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 0 6px;
+  color: #7dd3fc;
+}
+
+.race-banner {
+  margin-top: 6px;
+  padding: 6px 14px;
+  background: rgba(127, 29, 29, 0.9);
+  border: 1.5px solid #facc15;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: #fef08a;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.race-banner.hidden {
+  display: none;
+}
+
+.photo-studio-bar {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  background: rgba(18, 22, 27, 0.88);
+  border: 1.5px solid rgba(244, 211, 126, 0.48);
+  border-radius: 10px;
+  pointer-events: auto;
+  z-index: 55;
+  max-width: 94vw;
+}
+
+.photo-studio-bar.hidden {
+  display: none;
+}
+
+.photo-filter-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+#game-canvas.filter-film {
+  filter: contrast(1.08) saturate(1.22) sepia(0.16);
+}
+
+#game-canvas.filter-vintage {
+  filter: contrast(0.95) sepia(0.45) hue-rotate(-8deg);
+}
+
+#game-canvas.filter-bw {
+  filter: grayscale(1) contrast(1.18);
+}

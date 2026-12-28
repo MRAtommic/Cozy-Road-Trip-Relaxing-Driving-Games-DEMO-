@@ -5,13 +5,16 @@ import {
   gameStore,
   GameState,
   GraphicsQuality,
+  HornType,
   MARKET_CATALOG,
   MEAT_RECIPES,
+  OWNABLE_PROPERTIES,
   PAINT_SWATCHES,
   PaintFinish,
   RIM_SWATCHES,
   SHOP_CATALOG,
   STORY_CHAPTERS,
+  THAI_PROVINCES,
   TRIP_MISSIONS,
   UPGRADE_PRICES,
   VEHICLE_CATALOG,
@@ -240,6 +243,16 @@ export class GameHUD {
   private onWashSpraySound?: () => void;
   private onWashScrubSound?: () => void;
   private onWashFinished3D?: () => void;
+  private onRepairSound?: () => void;
+  private onHornPreview?: () => void;
+  private onFastTravel?: (x: number, z: number, label: string) => void;
+  private onDownloadPostcard?: (filter: 'none' | 'film' | 'vintage' | 'bw') => void;
+  private photoStudioEl!: HTMLElement;
+  private raceBannerEl!: HTMLElement;
+  private vehStatusPillEl!: HTMLElement;
+  private phoneFastTravelEl!: HTMLElement;
+  private chipTurnL!: HTMLButtonElement;
+  private chipTurnR!: HTMLButtonElement;
   private carWashScrim!: HTMLElement;
   private carWashBodyEl!: HTMLElement;
   private carWashGame: CarWashMiniGame | null = null;
@@ -468,6 +481,18 @@ export class GameHUD {
     this.onWashFinished3D = onWashFinished3D;
   }
 
+  public setGrand2Callbacks(
+    onRepairSound: () => void,
+    onHornPreview: () => void,
+    onFastTravel: (x: number, z: number, label: string) => void,
+    onDownloadPostcard: (filter: 'none' | 'film' | 'vintage' | 'bw') => void
+  ): void {
+    this.onRepairSound = onRepairSound;
+    this.onHornPreview = onHornPreview;
+    this.onFastTravel = onFastTravel;
+    this.onDownloadPostcard = onDownloadPostcard;
+  }
+
   private stopCarWashGame(): void {
     if (this.carWashGame) {
       this.carWashGame.destroy();
@@ -678,7 +703,24 @@ export class GameHUD {
           </div>
           <!-- Subtle Vehicle Dirt Reminder Badge when muddy -->
           <div class="dirt-pill hidden" id="dirt-pill">รถเปื้อน 0%</div>
+          <!-- Live Mountain Touge Race Banner -->
+          <div class="race-banner hidden" id="race-banner">แข่งขึ้นดอยผาสน</div>
         </header>
+
+        <!-- Photo Mode Studio Floating Controls (Freezes Time + Free Camera + Postcard PNG Download!) -->
+        <div class="photo-studio-bar hidden" id="photo-studio-bar">
+          <div style="font-weight:700; font-size:13px; color:#f4d37e;">Photo Studio 2.0 (ลากหมุนมุมกล้องอิสระ)</div>
+          <div class="photo-filter-row">
+            <button class="q-btn pf-btn active" data-pf="none">ธรรมชาติ</button>
+            <button class="q-btn pf-btn" data-pf="film">ฟิล์มโกดัก</button>
+            <button class="q-btn pf-btn" data-pf="vintage">ย้อนยุค 90s</button>
+            <button class="q-btn pf-btn" data-pf="bw">ขาว-ดำ</button>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn-checkout" id="btn-photo-download" style="margin-top:0; padding:7px 14px;">บันทึกรูปโปสการ์ด PNG</button>
+            <button class="modal-close-btn" id="btn-photo-exit">[Esc] ออกโหมดภาพ</button>
+          </div>
+        </div>
 
         <!-- Celebratory Editorial Stamp Banner (Rank S / Level Up / Unseen Star / New Fish Record!) -->
         <div class="celebration-banner hidden" id="celebration-banner">
@@ -687,6 +729,7 @@ export class GameHUD {
           <div class="cel-sub" id="cel-sub">ส่งสินค้าสมบูรณ์ 100%</div>
         </div>
         <div class="hud-top-right">
+          <button class="hud-util-btn" id="btn-hud-photo">สตูดิโอภาพ</button>
           <button class="hud-util-btn" id="btn-hud-garage">แต่งรถ [U]</button>
           <button class="hud-util-btn" id="btn-hud-fs">เต็มจอ</button>
           <button class="hud-util-btn" id="btn-hud-settings">ตั้งค่า [O]</button>
@@ -725,6 +768,9 @@ export class GameHUD {
 
         <!-- Compact In-Car Radio + Road-Trip Assist Pill (PC & Quick Click) -->
         <div class="radio-pill hidden" id="hud-radio-pill">
+          <span class="veh-stat-chip" id="veh-status-pill">สภาพ 100% · NOS 100%</span>
+          <button class="drive-chip" id="btn-turn-l" title="ไฟเลี้ยวซ้าย [,]">◀</button>
+          <button class="drive-chip" id="btn-turn-r" title="ไฟเลี้ยวขวา [.]">▶</button>
           <button class="radio-btn" id="btn-radio-toggle" title="เปิด/ปิดเพลงในรถ [N]">เปิดเพลง</button>
           <button class="radio-station-btn" id="btn-radio-next" title="เปลี่ยนคลื่นวิทยุ [J]">วิทยุรถ [N]</button>
           <button class="drive-chip" id="btn-chip-cruise" title="ล็อกความเร็ว [G]">Cruise [G]</button>
@@ -911,7 +957,8 @@ export class GameHUD {
                 <div style="font-size:11.5px; color:rgba(242,236,224,0.65); margin:8px 0 10px;">
                   แตะสถานที่ด้านล่าง หรือคลิกบนแผนที่เพื่อปักหมุดนำทาง
                 </div>
-                <div class="phone-dest-list" id="phone-dest-list" style="max-height:290px; overflow-y:auto;"></div>
+                <div class="phone-dest-list" id="phone-dest-list" style="max-height:240px; overflow-y:auto;"></div>
+                <div id="phone-fast-travel" style="margin-top:8px; display:flex; flex-direction:column; gap:5px;"></div>
               </div>
               <div style="display:flex; flex-direction:column; gap:6px;">
                 <button class="btn-checkout" id="phone-job-btn" style="margin-top:0; padding:8px 10px; font-size:12.5px;">รับงานส่งของ/รับส่งชาวบ้าน (+฿)</button>
@@ -947,10 +994,11 @@ export class GameHUD {
             <div class="setting-label">
               <span>สภาพอากาศ (Weather)</span>
             </div>
-            <div class="quality-seg" style="grid-template-columns: repeat(4, 1fr);">
+            <div class="quality-seg" style="grid-template-columns: repeat(5, 1fr);">
               <button class="q-btn w-btn" data-w="sunny">แดดใส</button>
               <button class="q-btn w-btn" data-w="cloudy">เมฆครึ้ม</button>
               <button class="q-btn w-btn" data-w="rain">ฝนตก</button>
+              <button class="q-btn w-btn" data-w="storm">พายุฟ้าผ่า</button>
               <button class="q-btn w-btn" data-w="mist">หมอกดอย</button>
             </div>
           </div>
@@ -1138,6 +1186,35 @@ export class GameHUD {
     this.policeBannerText = document.getElementById('police-banner-text')!;
     this.policeBannerFill = document.getElementById('police-banner-fill')!;
     this.dirtPillEl = document.getElementById('dirt-pill')!;
+    this.raceBannerEl = document.getElementById('race-banner')!;
+    this.photoStudioEl = document.getElementById('photo-studio-bar')!;
+    this.vehStatusPillEl = document.getElementById('veh-status-pill')!;
+    this.phoneFastTravelEl = document.getElementById('phone-fast-travel')!;
+    this.chipTurnL = document.getElementById('btn-turn-l') as HTMLButtonElement;
+    this.chipTurnR = document.getElementById('btn-turn-r') as HTMLButtonElement;
+    this.chipTurnL.addEventListener('click', (e) => {
+      e.stopPropagation();
+      gameStore.getState().setTurnSignal('left');
+    });
+    this.chipTurnR.addEventListener('click', (e) => {
+      e.stopPropagation();
+      gameStore.getState().setTurnSignal('right');
+    });
+    document.getElementById('btn-hud-photo')!.addEventListener('click', () => {
+      gameStore.getState().setPhotoMode(true);
+    });
+    document.getElementById('btn-photo-exit')!.addEventListener('click', () => {
+      gameStore.getState().setPhotoMode(false);
+    });
+    document.getElementById('btn-photo-download')!.addEventListener('click', () => {
+      this.onDownloadPostcard?.(gameStore.getState().photoFilter);
+    });
+    this.photoStudioEl.querySelectorAll<HTMLButtonElement>('.pf-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        const f = b.dataset.pf as 'none' | 'film' | 'vintage' | 'bw';
+        gameStore.getState().setPhotoFilter(f);
+      });
+    });
     this.jobHudEl = document.getElementById('job-hud')!;
     this.jobHudTitle = document.getElementById('job-hud-title')!;
     this.jobHudMeta = document.getElementById('job-hud-meta')!;
@@ -1566,6 +1643,46 @@ export class GameHUD {
         <div class="swatch-grid">${rimDots}</div>
       </div>
       <div class="g-sec">
+        <div class="g-label">ซ่อมบำรุง & บัตรทางด่วน Easy Pass</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="g-chip" id="btn-repair-car" ${s.vehicleHealth >= 99 ? 'disabled style="opacity:0.45"' : ''}>
+            ซ่อมสภาพรถ (${s.vehicleHealth}% → 100% · ฿180)
+          </button>
+          <button class="g-chip ${s.hasEasyPass ? 'active' : ''}" id="btn-buy-easypass">
+            ${s.hasEasyPass ? 'มีบัตร Easy Pass แล้ว ✓' : 'ซื้อบัตร Easy Pass (฿250)'}
+          </button>
+        </div>
+      </div>
+      <div class="g-sec">
+        <div class="g-label">ป้ายทะเบียนรถไทย 3D (เห็นจริงหน้า-หลังรถ)</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          <input type="text" id="inp-plate-text" maxlength="10" value="${s.licensePlate.text}" class="plate-input" placeholder="กข 104" />
+          <select id="sel-plate-prov" class="plate-input">
+            ${THAI_PROVINCES.map((p) => `<option value="${p}" ${s.licensePlate.province === p ? 'selected' : ''}>${p}</option>`).join('')}
+          </select>
+          <button class="g-chip ${s.licensePlate.goldStyle ? 'active' : ''}" id="btn-plate-gold">
+            ${s.licensePlate.goldStyle ? 'ป้ายทองประมูล ✓' : 'ป้ายขาวปกติ'}
+          </button>
+        </div>
+      </div>
+      <div class="g-sec">
+        <div class="g-label">เสียงแตรรถ (กดเลือกเพื่อทดลองฟังเสียง!)</div>
+        <div class="g-chips">
+          ${(
+            [
+              ['standard', 'แตรมาตรฐาน'],
+              ['airhorn', 'แตรลมรถบรรทุก'],
+              ['samcha', 'แตรสามช่าไทย!'],
+            ] as Array<[HornType, string]>
+          )
+            .map(
+              ([ht, lbl]) =>
+                `<button class="g-chip ${s.hornType === ht ? 'active' : ''}" data-horn="${ht}">${lbl}</button>`
+            )
+            .join('')}
+        </div>
+      </div>
+      <div class="g-sec">
         <div class="g-label">ของตกแต่งวางคอนโซล 3D (เห็นจริงในมุมคนขับ)</div>
         <div class="g-chips">
           ${DASHBOARD_ORNAMENTS.map(
@@ -1637,6 +1754,28 @@ export class GameHUD {
     });
     document.getElementById('btn-remove-all-parts')?.addEventListener('click', () => {
       gameStore.getState().removeAllParts();
+    });
+    document.getElementById('btn-repair-car')?.addEventListener('click', () => {
+      if (gameStore.getState().repairVehicle(180)) this.onRepairSound?.();
+    });
+    document.getElementById('btn-buy-easypass')?.addEventListener('click', () => {
+      gameStore.getState().buyEasyPass();
+    });
+    document.getElementById('inp-plate-text')?.addEventListener('change', (e) => {
+      const val = (e.target as HTMLInputElement).value.trim() || 'กข 104';
+      gameStore.getState().updateLicensePlate({ text: val });
+    });
+    document.getElementById('sel-plate-prov')?.addEventListener('change', (e) => {
+      gameStore.getState().updateLicensePlate({ province: (e.target as HTMLSelectElement).value });
+    });
+    document.getElementById('btn-plate-gold')?.addEventListener('click', () => {
+      gameStore.getState().updateLicensePlate({ goldStyle: !gameStore.getState().licensePlate.goldStyle });
+    });
+    this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-horn]').forEach((b) => {
+      b.addEventListener('click', () => {
+        gameStore.getState().setHornType(b.dataset.horn as HornType);
+        this.onHornPreview?.();
+      });
     });
   }
 
@@ -2069,6 +2208,41 @@ export class GameHUD {
       this.dirtPillEl.textContent = `รถเปื้อน ${Math.round(s.dirtLevel)}% · แวะล้างได้ที่ทุกปั๊ม`;
     }
 
+    // Live Mountain Touge Street Race Banner!
+    if (s.raceState && s.raceState.active && !modalOpenEarly) {
+      this.raceBannerEl.classList.remove('hidden');
+      if (s.raceState.countdown > 0) {
+        this.raceBannerEl.textContent = `ศึกขึ้นดอยผาสน · เตรียมพร้อม ${s.raceState.countdown}...`;
+      } else {
+        const diff = Math.round(s.raceState.playerZ - s.raceState.rivalZ);
+        const rem = Math.max(0, Math.round(s.raceState.targetZ - s.raceState.playerZ));
+        this.raceBannerEl.textContent = `TOUGE RACE · ${diff >= 0 ? `นำ +${diff} ม.` : `ตาม ${diff} ม.`} · เหลือ ${rem} ม. · ${s.raceState.elapsedSec.toFixed(1)}s`;
+      }
+    } else {
+      this.raceBannerEl.classList.add('hidden');
+    }
+
+    // Photo Mode Studio Bar & Canvas Filter Class
+    const inPhoto = s.activeModal === 'photostudio';
+    this.photoStudioEl.classList.toggle('hidden', !inPhoto);
+    const canvasEl = document.getElementById('game-canvas');
+    if (canvasEl) {
+      canvasEl.classList.toggle('filter-film', inPhoto && s.photoFilter === 'film');
+      canvasEl.classList.toggle('filter-vintage', inPhoto && s.photoFilter === 'vintage');
+      canvasEl.classList.toggle('filter-bw', inPhoto && s.photoFilter === 'bw');
+    }
+    if (inPhoto) {
+      this.photoStudioEl.querySelectorAll<HTMLButtonElement>('.pf-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.pf === s.photoFilter);
+      });
+    }
+
+    // Update Vehicle Health + NOS + Turn Signal chips on Desktop Drive Pill
+    this.vehStatusPillEl.textContent = `รถ ${s.vehicleHealth}% · NOS ${Math.round(s.nosFuel)}%`;
+    this.vehStatusPillEl.style.color = s.vehicleHealth < 40 ? '#f87171' : '#7dd3fc';
+    this.chipTurnL.classList.toggle('hazard-on', s.turnSignal === 'left');
+    this.chipTurnR.classList.toggle('hazard-on', s.turnSignal === 'right');
+
     // Celebratory Stamp Banner (Rank S / Level Up / Unseen Star / Fish Record!)
     if (s.banner) {
       if (s.banner.id !== this.lastBannerId) {
@@ -2217,7 +2391,7 @@ export class GameHUD {
 
     // Update REAL-TIME 3D Dashboard Mounted Phone GPS screen when in Cockpit ('hood') view!
     const inCockpit = driving && s.cameraMode === 'hood' && !modalOpen;
-    const showRainGlass = inCockpit && s.weather === 'rain';
+    const showRainGlass = inCockpit && (s.weather === 'rain' || s.weather === 'storm');
     this.rainGlassEl.classList.toggle('active', showRainGlass);
     this.rainGlassEl.classList.toggle('wiped', showRainGlass && s.wipersOn);
     const speedIntensity = driving && !modalOpen && s.speedKmh > 92 ? Math.min(1, (s.speedKmh - 92) / 55) : 0;
@@ -2248,6 +2422,28 @@ export class GameHUD {
         const d = MAP_DESTINATIONS.find((x) => x.id === btn.dataset.dest);
         btn.classList.toggle('active', !!(d && s.navPin && s.navPin.label === d.name));
       });
+      if (this.lastModalState !== 'phone') {
+        const ownedProps = (['mountain_cabin', 'beach_villa'] as const).filter((id) =>
+          s.ownedProperties.includes(id)
+        );
+        this.phoneFastTravelEl.innerHTML =
+          ownedProps.length > 0
+            ? `<div style="font-size:11px; color:#f4d37e; font-weight:700;">บ้านพักของคุณ (วาร์ปไปได้ทันที!):</div>` +
+              ownedProps
+                .map(
+                  (id) =>
+                    `<button class="phone-dest-btn" data-ft="${id}"><span>วาร์ปไป: ${OWNABLE_PROPERTIES[id].name}</span><span>→</span></button>`
+                )
+                .join('')
+            : '';
+        this.phoneFastTravelEl.querySelectorAll<HTMLButtonElement>('[data-ft]').forEach((b) => {
+          b.addEventListener('click', () => {
+            const p = OWNABLE_PROPERTIES[b.dataset.ft as 'mountain_cabin' | 'beach_villa'];
+            gameStore.getState().closeModal();
+            this.onFastTravel?.(p.x, p.z, p.name);
+          });
+        });
+      }
     }
 
     const invSig =
@@ -2263,6 +2459,14 @@ export class GameHUD {
       s.selectedVehicleId +
       '|' +
       s.money +
+      '|' +
+      s.vehicleHealth +
+      '|' +
+      s.hasEasyPass +
+      '|' +
+      s.hornType +
+      '|' +
+      JSON.stringify(s.licensePlate) +
       '|' +
       s.dashboardOrnament +
       '|' +

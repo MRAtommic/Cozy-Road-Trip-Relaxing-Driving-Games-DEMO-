@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DashboardOrnament, VehicleCustomConfig, VehicleId } from '../state/gameStore';
+import { DashboardOrnament, LicensePlateConfig, VehicleCustomConfig, VehicleId } from '../state/gameStore';
 import { getInteriorPBRSet } from '../graphics/InteriorPBR';
 import { buildThaiGhostMesh } from './ThaiGhostSystem';
 import { displaceRockGeometry } from '../graphics/Noise';
@@ -303,6 +303,7 @@ export function buildCustomAccessories(vehicleId: VehicleId, cfg: VehicleCustomC
 export interface CockpitRig {
   group: THREE.Group;
   steeringPivot: THREE.Group;
+  gearStickPivot: THREE.Group | null;
   wiperPivots: THREE.Group[];
   garlandPivot: THREE.Group | null;
   backseatGhost: THREE.Group | null;
@@ -404,6 +405,34 @@ export function buildProceduralTukTuk(): THREE.Group {
   makeWheel('Wheel_RR', 0.68, -0.92);
 
   return root;
+}
+
+export function drawThaiLicensePlate(canvas: HTMLCanvasElement, cfg: LicensePlateConfig): void {
+  const ctx = canvas.getContext('2d')!;
+  const w = canvas.width;
+  const h = canvas.height;
+  if (cfg.goldStyle) {
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, '#fef08a');
+    g.addColorStop(0.5, '#f59e0b');
+    g.addColorStop(1, '#fde047');
+    ctx.fillStyle = g;
+  } else {
+    ctx.fillStyle = '#f8fafc';
+  }
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = cfg.goldStyle ? '#78350f' : '#111827';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(5, 5, w - 10, h - 10);
+
+  ctx.fillStyle = '#111827';
+  ctx.textAlign = 'center';
+  ctx.font = '800 56px "IBM Plex Sans Thai", sans-serif';
+  ctx.fillText((cfg.text || 'กข 104').slice(0, 10), w / 2, 64);
+
+  ctx.fillStyle = cfg.goldStyle ? '#7c2d12' : '#1f2937';
+  ctx.font = '700 28px "IBM Plex Sans Thai", sans-serif';
+  ctx.fillText(cfg.province || 'กรุงเทพมหานคร', w / 2, 108);
 }
 
 /**
@@ -658,6 +687,7 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     return {
       group,
       steeringPivot,
+      gearStickPivot: null,
       wiperPivots: [],
       garlandPivot: null,
       backseatGhost: null,
@@ -1200,6 +1230,37 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   spokeB.position.set(0, -0.092, -0.004);
   steeringPivot.add(spokeB);
 
+  // First-Person 3D Sculpted Driver Hands Gripping Steering Wheel at 9-and-3!
+  const handSkin = new THREE.MeshStandardMaterial({ color: 0xe6be9a, roughness: 0.72 });
+  const cuffMat = new THREE.MeshStandardMaterial({ color: 0xc85a32, roughness: 0.8 });
+  for (const sx of [-1, 1]) {
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), handSkin);
+    palm.position.set(sx * 0.158, -0.008, -0.012);
+    palm.scale.set(0.95, 1.25, 1.0);
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.007, 0.018, 4, 6), handSkin);
+    thumb.position.set(sx * 0.142, 0.006, -0.018);
+    thumb.rotation.z = sx * 0.65;
+    const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.11, 8), cuffMat);
+    wrist.position.set(sx * 0.185, -0.055, -0.06);
+    wrist.rotation.set(0.92, 0, sx * -0.45);
+    steeringPivot.add(palm, thumb, wrist);
+  }
+
+  // Animated 3D Center Console Gear Shifter Stick (โยกหน้า-หลังจริงตอนสับเกียร์!)
+  const gearBoot = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.055, 8), leatherMat);
+  gearBoot.position.set(0.36, -0.52, 0.28);
+  group.add(gearBoot);
+  const gearStickPivot = new THREE.Group();
+  gearStickPivot.position.set(0.36, -0.52, 0.28);
+  const gearRod = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.008, 0.14, 8), chromeMat);
+  gearRod.position.y = 0.07;
+  const gearKnob = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), leatherMat);
+  gearKnob.position.y = 0.145;
+  const shifterKnobCap = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.006, 10), accentMat);
+  shifterKnobCap.position.y = 0.168;
+  gearStickPivot.add(gearRod, gearKnob, shifterKnobCap);
+  group.add(gearStickPivot);
+
   // 3. 3D Dashboard Suction-Cup Phone Mount + Real-Time GPS Smartphone (cleanly between wheel & touchscreen!)
   const mountBase = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.016, 12), clampMat);
   mountBase.position.set(0.245, -0.262, 0.54);
@@ -1347,6 +1408,7 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   return {
     group,
     steeringPivot,
+    gearStickPivot,
     wiperPivots,
     garlandPivot,
     backseatGhost,

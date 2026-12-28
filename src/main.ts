@@ -20,6 +20,7 @@ import { SpeedTrapManager } from './world/SpeedTraps';
 import { buildScenicWonders } from './world/ScenicWonders';
 import { GhostCallbacks, ThaiGhostManager } from './world/ThaiGhostSystem';
 import { PoliceCallbacks, ThaiPoliceSystem } from './world/PoliceSystem';
+import { GrandWorld2, GrandWorld2Callbacks } from './world/GrandWorld2';
 import { NPCManager } from './entities/NPCManager';
 import { VehicleController } from './entities/VehicleController';
 import { PlayerController } from './entities/PlayerController';
@@ -111,6 +112,39 @@ const scenicWonders = buildScenicWonders(openWorld.hotspots);
 scene.add(scenicWonders.group);
 const ghostManager = new ThaiGhostManager(scene);
 const policeSystem = new ThaiPoliceSystem(scene);
+const grandWorld2 = new GrandWorld2(scene, openWorld.hotspots);
+
+const grandWorld2Callbacks: GrandWorld2Callbacks = {
+  onTollPass: (usedEasyPass) => {
+    audio.playChime(usedEasyPass ? 880 : 620);
+    if (usedEasyPass) {
+      gameStore.getState().showToast('Easy Pass ผ่านด่านอัตโนมัติ!', 'ไม้กั้นเปิดรับแล้ว เดินทางราบรื่น!');
+    } else {
+      gameStore.getState().payTollFee(30);
+    }
+  },
+  onRaceUpdate: (rs) => {
+    gameStore.getState().setRaceState(rs);
+  },
+  onRaceFinish: (won, timeSec) => {
+    if (won) {
+      audio.playReward();
+      gameStore.getState().grantBonus(1200, '', '');
+      gameStore.getState().addXp(180);
+      gameStore.getState().showBanner(
+        'เจ้าถนนดอยผาสน · ชนะเลิศ!',
+        `+฿1,200 (${timeSec.toFixed(1)} วินาที)`,
+        'คุณแซงคู่แข่งขึ้นยอดดอยผาสนสำเร็จ! (+180 XP)'
+      );
+    } else {
+      gameStore.getState().showBanner(
+        'แพ้การดวลขึ้นดอยผาสน',
+        `เวลา ${timeSec.toFixed(1)} วินาที`,
+        'ลองอัปเกรดเทอร์โบหรือกด NOS [B] แล้วมาแก้มือใหม่!'
+      );
+    }
+  },
+};
 
 const policeCallbacks: PoliceCallbacks = {
   onInspectionStart: (label) => {
@@ -136,6 +170,7 @@ const policeCallbacks: PoliceCallbacks = {
     }, 3400);
   },
   onChaseStart: (reason) => {
+    audio.playPoliceRadioChatter();
     gameStore.getState().setDialogue(null);
     gameStore.getState().showBanner(
       'ตำรวจทางหลวงไล่ล่า!!',
@@ -219,12 +254,17 @@ const vehicle = new VehicleController(scene);
 const player = new PlayerController(scene, starterHome.spawnPoint);
 const camp = new CampSystem(scene);
 
-// Subscribe to live 360° vehicle customization changes
+// Subscribe to live 360° vehicle customization & Thai 3D license plate changes
 let lastCustomRef = gameStore.getState().custom;
+let lastPlateRef = gameStore.getState().licensePlate;
 gameStore.subscribe((s) => {
   if (s.custom !== lastCustomRef) {
     lastCustomRef = s.custom;
     vehicle.applyCustomization(s.custom, s.selectedVehicleId);
+  }
+  if (s.licensePlate !== lastPlateRef) {
+    lastPlateRef = s.licensePlate;
+    vehicle.updateLicensePlate(s.licensePlate);
   }
 });
 
@@ -369,7 +409,58 @@ hud.setPoliceAndWashCallbacks(
     audio.playReward();
   }
 );
-touchControls.setRadioCallbacks(handleToggleRadio, handleNextRadio);
+hud.setGrand2Callbacks(
+  () => audio.playRepairWrench(),
+  () => audio.playHornByType(gameStore.getState().hornType),
+  (x, z, label) => {
+    vehicle.teleportTo(x, z);
+    player.setPosition(new THREE.Vector3(x - 3, 0, z), vehicle.root.position);
+    gameStore.getState().showToast(`วาร์ปมาถึง ${label} แล้ว!`, 'ยินดีต้อนรับกลับบ้านพักส่วนตัวครับ');
+  },
+  (filter) => {
+    const rawUrl = gameRenderer.captureSnapshotDataUrl();
+    const img = new Image();
+    img.onload = () => {
+      const pc = document.createElement('canvas');
+      pc.width = 960;
+      pc.height = 640;
+      const ctx = pc.getContext('2d')!;
+      ctx.fillStyle = '#faf6ee';
+      ctx.fillRect(0, 0, pc.width, pc.height);
+      ctx.save();
+      ctx.filter =
+        filter === 'film'
+          ? 'contrast(1.08) saturate(1.22) sepia(0.16)'
+          : filter === 'vintage'
+          ? 'contrast(0.95) sepia(0.45) hue-rotate(-8deg)'
+          : filter === 'bw'
+          ? 'grayscale(1) contrast(1.18)'
+          : 'none';
+      ctx.drawImage(img, 28, 28, 904, 512);
+      ctx.restore();
+      const st = gameStore.getState();
+      ctx.fillStyle = '#1e563b';
+      ctx.font = '700 28px "IBM Plex Sans Thai", sans-serif';
+      ctx.fillText(`ทางไกล 2.0 · ${st.zoneName}`, 34, 586);
+      ctx.fillStyle = '#6c7278';
+      ctx.font = '600 18px "JetBrains Mono", monospace';
+      ctx.fillText(`HIGHWAY 104 · PLATE ${st.licensePlate.text} ${st.licensePlate.province}`, 34, 616);
+      const outUrl = pc.toDataURL('image/png');
+      st.addPhoto(outUrl, st.zoneName, 'POSTCARD');
+      hud.flashCamera();
+      audio.playChime(820);
+      const a = document.createElement('a');
+      a.href = outUrl;
+      a.download = `roadtrip-thai-${Date.now()}.png`;
+      a.click();
+      st.showToast('บันทึกโปสการ์ด PNG ลงเครื่องแล้ว!', 'เก็บเข้าอัลบั้มภาพ [I] ให้ด้วยครับ');
+    };
+    img.src = rawUrl;
+  }
+);
+touchControls.setRadioCallbacks(handleToggleRadio, handleNextRadio, (held) => {
+  vehicle.nosHeldTouch = held;
+});
 
 // Rising 3D Golden Thai Sky Lanterns (released from Temple courtyard!)
 const skyLanterns: Array<{ mesh: THREE.Mesh; speed: number; driftX: number; life: number }> = [];
@@ -424,7 +515,8 @@ canvas.addEventListener('click', (e) => {
 input.onKeyDown((code) => {
   const s = gameStore.getState();
   if (code === 'Escape' && s.activeModal !== 'none') {
-    s.closeModal();
+    if (s.activeModal === 'photostudio') s.setPhotoMode(false);
+    else s.closeModal();
     return;
   }
   if (s.gameMode !== 'playing') return;
@@ -487,6 +579,22 @@ input.onKeyDown((code) => {
 
   if (code === 'F2') {
     s.toggleCinematicHud();
+    return;
+  }
+
+  if (code === 'F4') {
+    input.exitPointerLock();
+    s.setPhotoMode(!s.photoMode);
+    return;
+  }
+
+  if (code === 'Comma' && s.controlMode === 'driving') {
+    s.setTurnSignal('left');
+    return;
+  }
+
+  if (code === 'Period' && s.controlMode === 'driving') {
+    s.setTurnSignal('right');
     return;
   }
 
@@ -581,8 +689,13 @@ input.onKeyDown((code) => {
   }
 
   if (code === 'KeyH' && s.controlMode === 'driving') {
-    audio.playHorn();
+    audio.playHornByType(s.hornType);
     if (ghostManager.banish('horn', ghostCallbacks)) {
+      return;
+    }
+    if (grandWorld2.canStartTougeRace(vehicle.root.position)) {
+      grandWorld2.startTougeRace();
+      s.showBanner('ศึกเจ้าถนนขึ้นดอยผาสน!', '3 - 2 - 1 - GO!', 'เร่งเครื่องแซงคู่แข่งขึ้นถึงจุดชมวิวผาสน รับ +฿1,200!');
       return;
     }
     const reply = npcManager.reactToHorn(vehicle.root.position);
@@ -773,40 +886,48 @@ function animate(): void {
 
     const isDriving = state.controlMode === 'driving';
     const inGarage = state.activeModal === 'garage';
-    vehicle.update(
-      dt,
-      input,
-      isDriving && !inGarage,
-      allColliders,
-      openWorld.hotspots,
-      camera,
-      npcManager,
-      audio
-    );
-    if (!isDriving && !inGarage) {
-      player.update(
+    const inPhotoStudio = state.activeModal === 'photostudio';
+    if (!inPhotoStudio) {
+      vehicle.update(
         dt,
         input,
-        camera,
+        isDriving && !inGarage,
         allColliders,
-        starterHome.items,
-        vehicle,
         openWorld.hotspots,
-        npcManager.pedestrians,
-        camp
+        camera,
+        npcManager,
+        audio
       );
-    } else {
-      player.setVisible(false);
+      if (!isDriving && !inGarage) {
+        player.update(
+          dt,
+          input,
+          camera,
+          allColliders,
+          starterHome.items,
+          vehicle,
+          openWorld.hotspots,
+          npcManager.pedestrians,
+          camp
+        );
+      } else {
+        player.setVisible(false);
+      }
     }
 
-    // 360° Live Orbit Camera while Vehicle Customization Garage is open!
-    if (inGarage) {
-      garageOrbitAngle += dt * 0.36;
+    // 360° Live Orbit Camera while Garage OR Photo Mode Studio is open!
+    if (inGarage || inPhotoStudio) {
+      if (inPhotoStudio) {
+        const md = input.consumeMouseDelta();
+        garageOrbitAngle -= md.x * 0.008;
+      } else {
+        garageOrbitAngle += dt * 0.36;
+      }
       const vp = vehicle.root.position;
-      const r = 5.4;
+      const r = inPhotoStudio ? 6.2 : 5.4;
       camera.position.set(
         vp.x + Math.sin(garageOrbitAngle) * r,
-        vp.y + 1.85,
+        vp.y + 1.9,
         vp.z + Math.cos(garageOrbitAngle) * r
       );
       camera.lookAt(vp.x, vp.y + 0.95, vp.z);
@@ -896,12 +1017,38 @@ function animate(): void {
     cityZone.group.visible = focusPos.z < 340;
     openWorld.farGroup.visible = focusPos.z > 95;
 
-    npcManager.update(dt, focusPos, isNight);
+    if (!inPhotoStudio) {
+      npcManager.update(dt, focusPos, isNight);
+    }
     const liveState = gameStore.getState();
-    environment.update(liveState.timeHours, focusPos, isDriving, liveState.weather);
-    weatherSystem.update(dt, focusPos, liveState.weather);
-    materials.asphaltRoad.roughness = liveState.weather === 'rain' ? 0.26 : 0.85;
+    weatherSystem.update(dt, focusPos, liveState.weather, () => audio.playThunder());
+    environment.update(
+      liveState.timeHours,
+      focusPos,
+      isDriving,
+      liveState.weather,
+      weatherSystem.lightningFlash
+    );
+    materials.asphaltRoad.roughness =
+      liveState.weather === 'rain' || liveState.weather === 'storm' ? 0.22 : 0.85;
     vehicle.updateWipers(elapsed, liveState.wipersOn);
+
+    // Grand World 2.0 Update: Toll Plaza Boom Gate, Tunnel Acoustics, Sea of Mist, Wildlife & Touge Race!
+    if (!inPhotoStudio) {
+      grandWorld2.update(
+        dt,
+        elapsed,
+        focusPos,
+        isNight,
+        liveState.timeHours,
+        liveState.weather,
+        liveState.hasEasyPass,
+        grandWorld2Callbacks
+      );
+    }
+    const inTun = grandWorld2.isInsideTunnel(focusPos.z);
+    gameStore.getState().setInTunnel(inTun);
+    audio.setTunnelAcoustic(inTun);
 
     // Late-Night Thai Highway Ghost Encounters (20:00 – 04:30 น. outside city when Night Ghosts ON!)
     const isSpookyNight = liveState.timeHours >= 20.0 || liveState.timeHours <= 4.5;
@@ -933,13 +1080,19 @@ function animate(): void {
     autoWeatherTimer += dt;
     if (autoWeatherTimer > 210) {
       autoWeatherTimer = 0;
-      const order: Array<'sunny' | 'cloudy' | 'rain' | 'mist'> = ['sunny', 'cloudy', 'rain', 'sunny', 'mist'];
+      const order: Array<'sunny' | 'cloudy' | 'rain' | 'storm' | 'mist'> = ['sunny', 'cloudy', 'rain', 'storm', 'sunny', 'mist'];
       const idx = order.indexOf(liveState.weather);
       gameStore.getState().setWeather(order[(idx + 1) % order.length]);
     }
 
     const nearWaterSound = focusPos.z > 1250 || Math.abs(focusPos.z - 815) < 42;
-    audio.updateAmbience(dt, elapsed, liveState.weather === 'rain', nearWaterSound, isNight);
+    audio.updateAmbience(
+      dt,
+      elapsed,
+      liveState.weather === 'rain' || liveState.weather === 'storm',
+      nearWaterSound,
+      isNight
+    );
     if (templeBellCooldown > 0) templeBellCooldown -= dt;
     if (Math.abs(focusPos.z - 555) < 42 && templeBellCooldown <= 0) {
       templeBellCooldown = 28;

@@ -396,6 +396,17 @@ export class PlayerController {
             state.openModal('carwash');
           } else if (h.type === 'waterfall') {
             state.refreshAtWaterfall();
+          } else if (h.type === 'pet_dog') {
+            state.grantBonus(20, 'ลูบหัวน้องหมาแล้ว! น้องกระดิกหางดีใจสุด ๆ', 'พลังงานใจ +15% · ความสุขล้นเปี่ยม!');
+            gameStore.setState((st) => ({ energy: Math.min(100, st.energy + 15) }));
+          } else if (h.type === 'rescue') {
+            state.grantBonus(450, 'ช่วยนักท่องเที่ยวรถเสียสำเร็จ! (+฿450)', 'ขอบคุณน้ำใจคนไทยมากครับ! รับ +80 XP');
+            state.addXp(80);
+          } else if (h.type === 'sala') {
+            gameStore.setState((st) => ({ energy: Math.min(100, st.energy + 35) }));
+            state.showToast('นั่งรับลมเย็นที่ศาลาริมทาง', 'พลังงานฟื้นฟู +35% พร้อมขับต่อสบาย ๆ');
+          } else if (h.type === 'property' && h.propertyId) {
+            state.buyProperty(h.propertyId);
           } else if (h.type === 'landmark' && h.landmarkId) {
             state.visitLandmark(h.landmarkId, h.label.replace('เช็กอินแลนด์มาร์ค ', ''));
           }

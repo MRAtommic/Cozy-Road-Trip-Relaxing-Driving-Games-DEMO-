@@ -39,12 +39,17 @@ export interface WorldHotspot {
     | 'beachcomb'
     | 'island'
     | 'carwash'
-    | 'waterfall';
+    | 'waterfall'
+    | 'pet_dog'
+    | 'rescue'
+    | 'property'
+    | 'sala';
   position: THREE.Vector3;
   radius: number;
   label: string;
   sublabel: string;
   landmarkId?: string;
+  propertyId?: 'mountain_cabin' | 'beach_villa';
 }
 
 export interface OpenWorldResult {

@@ -272,7 +272,8 @@ export class WorldEnvironment {
     timeHours: number,
     focusPos: THREE.Vector3,
     isDriving = true,
-    weather: 'sunny' | 'cloudy' | 'rain' | 'mist' = 'sunny'
+    weather: 'sunny' | 'cloudy' | 'rain' | 'storm' | 'mist' = 'sunny',
+    lightningFlash = 0
   ): void {
     // Tight dynamic shadow frustum: crisp close shadows on foot (d=28), wider vista while driving (d=58)!
     const wantD = isDriving ? 58 : 28;
@@ -313,15 +314,23 @@ export class WorldEnvironment {
     if (daylight < 0.15) {
       this.cSunTmp.lerp(this.cMoon, 1 - daylight / 0.15);
     }
-    const weatherDim = weather === 'rain' ? 0.55 : weather === 'cloudy' ? 0.72 : weather === 'mist' ? 0.82 : 1.0;
+    const isWetWeather = weather === 'rain' || weather === 'storm';
+    const weatherDim =
+      weather === 'storm' ? 0.36 : weather === 'rain' ? 0.55 : weather === 'cloudy' ? 0.72 : weather === 'mist' ? 0.82 : 1.0;
     this.sunLight.color.copy(this.cSunTmp);
-    this.sunLight.intensity = (daylight > 0.05 ? 1.1 + daylight * 2.4 : 0.38) * weatherDim;
+    if (lightningFlash > 0.05) {
+      this.sunLight.color.lerp(new THREE.Color(0xdbeafe), lightningFlash * 0.85);
+    }
+    this.sunLight.intensity =
+      (daylight > 0.05 ? 1.1 + daylight * 2.4 : 0.38) * weatherDim + lightningFlash * 4.8;
 
-    this.fillLight.intensity = (0.16 + daylight * 0.56) * (weather === 'rain' ? 1.1 : 1.0);
-    this.hemiLight.intensity = (0.28 + daylight * 0.72) * (weather === 'rain' ? 0.88 : 1.0);
+    this.fillLight.intensity = (0.16 + daylight * 0.56) * (isWetWeather ? 1.1 : 1.0) + lightningFlash * 2.2;
+    this.hemiLight.intensity = (0.28 + daylight * 0.72) * (isWetWeather ? 0.82 : 1.0) + lightningFlash * 1.4;
 
     const weatherFogTint =
-      weather === 'rain'
+      weather === 'storm'
+        ? new THREE.Color(0x283440)
+        : weather === 'rain'
         ? new THREE.Color(0x52616e)
         : weather === 'mist'
         ? new THREE.Color(0xdce6eb)
@@ -333,9 +342,13 @@ export class WorldEnvironment {
       .lerp(this.cGoldenFog, golden * 0.75)
       .lerp(this.cNightFog, 1 - daylight);
     if (weatherFogTint) {
-      this.fog.color.lerp(weatherFogTint, weather === 'mist' ? 0.58 : 0.45);
+      this.fog.color.lerp(weatherFogTint, weather === 'mist' ? 0.58 : weather === 'storm' ? 0.65 : 0.45);
     }
-    const extraFog = weather === 'mist' ? 0.0028 : weather === 'rain' ? 0.0018 : weather === 'cloudy' ? 0.0005 : 0;
+    if (lightningFlash > 0.05) {
+      this.fog.color.lerp(new THREE.Color(0xd8ecff), lightningFlash * 0.55);
+    }
+    const extraFog =
+      weather === 'mist' ? 0.0028 : weather === 'storm' ? 0.0024 : weather === 'rain' ? 0.0018 : weather === 'cloudy' ? 0.0005 : 0;
     this.fog.density = 0.00085 + golden * 0.0003 + (1 - daylight) * 0.0018 + extraFog;
 
     const isNight = timeHours >= 19.3 || timeHours < 5.6;
@@ -373,19 +386,19 @@ export class WorldEnvironment {
     this.renderer.toneMappingExposure = isNight ? 0.86 : isSunset ? 0.96 : 0.96;
 
     // Sync Starfield, Glowing Moon & Drifting Clouds to follow player seamlessly!
-    const starOp = isNight && weather !== 'rain' ? 0.92 : Math.max(0, (0.35 - daylight) * 2.2);
+    const starOp = isNight && !isWetWeather ? 0.92 : Math.max(0, (0.35 - daylight) * 2.2);
     (this.starField.material as THREE.PointsMaterial).opacity = starOp;
     this.starField.visible = starOp > 0.02;
     this.starField.position.set(focusPos.x, 0, focusPos.z);
 
-    this.moonGroup.visible = isNight && weather !== 'rain';
+    this.moonGroup.visible = isNight && !isWetWeather;
     if (this.moonGroup.visible) {
       this.moonGroup.position.set(focusPos.x - 180, 260, focusPos.z + 520);
       this.moonGroup.lookAt(focusPos.x, focusPos.y + 4, focusPos.z);
     }
 
     // Position Glowing Sun Disc along exact directional sunPos during daylight & golden sunset!
-    this.sunHaloGroup.visible = !isNight && weather !== 'rain' && this.sunPos.y > -0.02;
+    this.sunHaloGroup.visible = !isNight && !isWetWeather && this.sunPos.y > -0.02;
     if (this.sunHaloGroup.visible) {
       this.sunHaloGroup.position
         .copy(this.sunPos)
@@ -396,8 +409,8 @@ export class WorldEnvironment {
       sunMat.opacity = weather === 'cloudy' ? 0.35 : 0.72 + golden * 0.28;
     }
 
-    // Trigger Magical Post-Rain Rainbow Arch for ~45s whenever tropical rain clears into daylight!
-    if (weather === 'rain') {
+    // Trigger Magical Post-Rain Rainbow Arch for ~45s whenever tropical rain/storm clears into daylight!
+    if (isWetWeather) {
       this.prevWasRain = true;
     } else if (this.prevWasRain && !isNight) {
       this.prevWasRain = false;
@@ -405,7 +418,7 @@ export class WorldEnvironment {
     }
     if (this.rainbowAlpha > 0) {
       this.rainbowAlpha = Math.max(0, this.rainbowAlpha - 0.00038);
-      if (isNight || weather === 'rain') this.rainbowAlpha = 0;
+      if (isNight || isWetWeather) this.rainbowAlpha = 0;
     }
     this.rainbowMesh.visible = this.rainbowAlpha > 0.02;
     if (this.rainbowMesh.visible) {

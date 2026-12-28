@@ -5,8 +5,58 @@ export type ControlMode = 'foot' | 'driving';
 export type FootCameraMode = 'first' | 'third';
 export type VehicleCameraMode = 'chase' | 'chase_far' | 'hood';
 export type VehicleId = 'pickup' | 'campervan' | 'sedan' | 'van' | 'moto' | 'tuktuk';
-export type WeatherMode = 'sunny' | 'cloudy' | 'rain' | 'mist';
-export type ActiveModal = 'none' | 'shop' | 'market' | 'inventory' | 'phone' | 'settings' | 'garage' | 'cook' | 'fishing' | 'carwash';
+export type WeatherMode = 'sunny' | 'cloudy' | 'rain' | 'storm' | 'mist';
+export type HornType = 'standard' | 'airhorn' | 'samcha';
+export type TurnSignal = 'off' | 'left' | 'right';
+export type ActiveModal = 'none' | 'shop' | 'market' | 'inventory' | 'phone' | 'settings' | 'garage' | 'cook' | 'fishing' | 'carwash' | 'photostudio';
+
+export interface LicensePlateConfig {
+  text: string;
+  province: string;
+  goldStyle: boolean;
+}
+
+export const THAI_PROVINCES = [
+  'กรุงเทพมหานคร',
+  'เชียงใหม่',
+  'ภูเก็ต',
+  'ชลบุรี',
+  'กระบี่',
+  'น่าน',
+  'ขอนแก่น',
+  'สงขลา',
+];
+
+export const OWNABLE_PROPERTIES: Record<
+  'mountain_cabin' | 'beach_villa',
+  { id: 'mountain_cabin' | 'beach_villa'; name: string; price: number; x: number; z: number; desc: string }
+> = {
+  mountain_cabin: {
+    id: 'mountain_cabin',
+    name: 'กระท่อมไม้สน ดอยผาสน',
+    price: 8500,
+    x: -24,
+    z: 905,
+    desc: 'วิวทะเลหมอกยามเช้า · พักผ่อนฟรี + วาร์ปจากมือถือได้!',
+  },
+  beach_villa: {
+    id: 'beach_villa',
+    name: 'วิลล่าริมหาด อ่าวใต้',
+    price: 15000,
+    x: 42,
+    z: 3090,
+    desc: 'บ้านพักตากอากาศริมทะเลส่วนตัว · พักฟรี + วาร์ปจากมือถือได้!',
+  },
+};
+
+export interface RaceState {
+  active: boolean;
+  countdown: number;
+  elapsedSec: number;
+  targetZ: number;
+  rivalZ: number;
+  playerZ: number;
+}
 
 export interface PoliceAlertState {
   mode: 'checkpoint' | 'inspecting' | 'chase';
@@ -485,6 +535,10 @@ function loadSavedProgress(): Partial<GameState> {
       bestFishRecord: parsed.bestFishRecord ?? null,
       dashboardOrnament: parsed.dashboardOrnament ?? 'maneki',
       storyChapter: typeof parsed.storyChapter === 'number' ? parsed.storyChapter : 1,
+      hornType: parsed.hornType ?? 'standard',
+      licensePlate: parsed.licensePlate ?? { text: 'กข 104', province: 'กรุงเทพมหานคร', goldStyle: false },
+      hasEasyPass: !!parsed.hasEasyPass,
+      ownedProperties: Array.isArray(parsed.ownedProperties) ? parsed.ownedProperties : [],
       fuel: typeof parsed.fuel === 'number' ? Math.max(30, parsed.fuel) : 78,
       odometerKm: typeof parsed.odometerKm === 'number' ? parsed.odometerKm : 1248.6,
     };
@@ -553,6 +607,17 @@ export interface GameState {
   wipersOn: boolean;
   canBoardVehicle: boolean;
   dirtLevel: number;
+  vehicleHealth: number;
+  nosFuel: number;
+  turnSignal: TurnSignal;
+  hornType: HornType;
+  licensePlate: LicensePlateConfig;
+  hasEasyPass: boolean;
+  ownedProperties: string[];
+  raceState: RaceState | null;
+  photoMode: boolean;
+  photoFilter: 'none' | 'film' | 'vintage' | 'bw';
+  inTunnel: boolean;
   policeAlert: PoliceAlertState | null;
 
   journalOpen: boolean;
@@ -563,6 +628,19 @@ export interface GameState {
   setControlMode: (mode: ControlMode) => void;
   setCanBoardVehicle: (v: boolean) => void;
   addDirt: (amount: number) => void;
+  damageVehicle: (amount: number) => void;
+  repairVehicle: (cost?: number) => boolean;
+  setNosFuel: (v: number) => void;
+  setTurnSignal: (sig: TurnSignal) => void;
+  setHornType: (h: HornType) => void;
+  updateLicensePlate: (patch: Partial<LicensePlateConfig>) => void;
+  buyEasyPass: () => boolean;
+  payTollFee: (amount: number) => void;
+  buyProperty: (propId: 'mountain_cabin' | 'beach_villa') => boolean;
+  setRaceState: (r: RaceState | null) => void;
+  setPhotoMode: (on: boolean) => void;
+  setPhotoFilter: (f: 'none' | 'film' | 'vintage' | 'bw') => void;
+  setInTunnel: (v: boolean) => void;
   completeCarWashMiniGame: () => void;
   setPoliceAlert: (p: PoliceAlertState | null) => void;
   issuePoliceFine: (amount: number, reason: string) => void;
@@ -679,6 +757,10 @@ function persistProgress(s: GameState): void {
         bestFishRecord: s.bestFishRecord,
         dashboardOrnament: s.dashboardOrnament,
         storyChapter: s.storyChapter,
+        hornType: s.hornType,
+        licensePlate: s.licensePlate,
+        hasEasyPass: s.hasEasyPass,
+        ownedProperties: s.ownedProperties,
         fuel: Math.round(s.fuel),
         odometerKm: Number(s.odometerKm.toFixed(1)),
       })
@@ -752,6 +834,17 @@ export const gameStore = createStore<GameState>((set, get) => ({
   wipersOn: false,
   canBoardVehicle: false,
   dirtLevel: 26,
+  vehicleHealth: 100,
+  nosFuel: 100,
+  turnSignal: 'off',
+  hornType: saved.hornType ?? 'standard',
+  licensePlate: saved.licensePlate ?? { text: 'กข 104', province: 'กรุงเทพมหานคร', goldStyle: false },
+  hasEasyPass: saved.hasEasyPass ?? false,
+  ownedProperties: saved.ownedProperties ?? [],
+  raceState: null,
+  photoMode: false,
+  photoFilter: 'none',
+  inTunnel: false,
   policeAlert: null,
 
   journalOpen: false,
@@ -772,6 +865,90 @@ export const gameStore = createStore<GameState>((set, get) => ({
   },
   addDirt: (amount) =>
     set((s) => ({ dirtLevel: Math.min(100, Math.max(0, s.dirtLevel + amount)) })),
+  damageVehicle: (amount) =>
+    set((s) => {
+      const next = Math.max(10, Math.round(s.vehicleHealth - amount));
+      if (next <= 35 && s.vehicleHealth > 35) {
+        s.showToast('รถเสียหายหนัก! ควันขึ้นฝากระโปรง!', 'รีบแวะอู่ซ่อมรถ [U] หรือปั๊มน้ำมันเพื่อซ่อมด่วน');
+      }
+      return { vehicleHealth: next };
+    }),
+  repairVehicle: (cost = 180) => {
+    const s = get();
+    if (s.vehicleHealth >= 99) {
+      s.showToast('สภาพรถสมบูรณ์ 100% อยู่แล้ว');
+      return false;
+    }
+    if (s.money < cost) {
+      s.showToast('เงินไม่พอซ่อมรถ', `ค่าซ่อมบำรุง ฿${cost}`);
+      return false;
+    }
+    set({ money: s.money - cost, vehicleHealth: 100 });
+    persistProgress(get());
+    s.showToast(`ซ่อมบำรุงรถสมบูรณ์ 100%! (฿${cost})`, 'เครื่องยนต์แน่น ช่วงล่างนิ่มพร้อมลุยต่อ!');
+    return true;
+  },
+  setNosFuel: (nosFuel) => set({ nosFuel: Math.max(0, Math.min(100, nosFuel)) }),
+  setTurnSignal: (turnSignal) =>
+    set((s) => ({ turnSignal: s.turnSignal === turnSignal ? 'off' : turnSignal })),
+  setHornType: (hornType) => {
+    set({ hornType });
+    persistProgress(get());
+  },
+  updateLicensePlate: (patch) => {
+    set((s) => ({ licensePlate: { ...s.licensePlate, ...patch } }));
+    persistProgress(get());
+  },
+  buyEasyPass: () => {
+    const s = get();
+    if (s.hasEasyPass) return true;
+    if (s.money < 250) {
+      s.showToast('เงินไม่พอซื้อบัตร Easy Pass', 'ราคา ฿250 ผ่านด่านทางด่วนอัตโนมัติฟรีตลอดสาย!');
+      return false;
+    }
+    set({ money: s.money - 250, hasEasyPass: true });
+    persistProgress(get());
+    s.showBanner('EASY PASS ACTIVATED!', 'ผ่านด่านทางด่วนอัตโนมัติ!', 'ไม่ต้องจอดจ่าย ฿30 ไม้กั้นเปิดรับทันที!');
+    return true;
+  },
+  payTollFee: (amount) => {
+    const s = get();
+    const paid = Math.min(s.money, amount);
+    set({ money: s.money - paid });
+    persistProgress(get());
+    s.showToast(`ชำระค่าผ่านทางหลวงพิเศษ ฿${paid}`, 'ไม้กั้นยกเปิดแล้ว · ซื้อ Easy Pass ในอู่ [U] เพื่อผ่านฉลุยได้!');
+  },
+  buyProperty: (propId) => {
+    const s = get();
+    const def = OWNABLE_PROPERTIES[propId];
+    if (s.ownedProperties.includes(propId)) {
+      s.sleepRest(def.name);
+      return true;
+    }
+    if (s.money < def.price) {
+      s.showToast(`เงินไม่พอซื้อ ${def.name}`, `ราคา ฿${def.price.toLocaleString()} · ส่งของ/แข่งรถ/ตกปลาเก็บเงินได้เลย!`);
+      return false;
+    }
+    set({
+      money: s.money - def.price,
+      ownedProperties: [...s.ownedProperties, propId],
+      energy: 100,
+    });
+    get().addXp(300);
+    persistProgress(get());
+    get().showBanner('เจ้าของอสังหาฯ ป้ายแดง!', def.name, 'ซื้อบ้านพักตากอากาศสำเร็จ! วาร์ปกลับมาได้จากแผนที่ [M]!');
+    return true;
+  },
+  setRaceState: (raceState) => set({ raceState }),
+  setPhotoMode: (photoMode) =>
+    set({
+      photoMode,
+      activeModal: photoMode ? 'photostudio' : 'none',
+    }),
+  setPhotoFilter: (photoFilter) => set({ photoFilter }),
+  setInTunnel: (inTunnel) => {
+    if (get().inTunnel !== inTunnel) set({ inTunnel });
+  },
   completeCarWashMiniGame: () => {
     const s = get();
     const cost = Math.min(s.money, 60);
@@ -845,11 +1022,12 @@ export const gameStore = createStore<GameState>((set, get) => ({
     return true;
   },
   setWeather: (weather) => {
-    set({ weather, wipersOn: weather === 'rain' });
+    set({ weather, wipersOn: weather === 'rain' || weather === 'storm' });
     const labels: Record<WeatherMode, string> = {
       sunny: 'แดดใสโปร่งสบาย',
       cloudy: 'เมฆครึ้มลมเย็น',
       rain: 'ฝนตกโปรยปราย (เปิดที่ปัดน้ำฝนอัตโนมัติ!)',
+      storm: 'พายุฝนฟ้าคะนอง!! (ระวังถนนลื่น & ฟ้าผ่า!)',
       mist: 'หมอกยามเช้าบนดอย',
     };
     get().showToast(`สภาพอากาศ: ${labels[weather]}`);

@@ -35,6 +35,7 @@ export class TouchControls {
   private menuOpen = false;
   private onToggleRadio?: () => void;
   private onNextRadio?: () => void;
+  private onNosHold?: (held: boolean) => void;
 
   private joyTouchId: number | null = null;
   private steerLeftHeld = false;
@@ -46,9 +47,10 @@ export class TouchControls {
     this.mount();
   }
 
-  public setRadioCallbacks(onToggle: () => void, onNext: () => void): void {
+  public setRadioCallbacks(onToggle: () => void, onNext: () => void, onNosHold?: (held: boolean) => void): void {
     this.onToggleRadio = onToggle;
     this.onNextRadio = onNext;
+    this.onNosHold = onNosHold;
   }
 
   public setRadioPlaying(playing: boolean): void {
@@ -77,6 +79,7 @@ export class TouchControls {
           <button class="t-pill hidden" id="t-hazard">ไฟฉุกเฉิน</button>
           <button class="t-pill" id="t-bag">กระเป๋า</button>
           <button class="t-pill" id="t-photo">ถ่ายรูป</button>
+          <button class="t-pill" id="t-studio">สตูดิโอภาพ</button>
           <button class="t-pill" id="t-garage">แต่งรถ</button>
           <button class="t-pill" id="t-cine">ซ่อนจอ</button>
           <button class="t-pill" id="t-fs">เต็มจอ</button>
@@ -109,7 +112,8 @@ export class TouchControls {
         </div>
         <div class="touch-pedals-col">
           <button class="t-action-btn hidden" id="t-drive-act" style="padding:9px 14px; font-size:12.5px;">โต้ตอบ</button>
-          <div style="display:flex; gap:8px;">
+          <div style="display:flex; gap:6px;">
+            <button class="t-exit-btn" id="t-nos" style="background:rgba(14,165,233,0.88); border-color:#7dd3fc;">NOS</button>
             <button class="t-exit-btn" id="t-horn" style="background:rgba(200,90,50,0.85); border-color:#f4d37e;">แตร</button>
             <button class="t-exit-btn" id="t-exit">ลงรถ</button>
           </div>
@@ -265,6 +269,7 @@ export class TouchControls {
     tap('#t-hazard', () => this.input.triggerKey('KeyX'), true);
     tap('#t-bag', () => this.input.triggerKey('KeyI'), true);
     tap('#t-photo', () => this.input.triggerKey('KeyP'), true);
+    tap('#t-studio', () => this.input.triggerKey('F4'), true);
     tap('#t-garage', () => this.input.triggerKey('KeyU'), true);
     tap('#t-cine', () => this.input.triggerKey('F2'), true);
     tap('#t-fs', () => toggleFullscreenMode(), true);
@@ -310,6 +315,9 @@ export class TouchControls {
     });
     this.bindHold(wrap.querySelector('#t-brake')!, (down) => {
       this.input.virtualBrake = down ? 1 : 0;
+    });
+    this.bindHold(wrap.querySelector('#t-nos')!, (down) => {
+      this.onNosHold?.(down);
     });
   }
 

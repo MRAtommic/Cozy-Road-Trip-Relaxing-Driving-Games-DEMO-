@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { InputManager } from '../core/InputManager';
-import { gameStore, VEHICLE_CATALOG, VehicleCustomConfig, VehicleId, VehicleSpec } from '../state/gameStore';
+import { gameStore, LicensePlateConfig, VEHICLE_CATALOG, VehicleCustomConfig, VehicleId, VehicleSpec } from '../state/gameStore';
 import { assetUrl } from '../core/assets';
 import { getRoadCenterX, getTerrainHeight, getZoneAt, WORLD_Z_MAX, WORLD_Z_MIN } from '../world/RoadSpline';
 import { WorldHotspot } from '../world/OpenWorld';
@@ -13,6 +13,7 @@ import {
   buildProceduralVan,
   CockpitRig,
   drawRadioScreen,
+  drawThaiLicensePlate,
 } from '../world/VehicleModels';
 import { buildThaiGhostMesh } from '../world/ThaiGhostSystem';
 import { createVolumetricConeMaterial } from '../graphics/VolumetricLight';
@@ -113,6 +114,18 @@ export class VehicleController {
   private dirtOverlayGroup!: THREE.Group;
   private dirtMat!: THREE.MeshStandardMaterial;
   private dirtAccumTick = 0;
+  private plateCanvas!: HTMLCanvasElement;
+  private plateTex!: THREE.CanvasTexture;
+  private frontPlateMesh!: THREE.Mesh;
+  private rearPlateMesh!: THREE.Mesh;
+  private engineSmokePoints!: THREE.Points;
+  private exhaustFlameMesh!: THREE.Mesh;
+  private exhaustFlameTimer = 0;
+  private wheelSprayPoints!: THREE.Points;
+  private turnSignalLight!: THREE.PointLight;
+  private turnBlinkTimer = 0;
+  private turnBlinkOn = false;
+  public nosHeldTouch = false;
   private prevThrottleHigh = false;
   private blowOffCooldown = 0;
 
@@ -209,8 +222,93 @@ export class VehicleController {
     // Sculpted Seated 3D Player Driver Avatar (Clearly visible sitting & steering inside the cab/moto in Chase views!)
     this.buildSeatedDriverAvatar();
     this.buildDirtOverlay();
+    this.buildGrand2VehicleFX();
 
     this.loadVehicle(gameStore.getState().selectedVehicleId);
+  }
+
+  private buildGrand2VehicleFX(): void {
+    // 1. Custom 3D Thai License Plates (Front & Rear Bumpers!)
+    this.plateCanvas = document.createElement('canvas');
+    this.plateCanvas.width = 256;
+    this.plateCanvas.height = 128;
+    drawThaiLicensePlate(this.plateCanvas, gameStore.getState().licensePlate);
+    this.plateTex = new THREE.CanvasTexture(this.plateCanvas);
+    this.plateTex.colorSpace = THREE.SRGBColorSpace;
+    const plateMat = new THREE.MeshStandardMaterial({ map: this.plateTex, roughness: 0.32, metalness: 0.25 });
+    const plateGeo = new THREE.BoxGeometry(0.46, 0.22, 0.022);
+    this.frontPlateMesh = new THREE.Mesh(plateGeo, plateMat);
+    this.frontPlateMesh.position.set(0, 0.56, 2.46);
+    this.rearPlateMesh = new THREE.Mesh(plateGeo, plateMat);
+    this.rearPlateMesh.position.set(0, 0.58, -2.46);
+    this.rearPlateMesh.rotation.y = Math.PI;
+    this.chassisGroup.add(this.frontPlateMesh, this.rearPlateMesh);
+
+    // 2. Engine Damage Hood White Smoke (Appears automatically when vehicleHealth < 40%!)
+    const sPos = new Float32Array(24 * 3);
+    for (let i = 0; i < 24; i++) {
+      sPos[i * 3] = (Math.random() - 0.5) * 0.7;
+      sPos[i * 3 + 1] = 1.15 + Math.random() * 1.3;
+      sPos[i * 3 + 2] = 1.7 + (Math.random() - 0.5) * 0.6;
+    }
+    const sGeo = new THREE.BufferGeometry();
+    sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+    this.engineSmokePoints = new THREE.Points(
+      sGeo,
+      new THREE.PointsMaterial({ color: 0xe5e7eb, size: 0.45, transparent: true, opacity: 0.68, depthWrite: false })
+    );
+    this.engineSmokePoints.visible = false;
+    this.chassisGroup.add(this.engineSmokePoints);
+
+    // 3. Exhaust Backfire & Blue NOS Jet Flame at Rear Tailpipe!
+    this.exhaustFlameMesh = new THREE.Mesh(
+      new THREE.ConeGeometry(0.11, 0.56, 8),
+      new THREE.MeshBasicMaterial({ color: 0xff7b24, transparent: true, opacity: 0.92 })
+    );
+    this.exhaustFlameMesh.rotation.x = -Math.PI / 2;
+    this.exhaustFlameMesh.position.set(-0.56, 0.36, -2.56);
+    this.exhaustFlameMesh.visible = false;
+    this.chassisGroup.add(this.exhaustFlameMesh);
+
+    // 4. Dynamic Rear Wheel Spray (Mud/Dust on Dirt, Water Mist in Rain/Storm!)
+    const wPos = new Float32Array(30 * 3);
+    for (let i = 0; i < 30; i++) {
+      const side = i % 2 === 0 ? -0.82 : 0.82;
+      wPos[i * 3] = side + (Math.random() - 0.5) * 0.35;
+      wPos[i * 3 + 1] = 0.15 + Math.random() * 0.65;
+      wPos[i * 3 + 2] = -1.75 - Math.random() * 1.4;
+    }
+    const wGeo = new THREE.BufferGeometry();
+    wGeo.setAttribute('position', new THREE.BufferAttribute(wPos, 3));
+    this.wheelSprayPoints = new THREE.Points(
+      wGeo,
+      new THREE.PointsMaterial({ color: 0xd0e4f2, size: 0.32, transparent: true, opacity: 0.55, depthWrite: false })
+    );
+    this.wheelSprayPoints.visible = false;
+    this.chassisGroup.add(this.wheelSprayPoints);
+
+    // 5. Amber Turn Signal Glow Light
+    this.turnSignalLight = new THREE.PointLight(0xffa726, 0, 10, 1.6);
+    this.turnSignalLight.position.set(0, 0.95, 1.5);
+    this.chassisGroup.add(this.turnSignalLight);
+  }
+
+  public updateLicensePlate(cfg: LicensePlateConfig): void {
+    if (!this.plateCanvas || !this.plateTex) return;
+    drawThaiLicensePlate(this.plateCanvas, cfg);
+    this.plateTex.needsUpdate = true;
+  }
+
+  public teleportTo(x: number, z: number): void {
+    const ry = Math.max(0.1, getTerrainHeight(x, z)) + 0.1;
+    this.root.position.set(x, ry, z);
+    this.root.rotation.set(0, 0, 0);
+    this.velX = 0;
+    this.velZ = 0;
+    this.speed = 0;
+    this.yawRate = 0;
+    this.steerAngle = 0;
+    this.resetCameraLook();
   }
 
   private buildSeatedDriverAvatar(): void {
@@ -686,6 +784,13 @@ export class VehicleController {
     if (this.dirtOverlayGroup) {
       this.dirtOverlayGroup.scale.set(spec.isMoto ? 0.42 : 1.0, 1.0, spec.isMoto ? 0.44 : 1.0);
     }
+    if (this.frontPlateMesh && this.rearPlateMesh) {
+      const fz = spec.headlightZ + 0.08;
+      this.frontPlateMesh.position.set(0, spec.isMoto ? 0.46 : 0.54, fz);
+      this.frontPlateMesh.scale.setScalar(spec.isMoto ? 0.58 : 1.0);
+      this.rearPlateMesh.position.set(0, spec.isMoto ? 0.58 : 0.58, spec.isMoto ? -1.12 : -2.42);
+      this.rearPlateMesh.scale.setScalar(spec.isMoto ? 0.6 : 1.0);
+    }
 
     // Update SpotLight & Volumetric Cone mounts + Contact Shadow scale to match this vehicle
     this.contactShadowMesh.scale.set(spec.isMoto ? 0.45 : 1.0, spec.isMoto ? 0.48 : 1.0, 1.0);
@@ -991,8 +1096,19 @@ export class VehicleController {
     let isBrakingVisual = false;
 
     const hasTurbo = !!state.custom.turboBoost;
-    const effMaxSpeed = spec.maxSpeedMs * (hasTurbo ? 1.24 : 1.0);
-    const effAccel = spec.accelForce * (hasTurbo ? 1.32 : 1.0);
+    const nosPressed = isDriving && state.activeModal === 'none' && (input.isDown('KeyB') || this.nosHeldTouch);
+    const nosActive = nosPressed && state.nosFuel > 2 && throttle > 0 && hasFuel;
+    if (nosActive) {
+      state.setNosFuel(state.nosFuel - dt * 28);
+    } else if (this.isDriftingNow && state.nosFuel < 100) {
+      state.setNosFuel(state.nosFuel + dt * 16); // Drifting recharges NOS!
+    } else if (state.nosFuel < 100) {
+      state.setNosFuel(state.nosFuel + dt * 2.2);
+    }
+
+    const healthFactor = state.vehicleHealth < 40 ? 0.72 : 1.0;
+    const effMaxSpeed = spec.maxSpeedMs * (hasTurbo ? 1.24 : 1.0) * (nosActive ? 1.26 : 1.0) * healthFactor;
+    const effAccel = spec.accelForce * (hasTurbo ? 1.32 : 1.0) * (nosActive ? 1.55 : 1.0) * healthFactor;
 
     // Cancel cruise control naturally on brake/handbrake/exit or low fuel
     if (this.cruiseActive && (!isDriving || brakeInput > 0 || handbrake || !hasFuel)) {
@@ -1058,18 +1174,21 @@ export class VehicleController {
     const steerSpeed = (steerInput !== 0 ? 6.5 * sensMult : 8.5 + Math.abs(vForward) * 0.25);
     this.steerAngle = THREE.MathUtils.lerp(this.steerAngle, targetSteer, Math.min(1, dt * steerSpeed));
 
-    // Turbo Blow-Off Valve ("Pssshhh!") when lifting off throttle at high RPM!
+    // Turbo Blow-Off Valve ("Pssshhh!") + Exhaust Backfire Flame ("POP-BANG!") when lifting off throttle at high RPM!
     if (this.blowOffCooldown > 0) this.blowOffCooldown -= dt;
-    if (hasTurbo && this.prevThrottleHigh && throttle === 0 && this.smoothRpm > 3600 && this.blowOffCooldown <= 0) {
-      this.blowOffCooldown = 1.8;
+    if (hasTurbo && this.prevThrottleHigh && throttle === 0 && this.smoothRpm > 3500 && this.blowOffCooldown <= 0) {
+      this.blowOffCooldown = 1.6;
       audio?.playTurboBlowOff();
+      audio?.playExhaustPop();
+      this.exhaustFlameTimer = 0.22;
     }
     this.prevThrottleHigh = throttle > 0.5;
 
-    // 4. Surface-Aware Yaw Dynamics & Lateral Grip (Dry Asphalt vs. Dirt Gravel vs. Wet Rain!)
+    // 4. Surface-Aware Yaw Dynamics & Lateral Grip (Dry Asphalt vs. Dirt Gravel vs. Wet Rain/Storm!)
     const roadXNow = getRoadCenterX(this.root.position.z);
     const onDirtTrail = Math.abs(this.root.position.x - roadXNow) > 8.5 && this.root.position.z > 240;
-    const surfaceGripMult = state.weather === 'rain' ? 0.74 : onDirtTrail ? 0.66 : 1.0;
+    const isWetRoad = state.weather === 'rain' || state.weather === 'storm';
+    const surfaceGripMult = state.weather === 'storm' ? 0.64 : isWetRoad ? 0.74 : onDirtTrail ? 0.66 : 1.0;
 
     const targetYawRate =
       Math.abs(vForward) > 0.1
@@ -1169,6 +1288,9 @@ export class VehicleController {
         this.crashCooldown = 0.55;
         this.crashShake = Math.min(1.0, maxImpact / 12);
         audio?.playCrash(this.crashShake);
+        if (maxImpact > 5.5) {
+          state.damageVehicle(Math.min(18, Math.round(maxImpact * 1.1)));
+        }
       }
     }
 
@@ -1209,6 +1331,7 @@ export class VehicleController {
             this.crashCooldown = 1.6;
             this.crashShake = Math.min(1.0, impact / 12);
             audio?.playCrash(1.0);
+            state.damageVehicle(14);
             const crashInfo = npcManager.triggerCarCrash(i);
             gameStore.getState().setCrash(crashInfo);
             gameStore.getState().damageDeliveryCargo(18);
@@ -1274,15 +1397,71 @@ export class VehicleController {
       this.dirtOverlayGroup.visible = dirtNorm > 0.02;
     }
 
-    // Accumulate vehicle dirt naturally while driving (faster in rain or off-road dirt!)
+    // Accumulate vehicle dirt naturally while driving (faster in rain/storm or off-road dirt!)
     if (isDriving && Math.abs(vForward) > 2.0) {
-      const rate = onDirtTrail ? 3.2 : state.weather === 'rain' ? 1.8 : 0.34;
+      const rate = onDirtTrail ? 3.2 : isWetRoad ? 2.1 : 0.34;
       this.dirtAccumTick += rate * dt;
       if (this.dirtAccumTick >= 1.0) {
         const whole = Math.floor(this.dirtAccumTick);
         this.dirtAccumTick -= whole;
         state.addDirt(whole);
       }
+    }
+
+    // Engine Damage Hood Smoke + Exhaust Backfire/NOS Flame + Rear Wheel Spray + Turn Signals!
+    if (this.engineSmokePoints) {
+      const showSmoke = state.vehicleHealth < 40;
+      this.engineSmokePoints.visible = showSmoke;
+      if (showSmoke) {
+        this.engineSmokePoints.position.y = (performance.now() * 0.0012) % 0.85;
+      }
+    }
+    if (this.exhaustFlameMesh) {
+      if (this.exhaustFlameTimer > 0) this.exhaustFlameTimer = Math.max(0, this.exhaustFlameTimer - dt);
+      const showFlame = nosActive || this.exhaustFlameTimer > 0;
+      this.exhaustFlameMesh.visible = showFlame;
+      if (showFlame) {
+        const fMat = this.exhaustFlameMesh.material as THREE.MeshBasicMaterial;
+        fMat.color.setHex(nosActive ? 0x38bdf8 : 0xff7b24);
+        const sLen = nosActive ? 1.45 + Math.random() * 0.5 : 0.8 + Math.random() * 0.4;
+        this.exhaustFlameMesh.scale.set(1, sLen, 1);
+      }
+    }
+    if (this.wheelSprayPoints) {
+      const showSpray = isDriving && Math.abs(vForward) > 6.5 && (onDirtTrail || isWetRoad);
+      this.wheelSprayPoints.visible = showSpray;
+      if (showSpray) {
+        const wm = this.wheelSprayPoints.material as THREE.PointsMaterial;
+        wm.color.setHex(onDirtTrail ? 0xb89668 : 0xd0e8f8);
+        this.wheelSprayPoints.position.z = -((performance.now() * 0.004) % 0.65);
+      }
+    }
+    if (this.turnSignalLight) {
+      const sig = state.turnSignal;
+      if (sig !== 'off' && isDriving) {
+        this.turnBlinkTimer += dt;
+        if (this.turnBlinkTimer >= 0.38) {
+          this.turnBlinkTimer = 0;
+          this.turnBlinkOn = !this.turnBlinkOn;
+          if (this.turnBlinkOn) audio?.playHazardTick();
+        }
+        this.turnSignalLight.position.x = sig === 'left' ? 1.1 : -1.1;
+        this.turnSignalLight.intensity = this.turnBlinkOn ? 3.5 : 0;
+      } else {
+        this.turnSignalLight.intensity = 0;
+        this.turnBlinkOn = false;
+      }
+    }
+
+    // Animate 3D Cockpit Gear Shifter Stick rocking forward/backward on gear changes!
+    if (this.cockpitRig?.gearStickPivot) {
+      const targetStickX =
+        this.shiftTimer > 0 ? 0.34 * (this.shiftEngageKick >= 0 ? 1 : -1) : (this.currentGear % 2 === 0 ? -0.18 : 0.18);
+      this.cockpitRig.gearStickPivot.rotation.x = THREE.MathUtils.lerp(
+        this.cockpitRig.gearStickPivot.rotation.x,
+        targetStickX,
+        Math.min(1, dt * 14)
+      );
     }
     if (this.cockpitRig) {
       this.cockpitRig.group.visible = showCockpit;

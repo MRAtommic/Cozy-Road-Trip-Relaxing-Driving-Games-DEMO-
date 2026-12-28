@@ -877,6 +877,189 @@ export class AudioEngine {
   }
 
   /**
+   * Plays chosen Thai Vehicle Horn: Standard Dual-Tone, Deep Truck Air-Horn, or Iconic Thai Sam-Cha Melody!
+   */
+  public playHornByType(type: 'standard' | 'airhorn' | 'samcha' = 'standard'): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    if (type === 'standard') {
+      this.playHorn();
+      return;
+    }
+    const now = this.ctx.currentTime;
+    if (type === 'airhorn') {
+      // Deep booming Thai highway truck triple-trumpet air horn!
+      for (const freq of [185, 233, 277]) {
+        const osc = this.ctx.createOscillator();
+        const flt = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, now);
+        flt.type = 'lowpass';
+        flt.frequency.setValueAtTime(1150, now);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.11 * this.masterVol, now + 0.04);
+        g.gain.setValueAtTime(0.105 * this.masterVol, now + 0.56);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+        osc.connect(flt);
+        flt.connect(g);
+        g.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.74);
+      }
+      return;
+    }
+    // Iconic Thai Sam-Cha ("ป๊าบ-ป๊าบ-ป๊าบ-ป๊าบป๊าบ!") festive horn melody!
+    const notes: Array<[number, number, number]> = [
+      [523, 0.0, 0.11],
+      [659, 0.14, 0.11],
+      [784, 0.28, 0.11],
+      [659, 0.44, 0.09],
+      [784, 0.56, 0.22],
+    ];
+    for (const [f, t0, dur] of notes) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, now + t0);
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = 'lowpass';
+      flt.frequency.value = 1800;
+      g.gain.setValueAtTime(0.001, now + t0);
+      g.gain.linearRampToValueAtTime(0.09 * this.masterVol, now + t0 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, now + t0 + dur);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now + t0);
+      osc.stop(now + t0 + dur + 0.02);
+    }
+  }
+
+  /**
+   * Deep rolling Thai monsoon thunderclap triggered after lightning flash!
+   */
+  public playThunder(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * 2.4);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const t = i / len;
+      const env = Math.pow(1 - t, 1.55) * (0.7 + 0.3 * Math.sin(t * 28));
+      ch[i] = (Math.random() * 2 - 1) * env;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(220, now);
+    lp.frequency.exponentialRampToValueAtTime(55, now + 2.3);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.46 * this.masterVol, now);
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+  }
+
+  /**
+   * Crisp Turbo Exhaust Backfire "POP-BANG!" on high-RPM lift-off or downshift!
+   */
+  public playExhaustPop(): void {
+    if (!this.started || !this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    [0, 0.09].forEach((delay, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const len = Math.floor(this.ctx.sampleRate * 0.11);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let k = 0; k < len; k++) ch[k] = (Math.random() * 2 - 1) * Math.pow(1 - k / len, 2.2);
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = i === 0 ? 340 : 250;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.24 * this.engineVol * this.masterVol, now + delay);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.masterGain);
+      src.start(now + delay);
+    });
+  }
+
+  /**
+   * Pneumatic wrench & ratchet sound when repairing car health!
+   */
+  public playRepairWrench(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    for (let i = 0; i < 4; i++) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(420 + i * 95, now + i * 0.11);
+      g.gain.setValueAtTime(0.06 * this.masterVol, now + i * 0.11);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.08);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now + i * 0.11);
+      osc.stop(now + i * 0.11 + 0.09);
+    }
+  }
+
+  /**
+   * Happy friendly Thai Soi Dog double bark!
+   */
+  public playDogBark(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    [0, 0.18].forEach((d) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(360, now + d);
+      osc.frequency.exponentialRampToValueAtTime(190, now + d + 0.11);
+      g.gain.setValueAtTime(0.09 * this.masterVol, now + d);
+      g.gain.exponentialRampToValueAtTime(0.001, now + d + 0.12);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now + d);
+      osc.stop(now + d + 0.13);
+    });
+  }
+
+  /**
+   * Crisp Thai Highway Police walkie-talkie radio squelch beep!
+   */
+  public playPoliceRadioChatter(): void {
+    if (!this.started || !this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1480, now);
+    osc.frequency.setValueAtTime(1120, now + 0.06);
+    g.gain.setValueAtTime(0.055 * this.masterVol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  }
+
+  public setTunnelAcoustic(inTunnel: boolean): void {
+    if (!this.started || !this.ctx || !this.engineFilter) return;
+    this.engineFilter.Q.setTargetAtTime(inTunnel ? 5.2 : 1.0, this.ctx.currentTime, 0.15);
+  }
+
+  /**
    * Continuous wailing Thai Highway Police Siren ("WEE-WOO!") during active pursuit!
    */
   private sirenOsc: OscillatorNode | null = null;
