@@ -94,7 +94,7 @@ export function createWaterShaderMaterial(opts: {
       float causticsPattern(vec2 p, float t) {
         float c1 = sin(p.x * 1.15 + t * 1.4 + cos(p.y * 0.9 - t * 1.1));
         float c2 = cos(p.y * 1.35 - t * 1.2 + sin(p.x * 0.8 + t * 1.5));
-        return pow(clamp(0.5 + 0.5 * c1 * c2, 0.0, 1.0), 4.0);
+        return pow(clamp(0.5 + 0.5 * c1 * c2, 0.0001, 1.0), 4.0);
       }
 
       void main() {
@@ -104,8 +104,8 @@ export function createWaterShaderMaterial(opts: {
         vec3 V = normalize(cameraPosition - vWorldPos);
         vec3 L = normalize(uSunDir);
 
-        // Fresnel sky reflection
-        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.4);
+        // Fresnel sky reflection (safe pow base >= 0.0001 prevents mobile NaN black screen!)
+        float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 3.4);
         fresnel = clamp(fresnel * 0.88 + 0.08, 0.0, 0.94);
 
         // Depth absorption gradient (turquoise shallows near beach -> deep indigo sea)
@@ -125,8 +125,8 @@ export function createWaterShaderMaterial(opts: {
 
         // Crisp sun specular sparkle glints
         vec3 H = normalize(L + V);
-        float spec = pow(max(dot(N, H), 0.0), 120.0);
-        float specBroad = pow(max(dot(N, H), 0.0), 18.0) * 0.20;
+        float spec = pow(max(dot(N, H), 0.0001), 120.0);
+        float specBroad = pow(max(dot(N, H), 0.0001), 18.0) * 0.20;
         color += uSunColor * (spec * 1.95 + specBroad);
 
         // Animated shoreline foam ribbons + gentle crest whitecaps

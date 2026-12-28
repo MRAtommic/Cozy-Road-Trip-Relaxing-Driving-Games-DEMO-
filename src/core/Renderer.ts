@@ -39,10 +39,15 @@ const ColorGradingShader = {
 
     void main() {
       vec4 texel = texture2D(tDiffuse, vUv);
-      vec3 c = max(texel.rgb, vec3(0.0));
+      vec3 c = texel.rgb;
+      // GLSL 1.00-safe NaN/Inf guard (prevents Bloom/ColorGrading spreading black across the entire screen!)
+      c.r = (c.r >= 0.0 && c.r < 64.0) ? c.r : 0.0;
+      c.g = (c.g >= 0.0 && c.g < 64.0) ? c.g : 0.0;
+      c.b = (c.b >= 0.0 && c.b < 64.0) ? c.b : 0.0;
+      c = clamp(c, vec3(0.0), vec3(4.0));
 
-      // Gamma-safe linear HDR contrast (NEVER subtract 0.5 in linear space — that crushes shadows black!)
-      c = pow(c, vec3(uContrast));
+      // Safe GLSL ES pow (never pass 0.0 into pow -> undefined NaN on mobile GPUs!)
+      c = pow(max(c, vec3(0.0001)), vec3(uContrast));
 
       // Saturation adjustment
       float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -58,7 +63,7 @@ const ColorGradingShader = {
       float vig = 1.0 - smoothstep(0.42, 0.92, length(centered)) * uVignette;
       c *= vig;
 
-      gl_FragColor = vec4(max(c, vec3(0.0)), texel.a);
+      gl_FragColor = vec4(clamp(c, vec3(0.0), vec3(1.0)), texel.a);
     }
   `,
 };
@@ -147,16 +152,20 @@ export class GameRenderer {
 
   public applyQuality(quality: GraphicsQuality, sunLight?: THREE.DirectionalLight): void {
     const dpr = window.devicePixelRatio || 1;
+    const isMobile =
+      typeof window !== 'undefined' &&
+      (window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)').matches);
+
     if (quality === 'low') {
-      // Lean fast tier for older phones (still clear 0.9–1.0 DPR!)
       this.postEnabled = false;
       this.renderer.setPixelRatio(Math.min(dpr, 1.0));
       this.renderer.shadowMap.enabled = false;
       if (sunLight) sunLight.castShadow = false;
       this.camera.far = 360;
     } else if (quality === 'medium') {
-      this.postEnabled = true;
-      this.renderer.setPixelRatio(Math.min(dpr, 1.5));
+      // On mobile GPUs, use crisp direct ACESFilmic forward render (zero EffectComposer FBO blackout!)
+      this.postEnabled = !isMobile;
+      this.renderer.setPixelRatio(Math.min(dpr, isMobile ? 1.5 : 1.35));
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       if (sunLight) {
@@ -167,14 +176,16 @@ export class GameRenderer {
       }
       this.camera.far = 580;
     } else {
-      // High tier: crisp Retina clarity up to 2.0x DPR on modern phones & PC + 2048px soft shadows + Bloom/Color Grading!
-      this.postEnabled = true;
+      // High tier: sharp 2.0x DPR + 1024/2048 soft shadows + full PBR normal/roughness maps!
+      // Skips multi-pass float EffectComposer FBOs on mobile so screen NEVER turns black while driving!
+      this.postEnabled = !isMobile;
       this.renderer.setPixelRatio(Math.min(dpr, 2.0));
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       if (sunLight) {
         sunLight.castShadow = true;
-        sunLight.shadow.mapSize.set(2048, 2048);
+        const sSize = isMobile ? 1024 : 2048;
+        sunLight.shadow.mapSize.set(sSize, sSize);
         sunLight.shadow.map?.dispose();
         sunLight.shadow.map = null;
       }

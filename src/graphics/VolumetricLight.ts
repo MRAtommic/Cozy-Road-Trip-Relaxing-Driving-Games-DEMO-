@@ -36,8 +36,9 @@ export function createVolumetricConeMaterial(colorHex: number, baseOpacity = 0.2
         // Axial fade from bright apex (vUv.y = 1) to soft zero tail (vUv.y = 0)
         float axial = smoothstep(0.0, 0.72, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
         // Edge softness using view-normal grazing fade (no hard cone silhouette!)
-        vec3 V = normalize(vViewPos);
-        float edge = pow(abs(dot(normalize(vNormalView), V)), 1.65);
+        vec3 V = normalize(vViewPos + vec3(0.0, 0.0, 0.0001));
+        vec3 N = normalize(vNormalView + vec3(0.0, 0.0, 0.0001));
+        float edge = pow(max(abs(dot(N, V)), 0.0001), 1.65);
         float alpha = axial * edge * uOpacity;
         gl_FragColor = vec4(uColor * alpha, alpha);
       }
