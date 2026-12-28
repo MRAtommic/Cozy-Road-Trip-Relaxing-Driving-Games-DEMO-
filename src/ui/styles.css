@@ -2257,43 +2257,86 @@ body,
     left: max(10px, env(safe-area-inset-left));
     transform: none;
     align-items: flex-start;
-    max-width: calc(100vw - 220px);
+    max-width: calc(100vw - 210px);
+    z-index: 18;
   }
 
   .compass-strip {
+    flex-wrap: nowrap;
+    white-space: nowrap;
     gap: 6px;
-    padding: 5px 8px;
+    padding: 4px 8px;
     font-size: 10.5px;
+    height: 28px;
     overflow: hidden;
   }
 
-  .fps-pill {
+  .fps-pill,
+  .level-badge {
     display: none;
+  }
+
+  .wallet-readout {
+    font-size: 11px;
+    padding-left: 6px;
   }
 
   .zone-tag {
     font-size: 10.5px;
-    padding: 2px 6px;
+    padding: 1px 6px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 96px;
+    max-width: 88px;
   }
 
+  /* Mission Pill strictly BELOW single-line top bar (never overlapped!) */
   .journal-wrap {
-    top: 48px;
+    top: calc(max(10px, env(safe-area-inset-top)) + 34px);
     left: max(10px, env(safe-area-inset-left));
-    width: 192px;
+    width: min(210px, calc(100vw - 220px));
+    z-index: 26;
   }
 
-  /* Move slim survival bars under top-left pill so bottom-left stays clear for joystick/steering! */
+  .journal-pill {
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+
+  #journal-pill-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 148px;
+  }
+
+  /* Slim survival bars cleanly BELOW mission pill (zero overlap!) */
   .survival-cluster {
-    top: 84px;
+    top: calc(max(10px, env(safe-area-inset-top)) + 70px);
     bottom: auto;
     left: max(10px, env(safe-area-inset-left));
-    width: 106px;
-    padding: 6px 8px;
-    gap: 5px;
+    width: 102px;
+    padding: 5px 7px;
+    gap: 4px;
+    z-index: 14;
+  }
+
+  /* Live Active Job HUD cleanly BELOW survival bars on mobile! */
+  .job-hud {
+    position: fixed;
+    top: calc(max(10px, env(safe-area-inset-top)) + 132px);
+    left: max(10px, env(safe-area-inset-left));
+    margin-top: 0;
+    min-width: 0;
+    width: min(210px, calc(100vw - 220px));
+    padding: 5px 8px;
+    z-index: 15;
+  }
+
+  .job-hud-top {
+    font-size: 10px;
+    flex-direction: column;
+    gap: 2px;
   }
 
   /* Compact analog speedometer tucked cleanly below single-row top-right touch bar */
