@@ -1,5 +1,7 @@
 import {
   ColorPreset,
+  DASHBOARD_ORNAMENTS,
+  DashboardOrnament,
   gameStore,
   GameState,
   GraphicsQuality,
@@ -9,6 +11,7 @@ import {
   PaintFinish,
   RIM_SWATCHES,
   SHOP_CATALOG,
+  STORY_CHAPTERS,
   TRIP_MISSIONS,
   UPGRADE_PRICES,
   VEHICLE_CATALOG,
@@ -17,6 +20,7 @@ import {
   WeatherMode,
 } from '../state/gameStore';
 import { MAP_DESTINATIONS, PhoneGPSController } from './PhoneMap';
+import { CarWashMiniGame, WashTool } from './CarWashMiniGame';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -230,12 +234,30 @@ export class GameHUD {
   private crashNameEl!: HTMLElement;
   private crashTextEl!: HTMLElement;
   private onSettleCrash?: (carIdx: number) => void;
+  private onFleeCrash?: () => void;
   private onUnstuckCar?: () => void;
+  private onShiftGear?: (delta: 1 | -1) => void;
+  private onWashSpraySound?: () => void;
+  private onWashScrubSound?: () => void;
+  private onWashFinished3D?: () => void;
+  private carWashScrim!: HTMLElement;
+  private carWashBodyEl!: HTMLElement;
+  private carWashGame: CarWashMiniGame | null = null;
+  private policeStrobeEl!: HTMLElement;
+  private policeBannerEl!: HTMLElement;
+  private policeBannerText!: HTMLElement;
+  private policeBannerFill!: HTMLElement;
+  private dirtPillEl!: HTMLElement;
+  private transBtns!: NodeListOf<HTMLButtonElement>;
+  private btnGearDown!: HTMLButtonElement;
+  private btnGearUp!: HTMLButtonElement;
   private onToggleRadio?: () => void;
   private onNextRadio?: () => void;
-  private onGrillVisual?: (active: boolean, rawHex?: number, progress?: number) => void;
+  private onGrillVisual?: (active: boolean, rawHex?: number, sideA?: number, sideB?: number) => void;
   private onPlaySizzle?: () => void;
   private onPlayGuitar?: () => void;
+  private onFlipMeat?: () => void;
+  private onSeasonMeat?: () => void;
   private onToggleCruise?: () => void;
   private onToggleHazard?: () => void;
   private radioPillEl!: HTMLElement;
@@ -243,11 +265,17 @@ export class GameHUD {
   private radioStationEl!: HTMLElement;
   private chipCruise!: HTMLButtonElement;
   private chipHazard!: HTMLButtonElement;
+  private cinematicRestoreBtn!: HTMLButtonElement;
 
-  // Live Interactive Campfire BBQ Grill State
+  // Live Interactive Dual-Sided Campfire BBQ Tongs Grill State
   private activeGrillItemId: string | null = null;
-  private grillStartMs = 0;
-  private grillDurationMs = 4000;
+  private grillSideA = 0;
+  private grillSideB = 0;
+  private grillFaceDown: 'A' | 'B' = 'A';
+  private grillSeasoned = false;
+  private grillFlipTurns = 0;
+  private grillLastTickMs = 0;
+  private grillDurationMs = 4500;
   private grillRawHex = 0xc4483a;
   private grillRafId = 0;
 
@@ -263,6 +291,8 @@ export class GameHUD {
   private colorPresetBtns!: NodeListOf<HTMLButtonElement>;
   private fovRange!: HTMLInputElement;
   private fovValEl!: HTMLElement;
+  private steerRange!: HTMLInputElement;
+  private steerValEl!: HTMLElement;
   private masterRange!: HTMLInputElement;
   private engineRange!: HTMLInputElement;
   private masterValEl!: HTMLElement;
@@ -316,13 +346,42 @@ export class GameHUD {
   }
 
   public setCampGrillCallbacks(
-    onGrillVisual: (active: boolean, rawHex?: number, progress?: number) => void,
+    onGrillVisual: (active: boolean, rawHex?: number, sideA?: number, sideB?: number) => void,
     onPlaySizzle: () => void,
-    onPlayGuitar?: () => void
+    onPlayGuitar?: () => void,
+    onFlipMeat?: () => void,
+    onSeasonMeat?: () => void
   ): void {
     this.onGrillVisual = onGrillVisual;
     this.onPlaySizzle = onPlaySizzle;
     this.onPlayGuitar = onPlayGuitar;
+    this.onFlipMeat = onFlipMeat;
+    this.onSeasonMeat = onSeasonMeat;
+  }
+
+  public triggerFlipIfGrilling(): boolean {
+    if (!this.activeGrillItemId) return false;
+    this.performMeatFlip();
+    return true;
+  }
+
+  private performMeatFlip(): void {
+    if (!this.activeGrillItemId) return;
+    this.grillFaceDown = this.grillFaceDown === 'A' ? 'B' : 'A';
+    this.grillFlipTurns += 1;
+    this.onFlipMeat?.();
+    this.onPlaySizzle?.();
+    const card = document.getElementById('flip-meat-card');
+    if (card) {
+      card.style.transform = `rotateX(${this.grillFlipTurns * 180}deg)`;
+    }
+    const faceLbl = document.getElementById('grill-active-face');
+    if (faceLbl) {
+      faceLbl.textContent =
+        this.grillFaceDown === 'A'
+          ? 'ด้านที่ 1 กำลังแนบเตาไฟ'
+          : 'ด้านที่ 2 กำลังแนบเตาไฟ';
+    }
   }
 
   public setDriveAssistCallbacks(onCruise: () => void, onHazard: () => void, onStarChime?: () => void): void {
@@ -360,6 +419,12 @@ export class GameHUD {
       this.grillRafId = 0;
     }
     this.activeGrillItemId = null;
+    this.grillSideA = 0;
+    this.grillSideB = 0;
+    this.grillFaceDown = 'A';
+    this.grillSeasoned = false;
+    this.grillFlipTurns = 0;
+    this.cookScrim?.classList.remove('grilling-live');
     this.onGrillVisual?.(false);
   }
 
@@ -387,6 +452,27 @@ export class GameHUD {
 
   public setTestJumpscareCallback(fn: () => void): void {
     this.onTestJumpscare = fn;
+  }
+
+  public setPoliceAndWashCallbacks(
+    onFleeCrash: () => void,
+    onShiftGear: (delta: 1 | -1) => void,
+    onWashSpraySound: () => void,
+    onWashScrubSound: () => void,
+    onWashFinished3D: () => void
+  ): void {
+    this.onFleeCrash = onFleeCrash;
+    this.onShiftGear = onShiftGear;
+    this.onWashSpraySound = onWashSpraySound;
+    this.onWashScrubSound = onWashScrubSound;
+    this.onWashFinished3D = onWashFinished3D;
+  }
+
+  private stopCarWashGame(): void {
+    if (this.carWashGame) {
+      this.carWashGame.destroy();
+      this.carWashGame = null;
+    }
   }
 
   /**
@@ -555,6 +641,7 @@ export class GameHUD {
         <div class="drowsy-vignette" id="drowsy-vignette"></div>
         <div class="camera-flash" id="camera-flash"></div>
         <div class="rain-glass" id="rain-glass"></div>
+        <div class="police-strobe" id="police-strobe"></div>
         <div class="ghost-chill" id="ghost-chill"></div>
         <div class="jumpscare-overlay" id="jumpscare-overlay">
           <canvas id="jumpscare-canvas" width="512" height="512"></canvas>
@@ -565,6 +652,7 @@ export class GameHUD {
           <img id="polaroid-pop-img" alt="Snapshot" />
           <div class="polaroid-pop-cap" id="polaroid-pop-cap">ทางหลวง 104</div>
         </div>
+        <button class="cinematic-restore hidden" id="btn-cinematic-restore">แสดง HUD [F2]</button>
 
         <!-- Top Minimal Strip: Clock · Zone · Wallet · Level · FPS -->
         <header class="top-bar">
@@ -583,6 +671,13 @@ export class GameHUD {
             </div>
             <div class="job-hud-track"><div class="job-hud-fill" id="job-hud-fill"></div></div>
           </div>
+          <!-- Live Thai Highway Police Checkpoint / Inspection / Chase Banner -->
+          <div class="police-banner hidden" id="police-banner">
+            <div class="police-banner-text" id="police-banner-text">ด่านตรวจตำรวจทางหลวง</div>
+            <div class="police-banner-track"><div class="police-banner-fill" id="police-banner-fill"></div></div>
+          </div>
+          <!-- Subtle Vehicle Dirt Reminder Badge when muddy -->
+          <div class="dirt-pill hidden" id="dirt-pill">รถเปื้อน 0%</div>
         </header>
 
         <!-- Celebratory Editorial Stamp Banner (Rank S / Level Up / Unseen Star / New Fish Record!) -->
@@ -634,6 +729,8 @@ export class GameHUD {
           <button class="radio-station-btn" id="btn-radio-next" title="เปลี่ยนคลื่นวิทยุ [J]">วิทยุรถ [N]</button>
           <button class="drive-chip" id="btn-chip-cruise" title="ล็อกความเร็ว [G]">Cruise [G]</button>
           <button class="drive-chip" id="btn-chip-hazard" title="ไฟผ่าหมาก/ฉุกเฉิน [X]">ฉุกเฉิน [X]</button>
+          <button class="drive-chip hidden" id="btn-gear-down" title="ลดเกียร์ [Q]">เกียร์ -</button>
+          <button class="drive-chip hidden" id="btn-gear-up" title="เพิ่มเกียร์ [Shift]">เกียร์ +</button>
         </div>
 
         <!-- Bottom Right: Analog Mechanical Vehicle Gauges -->
@@ -777,6 +874,17 @@ export class GameHUD {
           </div>
         </div>
 
+        <!-- Interactive 3-Stage Thai Car Wash Bay Mini-Game Modal (Hose -> Sponge -> Rinse!) -->
+        <div class="modal-scrim hidden" id="carwash-scrim">
+          <div class="carwash-panel">
+            <div class="modal-top" style="border-color: rgba(242,236,224,0.16);">
+              <div class="modal-title">ซุ้มล้างรถอัดฉีด (ลากสายยาง & ขัดฟองน้ำ)</div>
+              <button class="modal-close-btn" id="carwash-close">[Esc] ออก</button>
+            </div>
+            <div id="carwash-body"></div>
+          </div>
+        </div>
+
         <!-- In-Car Dashboard Smartphone GPS Mount (Click or Press [M] to Pin Route) -->
         <aside class="phone-dash hidden" id="phone-dash" title="กด [M] เพื่อเปิดแผนที่ปักหมุดนำทาง">
           <div class="phone-dash-screen">
@@ -880,6 +988,24 @@ export class GameHUD {
 
           <div class="setting-group">
             <div class="setting-label">
+              <span>ระบบเกียร์ (Transmission)</span>
+            </div>
+            <div class="quality-seg" style="grid-template-columns: repeat(2, 1fr);">
+              <button class="q-btn tr-btn" data-tr="auto">ออโต้ (Auto)</button>
+              <button class="q-btn tr-btn" data-tr="manual">เกียร์ธรรมดา (Q / Shift)</button>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="setting-label">
+              <span>ความไวพวงมาลัย (Steering Sensitivity)</span>
+              <span class="setting-val" id="val-steer">1.00x</span>
+            </div>
+            <input type="range" min="0.6" max="1.5" step="0.05" value="1.0" class="vol-slider" id="range-steer" />
+          </div>
+
+          <div class="setting-group">
+            <div class="setting-label">
               <span>เสียงหลัก</span>
               <span class="setting-val" id="val-master">75%</span>
             </div>
@@ -910,6 +1036,7 @@ export class GameHUD {
           </div>
 
           <div class="setting-group" style="padding-top:10px; border-top:1px solid rgba(242,236,224,0.12); display:flex; flex-direction:row; gap:8px; flex-wrap:wrap;">
+            <button class="q-btn" id="btn-cinematic-toggle" style="flex:1; border-color:#6bc5e8; color:#c8eefc;">โหมดชมวิว ซ่อนจอ [F2]</button>
             <button class="q-btn" id="btn-test-jumpscare" style="flex:1; border-color:#c83226; color:#f4a29b;">ทดสอบจั้มแสกร์ผี!</button>
             <button class="q-btn" id="btn-unstuck-car" style="flex:1;">ดึงรถกลับกลางถนน</button>
             <button class="btn-danger-ghost" id="btn-reset-save" style="flex:1;">รีเซ็ตเซฟเกม</button>
@@ -979,7 +1106,11 @@ export class GameHUD {
     });
     document.getElementById('btn-crash-flee')!.addEventListener('click', () => {
       gameStore.getState().setCrash(null);
-      gameStore.getState().showToast('คุณรีบขับหนีออกมาแล้ว!', 'เจ้าของรถตะโกนไล่หลังมา...');
+      if (this.onFleeCrash) {
+        this.onFleeCrash();
+      } else {
+        gameStore.getState().showToast('คุณรีบขับหนีออกมาแล้ว!', 'เจ้าของรถตะโกนไล่หลังมา...');
+      }
     });
 
     this.shopScrim = document.getElementById('shop-scrim')!;
@@ -1000,6 +1131,13 @@ export class GameHUD {
     this.cookBodyEl = document.getElementById('cook-body')!;
     this.fishScrim = document.getElementById('fish-scrim')!;
     this.fishBodyEl = document.getElementById('fish-body')!;
+    this.carWashScrim = document.getElementById('carwash-scrim')!;
+    this.carWashBodyEl = document.getElementById('carwash-body')!;
+    this.policeStrobeEl = document.getElementById('police-strobe')!;
+    this.policeBannerEl = document.getElementById('police-banner')!;
+    this.policeBannerText = document.getElementById('police-banner-text')!;
+    this.policeBannerFill = document.getElementById('police-banner-fill')!;
+    this.dirtPillEl = document.getElementById('dirt-pill')!;
     this.jobHudEl = document.getElementById('job-hud')!;
     this.jobHudTitle = document.getElementById('job-hud-title')!;
     this.jobHudMeta = document.getElementById('job-hud-meta')!;
@@ -1022,6 +1160,16 @@ export class GameHUD {
     this.radioStationEl = document.getElementById('btn-radio-next')!;
     this.chipCruise = document.getElementById('btn-chip-cruise') as HTMLButtonElement;
     this.chipHazard = document.getElementById('btn-chip-hazard') as HTMLButtonElement;
+    this.btnGearDown = document.getElementById('btn-gear-down') as HTMLButtonElement;
+    this.btnGearUp = document.getElementById('btn-gear-up') as HTMLButtonElement;
+    this.btnGearDown.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onShiftGear?.(-1);
+    });
+    this.btnGearUp.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onShiftGear?.(1);
+    });
     this.radioToggleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.onToggleRadio?.();
@@ -1089,6 +1237,16 @@ export class GameHUD {
     this.colorPresetBtns = this.root.querySelectorAll<HTMLButtonElement>('[data-cp]');
     this.fovRange = document.getElementById('range-fov') as HTMLInputElement;
     this.fovValEl = document.getElementById('val-fov')!;
+    this.steerRange = document.getElementById('range-steer') as HTMLInputElement;
+    this.steerValEl = document.getElementById('val-steer')!;
+    this.cinematicRestoreBtn = document.getElementById('btn-cinematic-restore') as HTMLButtonElement;
+    this.cinematicRestoreBtn.addEventListener('click', () => {
+      gameStore.getState().toggleCinematicHud();
+    });
+    document.getElementById('btn-cinematic-toggle')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+      gameStore.getState().toggleCinematicHud();
+    });
     this.masterRange = document.getElementById('range-master') as HTMLInputElement;
     this.engineRange = document.getElementById('range-engine') as HTMLInputElement;
     this.masterValEl = document.getElementById('val-master')!;
@@ -1108,6 +1266,17 @@ export class GameHUD {
     this.weatherBtns.forEach((b) => {
       b.addEventListener('click', () => {
         gameStore.getState().setWeather(b.dataset.w as WeatherMode);
+      });
+    });
+    this.transBtns = this.root.querySelectorAll<HTMLButtonElement>('[data-tr]');
+    this.transBtns.forEach((b) => {
+      b.addEventListener('click', () => {
+        const mode = b.dataset.tr as 'auto' | 'manual';
+        gameStore.getState().updateSettings({ transmission: mode });
+        gameStore.getState().showToast(
+          mode === 'manual' ? 'เปลี่ยนเป็นเกียร์ธรรมดา (Manual)!' : 'เปลี่ยนเป็นเกียร์ออโต้ (Auto)',
+          mode === 'manual' ? 'กด [Shift] เพิ่มเกียร์ · [Q] ลดเกียร์ · มีจังหวะกระตุกสมจริง!' : ''
+        );
       });
     });
     this.sandboxCheck.addEventListener('change', () => {
@@ -1153,6 +1322,10 @@ export class GameHUD {
       this.stopFishLoop();
       gameStore.getState().closeModal();
     });
+    document.getElementById('carwash-close')!.addEventListener('click', () => {
+      this.stopCarWashGame();
+      gameStore.getState().closeModal();
+    });
     this.root.querySelectorAll<HTMLButtonElement>('[data-tod]').forEach((b) => {
       b.addEventListener('click', () => {
         gameStore.getState().setTimeOfDay(parseFloat(b.dataset.tod!));
@@ -1192,6 +1365,9 @@ export class GameHUD {
     });
     this.fovRange.addEventListener('input', () => {
       gameStore.getState().updateSettings({ cockpitFov: Number(this.fovRange.value) });
+    });
+    this.steerRange.addEventListener('input', () => {
+      gameStore.getState().updateSettings({ steerSensitivity: Number(this.steerRange.value) });
     });
     this.masterRange.addEventListener('input', () => {
       gameStore.getState().updateSettings({ masterVolume: Number(this.masterRange.value) });
@@ -1389,6 +1565,15 @@ export class GameHUD {
         <div class="g-label">สีล้อแม็ก</div>
         <div class="swatch-grid">${rimDots}</div>
       </div>
+      <div class="g-sec">
+        <div class="g-label">ของตกแต่งวางคอนโซล 3D (เห็นจริงในมุมคนขับ)</div>
+        <div class="g-chips">
+          ${DASHBOARD_ORNAMENTS.map(
+            (orn) =>
+              `<button class="g-chip ${s.dashboardOrnament === orn.id ? 'active' : ''}" data-orn="${orn.id}">${orn.name}</button>`
+          ).join('')}
+        </div>
+      </div>
       ${
         s.selectedVehicleId !== 'moto'
           ? `<div class="g-sec">
@@ -1425,6 +1610,14 @@ export class GameHUD {
     this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-rim]').forEach((b) => {
       b.addEventListener('click', () => gameStore.getState().updateCustom({ rimHex: b.dataset.rim! }));
     });
+    this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-orn]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const orn = b.dataset.orn as DashboardOrnament;
+        gameStore.getState().setDashboardOrnament(orn);
+        const found = DASHBOARD_ORNAMENTS.find((o) => o.id === orn);
+        if (found) gameStore.getState().showToast(`วางของตกแต่งคอนโซล: ${found.name}`);
+      });
+    });
     this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-acc]').forEach((b) => {
       b.addEventListener('click', () => {
         const k = b.dataset.acc as keyof typeof UPGRADE_PRICES;
@@ -1437,35 +1630,84 @@ export class GameHUD {
     const hasCharcoal = s.inventory.some((i) => i.itemId === 'charcoal_bag' && i.qty > 0);
     const noodleQty = s.inventory.find((i) => i.itemId === 'cup_noodle')?.qty ?? 0;
 
-    // If actively grilling meat on the 3D campfire grate -> show Live Sizzle Mini-Game!
+    // If actively grilling meat on the 3D campfire grate -> dock cleanly to bottom-right so 3D Tongs & Flipping Meat shine live!
     if (this.activeGrillItemId) {
+      this.cookScrim.classList.add('grilling-live');
       const rec = MEAT_RECIPES.find((r) => r.itemId === this.activeGrillItemId)!;
+      const hexStr = '#' + this.grillRawHex.toString(16).padStart(6, '0');
       this.cookBodyEl.innerHTML = `
         <div class="grill-stage">
-          <div style="font-weight:700; font-size:15px;">กำลังย่าง: ${rec.label}</div>
-          <div style="font-size:12px; color:#5a5f64; margin-top:2px;">
-            กด <b>"ยกลงจากเตา!"</b> ตอนเข็มอยู่ในโซนสีเขียว (สุกกำลังดี +15 พลังงาน)
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div style="font-weight:700; font-size:15px;">กำลังย่าง: ${rec.label}</div>
+            <span id="grill-active-face" style="font-size:11px; font-weight:700; color:#b84a2b;">
+              ${this.grillFaceDown === 'A' ? 'ด้านที่ 1 กำลังแนบเตาไฟ' : 'ด้านที่ 2 กำลังแนบเตาไฟ'}
+            </span>
           </div>
-          <div class="grill-track">
-            <div class="grill-zone"></div>
-            <div class="grill-cursor" id="grill-cursor"></div>
+          <div style="font-size:11.5px; color:#5a5f64; margin-top:2px;">
+            คีบพลิกย่างให้ <b>ทั้ง 2 ด้าน</b> อยู่ในโซนสีเขียว (55%–88%) แล้วกดคีบขึ้นจาน!
           </div>
-          <div style="display:flex; justify-content:space-between; font-size:11px; color:#6b6f75; margin-bottom:10px;">
-            <span>ดิบ</span><span style="color:#1e563b; font-weight:700;">สุกกำลังดี!</span><span>เกรียม</span>
+
+          <div class="flip-meat-stage">
+            <div class="flip-meat-card" id="flip-meat-card" style="transform: rotateX(${this.grillFlipTurns * 180}deg);">
+              <div class="flip-meat-face front" id="flip-face-a" style="background:${hexStr};">ด้าน 1</div>
+              <div class="flip-meat-face back" id="flip-face-b" style="background:${hexStr};">ด้าน 2</div>
+            </div>
           </div>
-          <div style="display:flex; gap:8px;">
-            <button class="btn-checkout" id="btn-pull-meat" style="margin-top:0;">ยกลงจากเตา!</button>
+
+          <div class="dual-grill-bars">
+            <div class="grill-side-row">
+              <span class="grill-side-lbl">ด้าน 1</span>
+              <div class="grill-side-bar">
+                <div class="grill-sweet-zone"></div>
+                <div class="grill-side-fill" id="grill-fill-a" style="width:${(this.grillSideA * 100).toFixed(1)}%"></div>
+              </div>
+              <span class="grill-side-pct" id="grill-pct-a">${Math.round(this.grillSideA * 100)}%</span>
+            </div>
+            <div class="grill-side-row">
+              <span class="grill-side-lbl">ด้าน 2</span>
+              <div class="grill-side-bar">
+                <div class="grill-sweet-zone"></div>
+                <div class="grill-side-fill" id="grill-fill-b" style="width:${(this.grillSideB * 100).toFixed(1)}%"></div>
+              </div>
+              <span class="grill-side-pct" id="grill-pct-b">${Math.round(this.grillSideB * 100)}%</span>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-top:10px;">
+            <button class="btn-checkout" id="btn-flip-meat" style="margin-top:0; background:#c85a32;">คีบพลิกเนื้อ! [Space]</button>
+            <button class="modal-close-btn" id="btn-season-meat" style="color:#1e563b; border-color:#1e563b; font-weight:700;">
+              ${this.grillSeasoned ? 'โรยเครื่องปรุงแล้ว ✓' : 'โรยเกลือ/พริกไทย (+หอม)'}
+            </button>
+          </div>
+          <div style="display:flex; gap:8px; margin-top:7px;">
+            <button class="btn-checkout" id="btn-pull-meat" style="margin-top:0; flex:1;">คีบขึ้นจาน!</button>
             <button class="modal-close-btn" id="btn-cancel-grill" style="color:#1b1e22;">ยกเลิก</button>
           </div>
         </div>
       `;
-      const pullBtn = document.getElementById('btn-pull-meat')!;
-      pullBtn.addEventListener('click', () => {
-        const p = Math.min(1, (performance.now() - this.grillStartMs) / this.grillDurationMs);
+      document.getElementById('btn-flip-meat')!.addEventListener('click', () => {
+        this.performMeatFlip();
+      });
+      const seasonBtn = document.getElementById('btn-season-meat') as HTMLButtonElement;
+      if (this.grillSeasoned) seasonBtn.disabled = true;
+      seasonBtn.addEventListener('click', () => {
+        if (this.grillSeasoned) return;
+        this.grillSeasoned = true;
+        seasonBtn.disabled = true;
+        seasonBtn.textContent = 'โรยเครื่องปรุงแล้ว ✓';
+        this.onSeasonMeat?.();
+        this.onPlaySizzle?.();
+      });
+      document.getElementById('btn-pull-meat')!.addEventListener('click', () => {
+        const bothPerfect =
+          this.grillSideA >= 0.55 &&
+          this.grillSideA <= 0.88 &&
+          this.grillSideB >= 0.55 &&
+          this.grillSideB <= 0.88;
         const itemId = this.activeGrillItemId!;
+        const seasoned = this.grillSeasoned;
         this.stopGrillLoop();
-        const isPerfect = p >= 0.56 && p <= 0.84;
-        gameStore.getState().grillMeat(itemId, isPerfect);
+        gameStore.getState().grillMeat(itemId, bothPerfect, seasoned);
       });
       document.getElementById('btn-cancel-grill')!.addEventListener('click', () => {
         this.stopGrillLoop();
@@ -1473,6 +1715,7 @@ export class GameHUD {
       });
       return;
     }
+    this.cookScrim.classList.remove('grilling-live');
 
     const meatRows = MEAT_RECIPES.map((rec) => {
       const qty = s.inventory.find((i) => i.itemId === rec.itemId)?.qty ?? 0;
@@ -1519,21 +1762,67 @@ export class GameHUD {
         if (!rec) return;
         this.activeGrillItemId = rec.itemId;
         this.grillRawHex = rec.rawHex;
-        this.grillDurationMs = rec.cookSec * 1000;
-        this.grillStartMs = performance.now();
+        this.grillDurationMs = Math.max(4200, rec.cookSec * 1150);
+        this.grillSideA = 0;
+        this.grillSideB = 0;
+        this.grillFaceDown = 'A';
+        this.grillSeasoned = false;
+        this.grillFlipTurns = 0;
+        this.grillLastTickMs = performance.now();
         this.onPlaySizzle?.();
-        this.onGrillVisual?.(true, this.grillRawHex, 0);
+        this.onGrillVisual?.(true, this.grillRawHex, 0, 0);
         this.renderCookModal(gameStore.getState());
+
+        const colorFor = (p: number) =>
+          p < 0.55 ? '#c4483a' : p <= 0.88 ? '#7c431e' : '#261710';
+
         const tick = () => {
           if (!this.activeGrillItemId) return;
-          const p = (performance.now() - this.grillStartMs) / this.grillDurationMs;
-          const cursor = document.getElementById('grill-cursor');
-          if (cursor) cursor.style.left = `${Math.min(100, p * 100).toFixed(1)}%`;
-          this.onGrillVisual?.(true, this.grillRawHex, Math.min(1, p));
-          if (p >= 1) {
+          const now = performance.now();
+          const dtMs = Math.min(80, now - this.grillLastTickMs);
+          this.grillLastTickMs = now;
+          const delta = dtMs / this.grillDurationMs;
+          if (this.grillFaceDown === 'A') {
+            this.grillSideA = Math.min(1, this.grillSideA + delta);
+          } else {
+            this.grillSideB = Math.min(1, this.grillSideB + delta);
+          }
+
+          const fillA = document.getElementById('grill-fill-a');
+          const fillB = document.getElementById('grill-fill-b');
+          const pctA = document.getElementById('grill-pct-a');
+          const pctB = document.getElementById('grill-pct-b');
+          const faceA = document.getElementById('flip-face-a');
+          const faceB = document.getElementById('flip-face-b');
+          if (fillA) {
+            fillA.style.width = `${(this.grillSideA * 100).toFixed(1)}%`;
+            fillA.style.background =
+              this.grillSideA >= 0.55 && this.grillSideA <= 0.88
+                ? '#1e563b'
+                : this.grillSideA > 0.88
+                ? '#7a2016'
+                : '#c85a32';
+          }
+          if (fillB) {
+            fillB.style.width = `${(this.grillSideB * 100).toFixed(1)}%`;
+            fillB.style.background =
+              this.grillSideB >= 0.55 && this.grillSideB <= 0.88
+                ? '#1e563b'
+                : this.grillSideB > 0.88
+                ? '#7a2016'
+                : '#c85a32';
+          }
+          if (pctA) pctA.textContent = `${Math.round(this.grillSideA * 100)}%`;
+          if (pctB) pctB.textContent = `${Math.round(this.grillSideB * 100)}%`;
+          if (faceA) faceA.style.background = colorFor(this.grillSideA);
+          if (faceB) faceB.style.background = colorFor(this.grillSideB);
+
+          this.onGrillVisual?.(true, this.grillRawHex, this.grillSideA, this.grillSideB);
+          if (this.grillSideA >= 1 || this.grillSideB >= 1) {
             const doneId = this.activeGrillItemId;
+            const seasoned = this.grillSeasoned;
             this.stopGrillLoop();
-            gameStore.getState().grillMeat(doneId, false);
+            gameStore.getState().grillMeat(doneId, false, seasoned);
             return;
           }
           this.grillRafId = requestAnimationFrame(tick);
@@ -1566,9 +1855,12 @@ export class GameHUD {
     const rec = s.bestFishRecord;
     const recText = rec ? `สถิติสูงสุด: ${rec.name} (${rec.kg} กก.)` : 'ยังไม่มีสถิติ — เหวี่ยงเบ็ดเลย!';
     const resultHtml = lastCatch
-      ? `<div style="padding:10px 12px; background:#dff2e6; border:1px solid #1e563b; border-radius:4px; margin-bottom:10px;">
-           <div style="font-weight:700; color:#1e563b;">ตกได้ ${lastCatch.name} (${lastCatch.kg} กก.) · [${lastCatch.rarity}]</div>
-           <div style="font-size:12px; color:#2b4739;">ขายให้ชาวประมงรับเงิน +฿${lastCatch.val}!</div>
+      ? `<div style="padding:10px 12px; background:#dff2e6; border:1px solid #1e563b; border-radius:4px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+           <div>
+             <div style="font-weight:700; color:#1e563b;">ตกได้ ${lastCatch.name} (${lastCatch.kg} กก.) · [${lastCatch.rarity}]</div>
+             <div style="font-size:12px; color:#2b4739;">ขายให้ชาวประมงรับเงิน +฿${lastCatch.val}!</div>
+           </div>
+           <button class="bag-use-btn" id="btn-keep-fish" style="background:#1e563b;">เก็บปลาไว้ย่างแคมป์!</button>
          </div>`
       : '';
 
@@ -1602,12 +1894,75 @@ export class GameHUD {
     };
     this.fishRafId = requestAnimationFrame(tick);
 
+    document.getElementById('btn-keep-fish')?.addEventListener('click', (e) => {
+      const btn = e.currentTarget as HTMLButtonElement;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = 'เก็บใส่ถังน้ำแข็งแล้ว ✓';
+      gameStore.getState().keepFishForCamp();
+    });
     document.getElementById('btn-fish-hook')!.addEventListener('click', () => {
       const pct = 50 + Math.sin(this.fishPhase) * 44;
       const perfect = pct >= 38 && pct <= 62;
       const res = gameStore.getState().claimFishingCatch(perfect);
       if (perfect) this.onStarChime?.();
       this.renderFishModal(gameStore.getState(), res);
+    });
+  }
+
+  private renderCarWashModal(s: GameState): void {
+    this.stopCarWashGame();
+    this.carWashBodyEl.innerHTML = `
+      <div class="wash-tool-tabs">
+        <button class="wash-tab active" data-wtool="hose_soak">1. ลากสายยางฉีดน้ำเปียก</button>
+        <button class="wash-tab" data-wtool="sponge">2. ขัดด้วยฟองน้ำถูสบู่</button>
+        <button class="wash-tab" data-wtool="hose_rinse">3. ฉีดน้ำล้างฟองสะอาด</button>
+      </div>
+      <div class="wash-hint" id="wash-hint">ลากนิ้วหรือเมาส์ลากสายยางฉีดน้ำให้ทั่วคราบโคลนบนรถ!</div>
+      <div class="wash-prog-wrap">
+        <div class="wash-prog-track"><div class="wash-prog-fill" id="wash-prog-fill"></div></div>
+        <span class="wash-prog-pct" id="wash-prog-pct">0%</span>
+      </div>
+      <div class="wash-canvas-wrap">
+        <canvas id="carwash-canvas" width="540" height="310"></canvas>
+      </div>
+    `;
+
+    const canvas = document.getElementById('carwash-canvas') as HTMLCanvasElement;
+    const fill = document.getElementById('wash-prog-fill')!;
+    const pctEl = document.getElementById('wash-prog-pct')!;
+    const hint = document.getElementById('wash-hint')!;
+    const tabs = this.carWashBodyEl.querySelectorAll<HTMLButtonElement>('.wash-tab');
+
+    const stageHints: Record<WashTool, string> = {
+      hose_soak: 'ขั้นที่ 1/3: กดค้างแล้วลากสายยางฉีดน้ำให้คราบโคลนเปียกชุ่มทั่วรถ!',
+      sponge: 'ขั้นที่ 2/3: ลากฟองน้ำถูวนขัดคราบโคลนออกให้เกิดฟองสบู่ขาวฟู!',
+      hose_rinse: 'ขั้นที่ 3/3: ลากสายยางฉีดล้างฟองสบู่ออกให้หมดจนรถเงาวับ!',
+    };
+
+    this.carWashGame = new CarWashMiniGame(
+      canvas,
+      s.custom.paintHex,
+      s.dirtLevel,
+      (stage, pct) => {
+        fill.style.width = `${pct}%`;
+        pctEl.textContent = `${pct}%`;
+        hint.textContent = stageHints[stage];
+        tabs.forEach((t) => t.classList.toggle('active', t.dataset.wtool === stage));
+      },
+      () => {
+        this.carWashGame = null;
+        this.onWashFinished3D?.();
+        gameStore.getState().completeCarWashMiniGame();
+      },
+      () => this.onWashSpraySound?.(),
+      () => this.onWashScrubSound?.()
+    );
+
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        this.carWashGame?.setTool(tab.dataset.wtool as WashTool);
+      });
     });
   }
 
@@ -1629,6 +1984,9 @@ export class GameHUD {
         b.classList.toggle('active', b.dataset.cp === s.settings.colorPreset)
       );
       this.weatherBtns.forEach((b) => b.classList.toggle('active', b.dataset.w === s.weather));
+      this.transBtns.forEach((b) =>
+        b.classList.toggle('active', b.dataset.tr === (s.settings.transmission ?? 'auto'))
+      );
       this.sandboxCheck.checked = !!s.settings.sandboxFreeVehicles;
       this.ghostCheck.checked = s.settings.nightGhosts !== false;
       const qLabel =
@@ -1637,6 +1995,9 @@ export class GameHUD {
       if (qDesc) qDesc.textContent = qLabel;
       this.fovRange.value = String(s.settings.cockpitFov ?? 74);
       this.fovValEl.textContent = `${Math.round(s.settings.cockpitFov ?? 74)}°`;
+      const sens = s.settings.steerSensitivity ?? 1.0;
+      this.steerRange.value = String(sens);
+      this.steerValEl.textContent = `${sens.toFixed(2)}x`;
       this.masterRange.value = String(s.settings.masterVolume);
       this.engineRange.value = String(s.settings.engineVolume);
       this.masterValEl.textContent = `${s.settings.masterVolume}%`;
@@ -1645,6 +2006,9 @@ export class GameHUD {
     }
 
     if (!isPlaying) return;
+
+    this.hudLayer.classList.toggle('cinematic-hide', s.cinematicHud && s.activeModal === 'none');
+    this.cinematicRestoreBtn.classList.toggle('hidden', !s.cinematicHud || s.activeModal !== 'none');
 
     // Top minimal bar
     const clockStr = formatClock(s.timeHours);
@@ -1668,6 +2032,27 @@ export class GameHUD {
       this.jobHudEl.classList.remove('hidden');
     } else {
       this.jobHudEl.classList.add('hidden');
+    }
+
+    // Live Thai Highway Police Checkpoint / Inspection / Pursuit Alert & Flashing Red-Blue Siren Strobe!
+    const pAlert = s.policeAlert;
+    const isChase = !!(pAlert && pAlert.mode === 'chase' && !modalOpenEarly);
+    this.policeStrobeEl.classList.toggle('active', isChase);
+    if (pAlert && !modalOpenEarly) {
+      this.policeBannerEl.classList.remove('hidden');
+      this.policeBannerEl.classList.toggle('chase', pAlert.mode === 'chase');
+      this.policeBannerEl.classList.toggle('inspect', pAlert.mode === 'inspecting');
+      this.policeBannerText.textContent = pAlert.message;
+      this.policeBannerFill.style.width = `${pAlert.escapePct}%`;
+    } else {
+      this.policeBannerEl.classList.add('hidden');
+    }
+
+    // Vehicle Dirt Reminder Pill when muddy (>= 35%)
+    const showDirt = s.controlMode === 'driving' && !modalOpenEarly && s.dirtLevel >= 35;
+    this.dirtPillEl.classList.toggle('hidden', !showDirt);
+    if (showDirt) {
+      this.dirtPillEl.textContent = `รถเปื้อน ${Math.round(s.dirtLevel)}% · แวะล้างได้ที่ทุกปั๊ม`;
     }
 
     // Celebratory Stamp Banner (Rank S / Level Up / Unseen Star / Fish Record!)
@@ -1696,12 +2081,24 @@ export class GameHUD {
       : `ครบภารกิจ ${TRIP_MISSIONS.length}/${TRIP_MISSIONS.length} · นักเดินทางมือโปร!`;
     this.journalWrap.classList.toggle('collapsed', !s.journalOpen);
     const sig =
-      s.completedMissions.join(',') + '|' + s.items.map((i) => (i.packed ? '1' : '0')).join('');
+      s.storyChapter +
+      '|' +
+      s.completedMissions.join(',') +
+      '|' +
+      s.items.map((i) => (i.packed ? '1' : '0')).join('');
     if (sig !== this.lastChecklistSignature) {
       this.lastChecklistSignature = sig;
-      this.checklistEl.innerHTML = TRIP_MISSIONS.map((m) => {
-        const done = s.completedMissions.includes(m.id);
-        return `
+      const chap = STORY_CHAPTERS[s.storyChapter] ?? STORY_CHAPTERS[1];
+      const storyHtml = `
+        <li class="story-chapter-card">
+          <div class="story-chap-title">${chap.title}</div>
+          <div class="story-chap-goal">${chap.goal}</div>
+        </li>`;
+      this.checklistEl.innerHTML =
+        storyHtml +
+        TRIP_MISSIONS.map((m) => {
+          const done = s.completedMissions.includes(m.id);
+          return `
           <li class="check-row ${done ? 'done' : ''}">
             <span class="check-box">${done ? ICON_CHECK : ''}</span>
             <span class="check-text">
@@ -1709,7 +2106,7 @@ export class GameHUD {
               <span class="check-detail">${done ? 'รับรางวัลแล้ว' : m.hint}</span>
             </span>
           </li>`;
-      }).join('');
+        }).join('');
     }
 
     // Held item badge
@@ -1796,9 +2193,13 @@ export class GameHUD {
     this.garageScrim.classList.toggle('hidden', s.activeModal !== 'garage');
     this.cookScrim.classList.toggle('hidden', s.activeModal !== 'cook');
     this.fishScrim.classList.toggle('hidden', s.activeModal !== 'fishing');
+    this.carWashScrim.classList.toggle('hidden', s.activeModal !== 'carwash');
 
     // Show clickable Car Radio Pill cleanly whenever driving (hidden in modals & on narrow mobile where TouchControls handles it!)
     this.radioPillEl.classList.toggle('hidden', !driving || modalOpen);
+    const showManualBtns = driving && s.settings.transmission === 'manual';
+    this.btnGearDown.classList.toggle('hidden', !showManualBtns);
+    this.btnGearUp.classList.toggle('hidden', !showManualBtns);
 
     // Update REAL-TIME 3D Dashboard Mounted Phone GPS screen when in Cockpit ('hood') view!
     const inCockpit = driving && s.cameraMode === 'hood' && !modalOpen;
@@ -1849,6 +2250,8 @@ export class GameHUD {
       '|' +
       s.money +
       '|' +
+      s.dashboardOrnament +
+      '|' +
       s.ownedVehicles.join(',') +
       '|' +
       String(s.settings.sandboxFreeVehicles) +
@@ -1869,11 +2272,18 @@ export class GameHUD {
     }
     if (s.activeModal === 'cook' && (this.lastModalState !== 'cook' || invSig !== this.lastInvSignature)) {
       this.renderCookModal(s);
+    } else if (s.activeModal !== 'cook' && this.lastModalState === 'cook') {
+      this.stopGrillLoop();
     }
     if (s.activeModal === 'fishing' && this.lastModalState !== 'fishing') {
       this.renderFishModal(s);
     } else if (s.activeModal !== 'fishing' && this.lastModalState === 'fishing') {
       this.stopFishLoop();
+    }
+    if (s.activeModal === 'carwash' && this.lastModalState !== 'carwash') {
+      this.renderCarWashModal(s);
+    } else if (s.activeModal !== 'carwash' && this.lastModalState === 'carwash') {
+      this.stopCarWashGame();
     }
     this.lastModalState = s.activeModal;
     this.lastInvSignature = invSig;

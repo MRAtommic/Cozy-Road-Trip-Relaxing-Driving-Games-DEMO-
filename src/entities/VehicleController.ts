@@ -55,9 +55,11 @@ export class VehicleController {
   public steerAngle = 0;
   private wheelSpinAngle = 0;
 
-  // Automatic 5-Speed Gearbox State
-  private currentGear = 1;
+  // Automatic / Manual 5-Speed Gearbox + Realistic Shift Jolt State
+  private currentGear = 1; // -1 = Reverse (Manual), 0 = Neutral, 1..5 = Forward gears
   private shiftTimer = 0;
+  private shiftEngageKick = 0;
+  private shiftJustEnded = false;
   private smoothRpm = 820;
 
   // Road-Trip Fun Extras: Cruise Control [G] & Hazard Lights [X]
@@ -103,6 +105,16 @@ export class VehicleController {
   private brakeGlowMat!: THREE.MeshBasicMaterial;
   private exteriorCrawlerGhost!: THREE.Group;
   private mirrorBackseatGhost!: THREE.Group;
+  private washFoamPoints!: THREE.Points;
+  private washFoamTimer = 0;
+  private driverAvatar!: THREE.Group;
+  private driverArmsPivot!: THREE.Group;
+  private driverHead!: THREE.Object3D;
+  private dirtOverlayGroup!: THREE.Group;
+  private dirtMat!: THREE.MeshStandardMaterial;
+  private dirtAccumTick = 0;
+  private prevThrottleHigh = false;
+  private blowOffCooldown = 0;
 
   constructor(scene: THREE.Scene) {
     // Park cleanly under the sunlit carport facing the main road (-X)
@@ -178,7 +190,128 @@ export class VehicleController {
     this.mirrorBackseatGhost.visible = false;
     this.chassisGroup.add(this.mirrorBackseatGhost);
 
+    // 3D Car Wash Shimmering Soap Foam Spray Cloud around vehicle!
+    const fPos = new Float32Array(90 * 3);
+    for (let i = 0; i < 90; i++) {
+      fPos[i * 3] = (Math.random() - 0.5) * 3.0;
+      fPos[i * 3 + 1] = 0.4 + Math.random() * 2.1;
+      fPos[i * 3 + 2] = (Math.random() - 0.5) * 5.2;
+    }
+    const fGeo = new THREE.BufferGeometry();
+    fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
+    this.washFoamPoints = new THREE.Points(
+      fGeo,
+      new THREE.PointsMaterial({ color: 0xe6f8ff, size: 0.42, transparent: true, opacity: 0.85, depthWrite: false })
+    );
+    this.washFoamPoints.visible = false;
+    this.root.add(this.washFoamPoints);
+
+    // Sculpted Seated 3D Player Driver Avatar (Clearly visible sitting & steering inside the cab/moto in Chase views!)
+    this.buildSeatedDriverAvatar();
+    this.buildDirtOverlay();
+
     this.loadVehicle(gameStore.getState().selectedVehicleId);
+  }
+
+  private buildSeatedDriverAvatar(): void {
+    const g = new THREE.Group();
+    const skin = new THREE.MeshStandardMaterial({ color: 0xe6be9a, roughness: 0.72 });
+    const shirt = new THREE.MeshStandardMaterial({ color: 0xc85a32, roughness: 0.8 });
+    const pants = new THREE.MeshStandardMaterial({ color: 0x263240, roughness: 0.85 });
+    const hair = new THREE.MeshStandardMaterial({ color: 0x1e1a18, roughness: 0.88 });
+
+    // Seated torso
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.46, 0.22), shirt);
+    torso.position.set(0, -0.34, -0.06);
+    torso.rotation.x = -0.14;
+    torso.castShadow = true;
+    g.add(torso);
+
+    // Seated thighs
+    for (const sx of [-0.1, 0.1]) {
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.066, 0.42, 8), pants);
+      thigh.rotation.x = Math.PI / 2;
+      thigh.position.set(sx, -0.56, 0.14);
+      g.add(thigh);
+    }
+
+    // Neck + Head + Hair Cap
+    const headPivot = new THREE.Group();
+    headPivot.position.set(0, -0.06, -0.02);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.062, 0.08, 8), skin);
+    neck.position.y = -0.03;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 12), skin);
+    head.position.y = 0.08;
+    head.scale.set(0.95, 1.06, 0.98);
+    const hairCap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.126, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      hair
+    );
+    hairCap.position.set(0, 0.10, -0.01);
+    headPivot.add(neck, head, hairCap);
+    g.add(headPivot);
+    this.driverHead = headPivot;
+
+    // Articulated Arms reaching forward to grip steering wheel / handlebars!
+    const armsPivot = new THREE.Group();
+    armsPivot.position.set(0, -0.22, 0.02);
+    for (const sx of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.44, 8), shirt);
+      arm.rotation.x = Math.PI / 2 - 0.18;
+      arm.rotation.z = sx * -0.18;
+      arm.position.set(sx * 0.2, -0.02, 0.19);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.044, 8, 8), skin);
+      hand.position.set(sx * 0.16, -0.05, 0.38);
+      armsPivot.add(arm, hand);
+    }
+    g.add(armsPivot);
+    this.driverArmsPivot = armsPivot;
+
+    g.visible = false;
+    this.driverAvatar = g;
+    this.chassisGroup.add(g);
+  }
+
+  private buildDirtOverlay(): void {
+    const dc = document.createElement('canvas');
+    dc.width = 256;
+    dc.height = 128;
+    const ctx = dc.getContext('2d')!;
+    ctx.clearRect(0, 0, 256, 128);
+    for (let i = 0; i < 240; i++) {
+      const x = (i * 47 + (i % 7) * 19) % 256;
+      const y = 42 + ((i * 31) % 84);
+      const r = 4 + (i % 14);
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(94, 66, 36, 0.88)' : 'rgba(124, 94, 58, 0.72)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const dirtTex = new THREE.CanvasTexture(dc);
+    this.dirtMat = new THREE.MeshStandardMaterial({
+      map: dirtTex,
+      transparent: true,
+      opacity: 0,
+      roughness: 0.98,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    });
+    const dg = new THREE.Group();
+    const leftMud = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 0.68), this.dirtMat);
+    leftMud.rotation.y = Math.PI / 2;
+    leftMud.position.set(1.02, 0.62, 0);
+    const rightMud = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 0.68), this.dirtMat);
+    rightMud.rotation.y = -Math.PI / 2;
+    rightMud.position.set(-1.02, 0.62, 0);
+    const frontMud = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 0.56), this.dirtMat);
+    frontMud.position.set(0, 0.56, 2.38);
+    const rearMud = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 0.56), this.dirtMat);
+    rearMud.rotation.y = Math.PI;
+    rearMud.position.set(0, 0.56, -2.38);
+    dg.add(leftMud, rightMud, frontMud, rearMud);
+    this.dirtOverlayGroup = dg;
+    this.chassisGroup.add(dg);
   }
 
   public toggleCruise(): boolean {
@@ -544,6 +677,16 @@ export class VehicleController {
     this.taillightMaterials = [];
     this.windshieldMeshes = [];
 
+    // Position seated driver avatar cleanly at this vehicle's driver seat!
+    const [hx, hy, hz] = spec.hoodCamLocal;
+    if (this.driverAvatar) {
+      this.driverAvatar.position.set(hx, hy - 0.05, hz - (spec.isMoto ? 0.16 : 0.04));
+      this.driverAvatar.scale.setScalar(spec.isMoto ? 0.96 : 1.0);
+    }
+    if (this.dirtOverlayGroup) {
+      this.dirtOverlayGroup.scale.set(spec.isMoto ? 0.42 : 1.0, 1.0, spec.isMoto ? 0.44 : 1.0);
+    }
+
     // Update SpotLight & Volumetric Cone mounts + Contact Shadow scale to match this vehicle
     this.contactShadowMesh.scale.set(spec.isMoto ? 0.45 : 1.0, spec.isMoto ? 0.48 : 1.0, 1.0);
     this.spotLights.forEach((s, idx) => {
@@ -660,6 +803,38 @@ export class VehicleController {
     this.crashShake = 1.0;
   }
 
+  public triggerCarWashEffect(): void {
+    this.washFoamTimer = 2.4;
+    this.washFoamPoints.visible = true;
+  }
+
+  /**
+   * Manual Transmission Gear Shift (+1 Upshift / -1 Downshift) with authentic clunk & chassis jolt!
+   */
+  public shiftGear(delta: 1 | -1, audio?: AudioEngine): void {
+    const s = gameStore.getState();
+    if (s.settings.transmission !== 'manual') {
+      s.updateSettings({ transmission: 'manual' });
+      s.showToast('สลับเป็นเกียร์ธรรมดา (Manual)!', 'กด [Shift] เพิ่มเกียร์ · [Q] ลดเกียร์');
+    }
+    const next = THREE.MathUtils.clamp(this.currentGear + delta, -1, 5);
+    if (next === this.currentGear) return;
+    const isUpshift = next > this.currentGear;
+    this.currentGear = next;
+    this.shiftTimer = 0.21;
+    this.shiftJustEnded = true;
+    this.shiftEngageKick = isUpshift ? 0.95 : -0.8;
+    // Physical transmission jolt on suspension pitch!
+    this.pitchVel += isUpshift ? 0.52 : -0.44;
+    this.crashShake = Math.max(this.crashShake, 0.26);
+    if (!isUpshift && next >= 1) {
+      this.smoothRpm = Math.min(5650, this.smoothRpm + 1100); // crisp rev-match blip!
+    } else if (isUpshift) {
+      this.smoothRpm = Math.max(1150, this.smoothRpm - 1250);
+    }
+    audio?.playGearShift(isUpshift, true);
+  }
+
   /**
    * Animates both Cockpit AND Exterior Chase/Rearview-Mirror Ghost Hauntings cleanly!
    */
@@ -759,26 +934,49 @@ export class VehicleController {
     let vForward = this.velX * fwdX + this.velZ * fwdZ;
     let vLateral = this.velX * rightX + this.velZ * rightZ;
 
-    // 1. Automatic 5-Speed Gearbox Logic
+    // 1. Realistic 5-Speed Gearbox Logic (Auto OR Manual) with Mechanical Clunk Sound & Chassis Shift Jolt!
+    const isManual = state.settings.transmission === 'manual';
     if (this.shiftTimer > 0) {
       this.shiftTimer = Math.max(0, this.shiftTimer - dt);
-    }
-    if (vForward > 0.5) {
-      if (
-        this.currentGear < 5 &&
-        vForward > GEAR_SPEED_THRESHOLDS[this.currentGear] &&
-        throttle > 0
-      ) {
-        this.currentGear++;
-        this.shiftTimer = 0.16; // brief authentic torque pause during shift
-      } else if (
-        this.currentGear > 1 &&
-        vForward < GEAR_SPEED_THRESHOLDS[this.currentGear - 1] * 0.78
-      ) {
-        this.currentGear--;
+      if (this.shiftTimer === 0 && this.shiftJustEnded) {
+        this.shiftJustEnded = false;
+        // Clutch re-engagement torque kick -> realistic forward/backward snap!
+        this.pitchVel -= this.shiftEngageKick * 0.42;
       }
-    } else {
-      this.currentGear = 1;
+    }
+
+    if (!isManual) {
+      if (this.currentGear < 1) this.currentGear = 1;
+      if (vForward > 0.5) {
+        if (
+          this.currentGear < 5 &&
+          vForward > GEAR_SPEED_THRESHOLDS[this.currentGear] &&
+          throttle > 0 &&
+          this.shiftTimer <= 0
+        ) {
+          this.currentGear++;
+          this.shiftTimer = 0.22; // authentic clutch disengage pause!
+          this.shiftJustEnded = true;
+          this.shiftEngageKick = 0.72;
+          this.pitchVel += 0.36; // palpable nose-dip shift jolt!
+          this.crashShake = Math.max(this.crashShake, 0.18);
+          this.smoothRpm = Math.max(1350, this.smoothRpm - 1150);
+          audio?.playGearShift(true, false);
+        } else if (
+          this.currentGear > 1 &&
+          vForward < GEAR_SPEED_THRESHOLDS[this.currentGear - 1] * 0.78 &&
+          this.shiftTimer <= 0
+        ) {
+          this.currentGear--;
+          this.shiftTimer = 0.16;
+          this.shiftJustEnded = true;
+          this.shiftEngageKick = -0.45;
+          this.pitchVel -= 0.24;
+          audio?.playGearShift(false, false);
+        }
+      } else {
+        this.currentGear = 1;
+      }
     }
 
     // 2. Longitudinal Forces (Engine Torque, Aerodynamic Drag, Rolling Resistance, ABS Braking)
@@ -802,24 +1000,35 @@ export class VehicleController {
     }
 
     if (throttle > 0 && hasFuel) {
-      if (vForward < -0.6) {
+      if (isManual && this.currentGear === -1) {
+        // Manual Reverse gear: gas pedal drives backwards!
+        longAccel = -8.2;
+      } else if (isManual && this.currentGear === 0) {
+        // Manual Neutral: revs engine freely without moving!
+        longAccel = 0;
+      } else if (vForward < -0.6 && !isManual) {
         longAccel = spec.brakeForce;
         isBrakingVisual = true;
       } else {
-        const shiftFactor = this.shiftTimer > 0 ? 0.25 : 1.0;
-        const speedRatio = Math.max(0, vForward / effMaxSpeed);
-        const topSpeedTaper = Math.max(0, 1 - Math.pow(speedRatio, 2.2));
-        longAccel = effAccel * GEAR_TORQUE_MULT[this.currentGear] * shiftFactor * topSpeedTaper;
+        // Noticeable brief power-cut during shiftTimer so the gear shift feels physically real!
+        const shiftFactor = this.shiftTimer > 0 ? 0.06 : 1.0;
+        const gearIdx = Math.max(1, Math.min(5, this.currentGear));
+        const gearTop = isManual ? GEAR_SPEED_THRESHOLDS[gearIdx] * (hasTurbo ? 1.24 : 1.0) : effMaxSpeed;
+        const speedRatio = Math.max(0, vForward / Math.max(6, gearTop));
+        const topSpeedTaper = Math.max(0, 1 - Math.pow(speedRatio, isManual ? 3.2 : 2.2));
+        longAccel = effAccel * GEAR_TORQUE_MULT[gearIdx] * shiftFactor * topSpeedTaper;
       }
     } else if (this.cruiseActive && hasFuel) {
       const err = this.cruiseTargetMs - vForward;
       longAccel = THREE.MathUtils.clamp(err * 2.2, -6, effAccel * 0.55);
     } else if (brakeInput > 0) {
-      if (vForward > 0.5) {
-        longAccel = -spec.brakeForce;
-        isBrakingVisual = true;
+      if (vForward > 0.5 || isManual) {
+        if (Math.abs(vForward) > 0.25) {
+          longAccel = -Math.sign(vForward) * spec.brakeForce;
+          isBrakingVisual = true;
+        }
       } else if (hasFuel) {
-        longAccel = -7.2; // reverse gear
+        longAccel = -7.2; // auto reverse gear
       }
     }
 
@@ -841,14 +1050,27 @@ export class VehicleController {
 
     vForward = THREE.MathUtils.clamp(vForward, -8.5, effMaxSpeed);
 
-    // 3. Speed-Sensitive Steering + Return-to-Center Spring
+    // 3. Speed-Sensitive Steering + Return-to-Center Spring + User Steering Sensitivity!
+    const sensMult = THREE.MathUtils.clamp(state.settings.steerSensitivity ?? 1.0, 0.55, 1.5);
     const speedFactor = THREE.MathUtils.clamp(Math.abs(vForward) / spec.maxSpeedMs, 0, 1);
     const maxSteer = THREE.MathUtils.lerp(0.56, 0.17, Math.pow(speedFactor, 0.72));
     const targetSteer = steerInput * maxSteer;
-    const steerSpeed = steerInput !== 0 ? 6.5 : 8.5 + Math.abs(vForward) * 0.25; // auto-centers faster at speed
+    const steerSpeed = (steerInput !== 0 ? 6.5 * sensMult : 8.5 + Math.abs(vForward) * 0.25);
     this.steerAngle = THREE.MathUtils.lerp(this.steerAngle, targetSteer, Math.min(1, dt * steerSpeed));
 
-    // 4. Yaw Dynamics + Lateral Tire Grip (gives realistic cornering weight & handbrake drift!)
+    // Turbo Blow-Off Valve ("Pssshhh!") when lifting off throttle at high RPM!
+    if (this.blowOffCooldown > 0) this.blowOffCooldown -= dt;
+    if (hasTurbo && this.prevThrottleHigh && throttle === 0 && this.smoothRpm > 3600 && this.blowOffCooldown <= 0) {
+      this.blowOffCooldown = 1.8;
+      audio?.playTurboBlowOff();
+    }
+    this.prevThrottleHigh = throttle > 0.5;
+
+    // 4. Surface-Aware Yaw Dynamics & Lateral Grip (Dry Asphalt vs. Dirt Gravel vs. Wet Rain!)
+    const roadXNow = getRoadCenterX(this.root.position.z);
+    const onDirtTrail = Math.abs(this.root.position.x - roadXNow) > 8.5 && this.root.position.z > 240;
+    const surfaceGripMult = state.weather === 'rain' ? 0.74 : onDirtTrail ? 0.66 : 1.0;
+
     const targetYawRate =
       Math.abs(vForward) > 0.1
         ? (vForward / spec.wheelbase) * Math.tan(this.steerAngle) * (handbrake ? 1.38 : 1.0)
@@ -856,8 +1078,8 @@ export class VehicleController {
     this.yawRate = THREE.MathUtils.lerp(this.yawRate, targetYawRate, Math.min(1, dt * (handbrake ? 5.5 : 10.5)));
     this.root.rotation.y += this.yawRate * dt;
 
-    // Lateral friction (low when handbrake pulled -> smooth drift!)
-    const latGrip = handbrake ? 1.9 : spec.grip;
+    // Lateral friction (low when handbrake pulled, raining, or on dirt trails -> realistic slide!)
+    const latGrip = (handbrake ? 1.9 : spec.grip) * surfaceGripMult;
     vLateral = THREE.MathUtils.lerp(vLateral, 0, Math.min(1, dt * latGrip));
 
     // Exhilarating Mountain/Coastal Drift Scoring! Hold a smooth slide (>28 km/h) -> banks into Baht & XP!
@@ -1024,11 +1246,55 @@ export class VehicleController {
     this.chassisGroup.rotation.x = -this.smoothTerrainPitch + this.bodyPitch;
     this.chassisGroup.rotation.z = this.bodyRoll;
 
-    // Show & animate 3D Cockpit Steering Wheel + Physics-Swinging Thai Marigold Garland!
+    // Animate Car Wash Foam Cloud when active
+    if (this.washFoamTimer > 0) {
+      this.washFoamTimer -= dt;
+      this.washFoamPoints.rotation.y += dt * 1.8;
+      this.washFoamPoints.position.y = Math.sin(this.washFoamTimer * 8) * 0.12;
+      (this.washFoamPoints.material as THREE.PointsMaterial).opacity = Math.min(0.85, this.washFoamTimer * 0.5);
+      if (this.washFoamTimer <= 0) this.washFoamPoints.visible = false;
+    }
+
+    // Show & animate 3D Cockpit Steering Wheel + Garland + Collectible Dashboard Ornament + Night Ambient Glow!
     const showCockpit = isDriving && state.cameraMode === 'hood' && state.activeModal !== 'garage';
+
+    // Visible Seated 3D Player Driver sitting & steering inside the vehicle in ALL 3rd-person/Chase views!
+    if (this.driverAvatar) {
+      this.driverAvatar.visible = isDriving && !showCockpit;
+      if (this.driverAvatar.visible) {
+        this.driverArmsPivot.rotation.z = -this.steerAngle * 0.72;
+        this.driverHead.rotation.y = this.steerAngle * 0.55;
+      }
+    }
+
+    // Visible 3D Mud & Dust Overlay Splatters scaled dynamically by dirtLevel (0..100)!
+    if (this.dirtMat) {
+      const dirtNorm = THREE.MathUtils.clamp((state.dirtLevel - 10) / 90, 0, 1);
+      this.dirtMat.opacity = dirtNorm * 0.88;
+      this.dirtOverlayGroup.visible = dirtNorm > 0.02;
+    }
+
+    // Accumulate vehicle dirt naturally while driving (faster in rain or off-road dirt!)
+    if (isDriving && Math.abs(vForward) > 2.0) {
+      const rate = onDirtTrail ? 3.2 : state.weather === 'rain' ? 1.8 : 0.34;
+      this.dirtAccumTick += rate * dt;
+      if (this.dirtAccumTick >= 1.0) {
+        const whole = Math.floor(this.dirtAccumTick);
+        this.dirtAccumTick -= whole;
+        state.addDirt(whole);
+      }
+    }
     if (this.cockpitRig) {
       this.cockpitRig.group.visible = showCockpit;
       if (showCockpit) {
+        const activeOrn = state.dashboardOrnament;
+        for (const [k, mesh] of Object.entries(this.cockpitRig.ornaments)) {
+          if (mesh) mesh.visible = k === activeOrn;
+        }
+        if (this.cockpitRig.ambientStripMat) {
+          const isDark = state.timeHours >= 18.2 || state.timeHours <= 6.0;
+          this.cockpitRig.ambientStripMat.opacity = isDark ? 0.65 : 0.0;
+        }
         if (this.cockpitRig.isMoto) {
           this.cockpitRig.steeringPivot.rotation.y = this.steerAngle * 0.65;
         } else {
@@ -1070,23 +1336,31 @@ export class VehicleController {
       // Balanced fuel burn (-35% vs before; turbo drinks slightly more!)
       const fuelBurn = (0.025 + Math.abs(throttle) * (state.custom.turboBoost ? 0.12 : 0.095)) * dt;
 
-      const gearLabel =
-        vForward < -0.25
+      const gearLabel = isManual
+        ? this.currentGear === -1
           ? 'R'
-          : Math.abs(vForward) < 0.25 && throttle === 0
+          : this.currentGear === 0
           ? 'N'
-          : `D${this.currentGear}`;
+          : `M${this.currentGear}`
+        : vForward < -0.25
+        ? 'R'
+        : Math.abs(vForward) < 0.25 && throttle === 0
+        ? 'N'
+        : `D${this.currentGear}`;
 
-      const gMin = GEAR_SPEED_THRESHOLDS[this.currentGear - 1] * 0.65;
-      const gMax = GEAR_SPEED_THRESHOLDS[this.currentGear];
+      const safeG = Math.max(1, Math.min(5, this.currentGear));
+      const gMin = GEAR_SPEED_THRESHOLDS[safeG - 1] * 0.65;
+      const gMax = GEAR_SPEED_THRESHOLDS[safeG];
       const gearFrac = THREE.MathUtils.clamp((Math.abs(vForward) - gMin) / Math.max(1, gMax - gMin), 0, 1);
       const targetRpm =
-        vForward < -0.2
+        isManual && this.currentGear === 0
+          ? 850 + throttle * 4600
+          : vForward < -0.2 || (isManual && this.currentGear === -1)
           ? 1200 + Math.abs(vForward) * 260
           : this.shiftTimer > 0
-          ? 2100
-          : 820 + gearFrac * 4300 + throttle * 450;
-      this.smoothRpm = THREE.MathUtils.lerp(this.smoothRpm, targetRpm, Math.min(1, dt * 9));
+          ? Math.max(1300, this.smoothRpm * 0.72)
+          : 820 + gearFrac * 4350 + throttle * 480;
+      this.smoothRpm = THREE.MathUtils.lerp(this.smoothRpm, targetRpm, Math.min(1, dt * 10));
 
       const headingDeg = (THREE.MathUtils.radToDeg(Math.atan2(nFwdX, nFwdZ)) + 360) % 360;
       const zone = getZoneAt(this.root.position.x, this.root.position.z);

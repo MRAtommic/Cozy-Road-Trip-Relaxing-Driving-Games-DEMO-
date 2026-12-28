@@ -18,11 +18,21 @@ export class CampSystem {
   private flameMesh: THREE.Mesh;
   private fireLight: THREE.PointLight;
   private grillMeatGroup = new THREE.Group();
-  private grillMeatMat: THREE.MeshStandardMaterial;
+  private grillMeatPieces: THREE.Mesh[] = [];
+  private sideAMat!: THREE.MeshStandardMaterial;
+  private sideBMat!: THREE.MeshStandardMaterial;
+  private sideEdgeMat!: THREE.MeshStandardMaterial;
+  private tongsGroup = new THREE.Group();
+  private tongsUpper!: THREE.Mesh;
+  private tongsLower!: THREE.Mesh;
+  private spiceParticles: THREE.Points;
+  private spiceTimer = 0;
   private grillingActive = false;
+  private flipAnimProgress = 1; // 0..1 when actively flipping 180 deg!
+  private currentFlipTurns = 0;
   private rawMeatColor = new THREE.Color(0xc4483a);
-  private cookedMeatColor = new THREE.Color(0x6e3a1c);
-  private charredMeatColor = new THREE.Color(0x261710);
+  private cookedMeatColor = new THREE.Color(0x7c431e);
+  private charredMeatColor = new THREE.Color(0x21140e);
 
   constructor(scene: THREE.Scene) {
     this.group.visible = false;
@@ -117,21 +127,66 @@ export class CampSystem {
       fireGroup.add(bar);
     }
 
-    // Live 3D Sizzling Meat Pieces directly on the BBQ Grate!
-    this.grillMeatMat = new THREE.MeshStandardMaterial({ color: 0xc4483a, roughness: 0.42 });
+    // Live 3D Dual-Sided Sizzling Meat Cuts directly on the BBQ Grate (Top & Bottom brown independently!)
+    this.sideAMat = new THREE.MeshStandardMaterial({ color: 0xc4483a, roughness: 0.44 });
+    this.sideBMat = new THREE.MeshStandardMaterial({ color: 0xc4483a, roughness: 0.44 });
+    this.sideEdgeMat = new THREE.MeshStandardMaterial({ color: 0x9c3d30, roughness: 0.52 });
     const cutOffsets: Array<[number, number, number, number]> = [
       [-0.2, 0.02, 0.32, 0.22],
       [0.16, -0.06, 0.26, 0.2],
       [0.02, 0.18, 0.22, 0.16],
     ];
     for (const [mx, mz, sx, sz] of cutOffsets) {
-      const meat = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.055, sz), this.grillMeatMat);
-      meat.position.set(mx, 0.535, mz);
+      // Box faces: [+x, -x, +y (Side A Top), -y (Side B Bottom), +z, -z]
+      const meat = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.055, sz), [
+        this.sideEdgeMat,
+        this.sideEdgeMat,
+        this.sideAMat,
+        this.sideBMat,
+        this.sideEdgeMat,
+        this.sideEdgeMat,
+      ]);
+      meat.position.set(mx, 0, mz);
       meat.rotation.y = mx * 1.4;
       this.grillMeatGroup.add(meat);
+      this.grillMeatPieces.push(meat);
     }
+    this.grillMeatGroup.position.set(0, 0.54, 0);
     this.grillMeatGroup.visible = false;
     fireGroup.add(this.grillMeatGroup);
+
+    // Articulated 3D Stainless-Steel BBQ Tongs (คีบปิ้งย่าง 3 มิติ — พุ่งลงหนีบแล้วยกพลิกเนื้อ 180°!)
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xd4dade, metalness: 0.9, roughness: 0.2 });
+    const gripMat = new THREE.MeshStandardMaterial({ color: 0xc85a32, roughness: 0.55 });
+    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.04, 8), gripMat);
+    hinge.position.set(0, 0, 0.36);
+    hinge.rotation.z = Math.PI / 2;
+    this.tongsUpper = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.014, 0.44), steelMat);
+    this.tongsUpper.position.set(0, 0.045, 0.16);
+    this.tongsUpper.rotation.x = 0.12;
+    this.tongsLower = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.014, 0.44), steelMat);
+    this.tongsLower.position.set(0, -0.045, 0.16);
+    this.tongsLower.rotation.x = -0.12;
+    this.tongsGroup.add(hinge, this.tongsUpper, this.tongsLower);
+    this.tongsGroup.position.set(0.32, 0.88, 0.38);
+    this.tongsGroup.visible = false;
+    fireGroup.add(this.tongsGroup);
+
+    // Seasoning Sprinkle Particles (โรยพริกไทย/เกลือ/สมุนไพร!)
+    const spPos = new Float32Array(28 * 3);
+    for (let i = 0; i < 28; i++) {
+      spPos[i * 3] = (Math.random() - 0.5) * 0.55;
+      spPos[i * 3 + 1] = 0.55 + Math.random() * 0.4;
+      spPos[i * 3 + 2] = (Math.random() - 0.5) * 0.45;
+    }
+    const spGeo = new THREE.BufferGeometry();
+    spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
+    this.spiceParticles = new THREE.Points(
+      spGeo,
+      new THREE.PointsMaterial({ color: 0xf4d37e, size: 0.045, transparent: true, opacity: 0.9 })
+    );
+    this.spiceParticles.visible = false;
+    fireGroup.add(this.spiceParticles);
 
     // Classic Camp Drip Kettle resting beside the stones
     const kettle = new THREE.Mesh(
@@ -176,16 +231,51 @@ export class CampSystem {
     }
   }
 
-  public setGrillingVisual(active: boolean, rawHex = 0xc4483a, progress = 0): void {
+  private applyCookColor(mat: THREE.MeshStandardMaterial, prog: number): void {
+    const p = THREE.MathUtils.clamp(prog, 0, 1);
+    if (p <= 0.72) {
+      mat.color.copy(this.rawMeatColor).lerp(this.cookedMeatColor, p / 0.72);
+    } else {
+      mat.color.copy(this.cookedMeatColor).lerp(this.charredMeatColor, (p - 0.72) / 0.28);
+    }
+  }
+
+  public setGrillingVisual(
+    active: boolean,
+    rawHex = 0xc4483a,
+    sideAProg = 0,
+    sideBProg = 0
+  ): void {
     this.grillingActive = active;
     this.grillMeatGroup.visible = active;
-    if (!active) return;
-    this.rawMeatColor.setHex(rawHex);
-    if (progress <= 0.72) {
-      this.grillMeatMat.color.copy(this.rawMeatColor).lerp(this.cookedMeatColor, progress / 0.72);
-    } else {
-      this.grillMeatMat.color.copy(this.cookedMeatColor).lerp(this.charredMeatColor, (progress - 0.72) / 0.28);
+    this.tongsGroup.visible = active;
+    if (!active) {
+      this.flipAnimProgress = 1;
+      this.currentFlipTurns = 0;
+      this.grillMeatGroup.rotation.x = 0;
+      this.grillMeatGroup.position.y = 0.54;
+      this.spiceParticles.visible = false;
+      return;
     }
+    this.rawMeatColor.setHex(rawHex);
+    this.applyCookColor(this.sideAMat, sideAProg);
+    this.applyCookColor(this.sideBMat, sideBProg);
+    this.applyCookColor(this.sideEdgeMat, Math.max(sideAProg, sideBProg) * 0.85);
+  }
+
+  /**
+   * Triggers the tactile 3D BBQ Tongs swoop -> pinch -> lift -> 180-degree mid-air meat flip!
+   */
+  public triggerFlipMeat(): void {
+    if (!this.grillingActive) return;
+    this.flipAnimProgress = 0;
+    this.currentFlipTurns++;
+  }
+
+  public triggerSeasoning(): void {
+    if (!this.grillingActive) return;
+    this.spiceTimer = 0.85;
+    this.spiceParticles.visible = true;
   }
 
   public pitchAt(origin: THREE.Vector3, forwardYaw: number): void {
@@ -212,14 +302,57 @@ export class CampSystem {
     this.spot = null;
   }
 
-  public update(elapsed: number): void {
+  public update(elapsed: number, dt = 0.016): void {
     if (!this.isPitched) return;
-    const boost = this.grillingActive ? 1.25 : 1.0;
+    const isFlipping = this.flipAnimProgress < 1;
+    const boost = this.grillingActive ? (isFlipping ? 1.55 : 1.25) : 1.0;
     const flicker = (0.88 + Math.sin(elapsed * 11) * 0.12 + Math.cos(elapsed * 17) * 0.06) * boost;
     this.flameMesh.scale.set(0.95 + Math.sin(elapsed * 9) * 0.08, flicker, 0.95);
     this.fireLight.intensity = 2.8 + flicker * 1.2;
+
     if (this.grillingActive) {
-      this.grillMeatGroup.position.y = Math.sin(elapsed * 22) * 0.008;
+      if (isFlipping) {
+        this.flipAnimProgress = Math.min(1, this.flipAnimProgress + dt * 2.15);
+        const t = this.flipAnimProgress;
+        const lift = Math.sin(t * Math.PI) * 0.42;
+        const prevAngle = (this.currentFlipTurns - 1) * Math.PI;
+        const rotX = prevAngle + THREE.MathUtils.smoothstep(t, 0.18, 0.84) * Math.PI;
+
+        // Meat lifts smoothly & flips 180 deg in mid-air!
+        this.grillMeatGroup.position.y = 0.54 + lift;
+        this.grillMeatGroup.rotation.x = rotX;
+        for (const p of this.grillMeatPieces) {
+          p.rotation.z = Math.sin(t * Math.PI) * 0.22;
+        }
+
+        // 3D Stainless Tongs swoop in, pinch shut around the meat, twist & release!
+        const pinch = Math.sin(t * Math.PI);
+        this.tongsGroup.position.set(
+          THREE.MathUtils.lerp(0.32, 0.04, pinch),
+          0.56 + lift + 0.08 * (1 - pinch),
+          THREE.MathUtils.lerp(0.38, 0.12, pinch)
+        );
+        this.tongsGroup.rotation.z = Math.sin(t * Math.PI) * 1.35;
+        this.tongsUpper.rotation.x = THREE.MathUtils.lerp(0.14, 0.02, pinch);
+        this.tongsLower.rotation.x = THREE.MathUtils.lerp(-0.14, -0.02, pinch);
+      } else {
+        this.grillMeatGroup.position.y = 0.54 + Math.sin(elapsed * 22) * 0.007;
+        this.grillMeatGroup.rotation.x = this.currentFlipTurns * Math.PI;
+        // Hover tongs ready beside the grate
+        this.tongsGroup.position.set(0.30, 0.84 + Math.sin(elapsed * 2.5) * 0.03, 0.36);
+        this.tongsGroup.rotation.z = -0.15;
+        this.tongsUpper.rotation.x = 0.14;
+        this.tongsLower.rotation.x = -0.14;
+      }
+
+      if (this.spiceTimer > 0) {
+        this.spiceTimer -= dt;
+        this.spiceParticles.position.y = -0.35 * (1 - Math.max(0, this.spiceTimer) / 0.85);
+        if (this.spiceTimer <= 0) {
+          this.spiceParticles.visible = false;
+          this.spiceParticles.position.y = 0;
+        }
+      }
     }
   }
 }

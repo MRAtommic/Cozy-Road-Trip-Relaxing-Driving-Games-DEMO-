@@ -19,6 +19,7 @@ import { ScenicStarManager } from './world/ScenicStars';
 import { SpeedTrapManager } from './world/SpeedTraps';
 import { buildScenicWonders } from './world/ScenicWonders';
 import { GhostCallbacks, ThaiGhostManager } from './world/ThaiGhostSystem';
+import { PoliceCallbacks, ThaiPoliceSystem } from './world/PoliceSystem';
 import { NPCManager } from './entities/NPCManager';
 import { VehicleController } from './entities/VehicleController';
 import { PlayerController } from './entities/PlayerController';
@@ -109,6 +110,62 @@ const speedTraps = new SpeedTrapManager(scene);
 const scenicWonders = buildScenicWonders(openWorld.hotspots);
 scene.add(scenicWonders.group);
 const ghostManager = new ThaiGhostManager(scene);
+const policeSystem = new ThaiPoliceSystem(scene);
+
+const policeCallbacks: PoliceCallbacks = {
+  onInspectionStart: (label) => {
+    gameStore.getState().setDialogue({
+      name: 'ร.ต.อ. สมชาย · ตำรวจทางหลวง',
+      role: label,
+      text: 'สวัสดีครับ ขอตรวจสอบใบขับขี่และตรวจสภาพรถสักครู่นะครับ... (กำลังตรวจเช็ก)',
+    });
+  },
+  onInspectionPass: (label) => {
+    audio.playReward();
+    gameStore.getState().setDialogue({
+      name: 'ร.ต.อ. สมชาย · ตำรวจทางหลวง',
+      role: `${label} · ผ่านการตรวจ`,
+      text: 'เอกสารครบถ้วน รถเรียบร้อยดีมากครับ! ขอบคุณที่ให้ความร่วมมือ เดินทางปลอดภัยนะครับ เชิญผ่านได้เลยครับ!',
+    });
+    gameStore.getState().grantBonus(100, 'ผ่านด่านตรวจเรียบร้อย (+฿100)', 'พลเมืองดีมีวินัยจราจร · +40 XP');
+    gameStore.getState().addXp(40);
+    window.setTimeout(() => {
+      if (gameStore.getState().activeDialogue?.name.includes('ตำรวจทางหลวง')) {
+        gameStore.getState().setDialogue(null);
+      }
+    }, 3400);
+  },
+  onChaseStart: (reason) => {
+    gameStore.getState().setDialogue(null);
+    gameStore.getState().showBanner(
+      'ตำรวจทางหลวงไล่ล่า!!',
+      'ไซเรนดังสนั่น!',
+      `${reason} · เร่งหนีให้พ้นระยะไล่ล่า!`
+    );
+  },
+  onChaseEscaped: () => {
+    audio.playStarCollect();
+    gameStore.getState().showBanner(
+      'สลัดตำรวจหลุดแล้ว!',
+      'หนีพ้นการไล่ล่า!',
+      'คุณขับรถหนีพ้นสายตาตำรวจทางหลวงแล้ว · ต่อไปขับระวังด่านด้วยนะ!'
+    );
+  },
+  onChaseCaught: (reason) => {
+    gameStore.getState().issuePoliceFine(400, `โดนตำรวจทางหลวงสกัดจับ (${reason}) · ชำระค่าปรับ ฿400`);
+  },
+  onAlertUpdate: (alert) => {
+    const cur = gameStore.getState().policeAlert;
+    const changed =
+      (!!cur !== !!alert) ||
+      (cur &&
+        alert &&
+        (cur.mode !== alert.mode ||
+          cur.distanceM !== alert.distanceM ||
+          cur.escapePct !== alert.escapePct));
+    if (changed) gameStore.getState().setPoliceAlert(alert);
+  },
+};
 
 const ghostCallbacks: GhostCallbacks = {
   onStartEvent: (kind) => {
@@ -283,9 +340,11 @@ const handleToggleHazard = () => {
 
 hud.setRadioCallbacks(handleToggleRadio, handleNextRadio);
 hud.setCampGrillCallbacks(
-  (active, rawHex, progress) => camp.setGrillingVisual(active, rawHex, progress),
+  (active, rawHex, sideA, sideB) => camp.setGrillingVisual(active, rawHex, sideA, sideB),
   () => audio.playSizzle(),
-  () => audio.playGuitarStrum()
+  () => audio.playGuitarStrum(),
+  () => camp.triggerFlipMeat(),
+  () => camp.triggerSeasoning()
 );
 hud.setDriveAssistCallbacks(handleToggleCruise, handleToggleHazard, () => audio.playStarCollect());
 hud.setTestJumpscareCallback(() => {
@@ -293,6 +352,23 @@ hud.setTestJumpscareCallback(() => {
   hud.triggerJumpscare();
   vehicle.triggerJumpscareShake();
 });
+hud.setPoliceAndWashCallbacks(
+  () => {
+    const chased = policeSystem.triggerHitAndRunRoll(vehicle.root.position, policeCallbacks);
+    if (!chased) {
+      gameStore
+        .getState()
+        .showToast('คุณรีบขับหนีออกมาได้หวุดหวิด!', 'รอบนี้ไม่มีคนแจ้ง 191... รอดตัวไป (โอกาส 50%)');
+    }
+  },
+  (delta) => vehicle.shiftGear(delta, audio),
+  () => audio.playCarWashSpray(),
+  () => audio.playSpongeScrub(),
+  () => {
+    vehicle.triggerCarWashEffect();
+    audio.playReward();
+  }
+);
 touchControls.setRadioCallbacks(handleToggleRadio, handleNextRadio);
 
 // Rising 3D Golden Thai Sky Lanterns (released from Temple courtyard!)
@@ -404,6 +480,16 @@ input.onKeyDown((code) => {
     return;
   }
 
+  if (code === 'Space' && s.activeModal === 'cook') {
+    hud.triggerFlipIfGrilling();
+    return;
+  }
+
+  if (code === 'F2') {
+    s.toggleCinematicHud();
+    return;
+  }
+
   // Ignore movement/action shortcuts while a modal is open
   if (s.activeModal !== 'none') return;
 
@@ -512,6 +598,20 @@ input.onKeyDown((code) => {
     if (gameStore.getState().wipersOn) {
       ghostManager.banish('wiper', ghostCallbacks);
     }
+    return;
+  }
+
+  if (code === 'KeyQ' && s.controlMode === 'driving' && s.settings.transmission === 'manual') {
+    vehicle.shiftGear(-1, audio);
+    return;
+  }
+
+  if (
+    (code === 'ShiftLeft' || code === 'ShiftRight') &&
+    s.controlMode === 'driving' &&
+    s.settings.transmission === 'manual'
+  ) {
+    vehicle.shiftGear(1, audio);
     return;
   }
 
@@ -642,7 +742,7 @@ function animate(): void {
   scenicWonders.update(elapsed);
   worldProps.update(elapsed, isNight);
   volumetric.update(elapsed, environment.daylight, environment.golden, environment.sunPos);
-  camp.update(elapsed);
+  camp.update(elapsed, dt);
   if (vehicle.updateHazardBlink(dt) && state.controlMode === 'driving') {
     audio.playHazardTick();
   }
@@ -818,6 +918,17 @@ function animate(): void {
     const inCockpitNow = isDriving && liveState.cameraMode === 'hood' && liveState.activeModal === 'none';
     vehicle.updateGhostVisuals(elapsed, ghostVis.backseatVisible, ghostVis.crawlerProgress, inCockpitNow);
     hud.setGhostChill(ghostManager.activeKind !== 'none');
+
+    // Realistic Thai Highway Police Checkpoints, Inspection & Live Pursuit Chase!
+    policeSystem.update(
+      dt,
+      elapsed,
+      isDriving && liveState.activeModal === 'none',
+      vehicle.root.position,
+      liveState.speedKmh,
+      policeCallbacks
+    );
+    audio.updateSiren(policeSystem.chaseActive && liveState.activeModal === 'none', elapsed);
     // Gentle Organic Tropical Auto-Weather Cycle (~3.5 min per shift -> brings Rain -> Post-Rain Rainbow naturally!)
     autoWeatherTimer += dt;
     if (autoWeatherTimer > 210) {

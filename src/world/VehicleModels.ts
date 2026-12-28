@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { VehicleCustomConfig, VehicleId } from '../state/gameStore';
+import { DashboardOrnament, VehicleCustomConfig, VehicleId } from '../state/gameStore';
 import { getInteriorPBRSet } from '../graphics/InteriorPBR';
 import { buildThaiGhostMesh } from './ThaiGhostSystem';
 import { displaceRockGeometry } from '../graphics/Noise';
@@ -307,6 +307,8 @@ export interface CockpitRig {
   garlandPivot: THREE.Group | null;
   backseatGhost: THREE.Group | null;
   windshieldGhost: THREE.Group | null;
+  ornaments: Partial<Record<DashboardOrnament, THREE.Group>>;
+  ambientStripMat: THREE.MeshBasicMaterial | null;
   phoneScreenMesh: THREE.Mesh;
   radioScreenMesh: THREE.Mesh | null;
   radioCanvas: HTMLCanvasElement | null;
@@ -660,6 +662,8 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
       garlandPivot: null,
       backseatGhost: null,
       windshieldGhost: null,
+      ornaments: {},
+      ambientStripMat: null,
       phoneScreenMesh,
       radioScreenMesh: null,
       radioCanvas: null,
@@ -1268,6 +1272,78 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   windshieldGhost.visible = false;
   group.add(windshieldGhost);
 
+  // 6. Collectible 3D Dashboard Ornaments sitting on passenger dash shelf + Warm Night Ambient Light Strip!
+  const ornaments: Partial<Record<DashboardOrnament, THREE.Group>> = {};
+  const ornAnchor = new THREE.Group();
+  ornAnchor.position.set(0.76, -0.264, 0.56);
+  group.add(ornAnchor);
+
+  // 6a) Golden Thai Lucky Cat (แมวกวักนำโชคสีทอง!)
+  const maneki = new THREE.Group();
+  const goldCatMat = new THREE.MeshStandardMaterial({ color: 0xebb636, metalness: 0.72, roughness: 0.28 });
+  const redCollar = new THREE.MeshStandardMaterial({ color: 0xc2222b, roughness: 0.5 });
+  const catBody = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.048, 12), goldCatMat);
+  catBody.position.y = 0.024;
+  const catHead = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), goldCatMat);
+  catHead.position.y = 0.056;
+  const catCol = new THREE.Mesh(new THREE.TorusGeometry(0.021, 0.004, 6, 12), redCollar);
+  catCol.rotation.x = Math.PI / 2;
+  catCol.position.y = 0.042;
+  const catPaw = new THREE.Mesh(new THREE.CapsuleGeometry(0.006, 0.022, 4, 6), goldCatMat);
+  catPaw.position.set(-0.024, 0.054, -0.008);
+  catPaw.rotation.z = 0.35;
+  maneki.add(catBody, catHead, catCol, catPaw);
+  ornAnchor.add(maneki);
+  ornaments.maneki = maneki;
+
+  // 6b) Mini Red-White Coastal Lighthouse
+  const miniLh = new THREE.Group();
+  const lhW = new THREE.MeshStandardMaterial({ color: 0xf4eee2, roughness: 0.5 });
+  const lhR = new THREE.MeshStandardMaterial({ color: 0xc23e2b, roughness: 0.5 });
+  const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.022, 0.035, 10), lhW);
+  seg1.position.y = 0.018;
+  const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.015, 0.032, 10), lhR);
+  seg2.position.y = 0.051;
+  const segTop = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffe49c }));
+  segTop.position.y = 0.074;
+  miniLh.add(seg1, seg2, segTop);
+  miniLh.visible = false;
+  ornAnchor.add(miniLh);
+  ornaments.lighthouse = miniLh;
+
+  // 6c) Golden Sea Conch Shell
+  const miniShell = new THREE.Group();
+  const shMesh = new THREE.Mesh(
+    new THREE.ConeGeometry(0.026, 0.068, 8),
+    new THREE.MeshStandardMaterial({ color: 0xf4c892, roughness: 0.35, metalness: 0.25 })
+  );
+  shMesh.rotation.z = Math.PI / 2.2;
+  shMesh.position.y = 0.022;
+  miniShell.add(shMesh);
+  miniShell.visible = false;
+  ornAnchor.add(miniShell);
+  ornaments.shell = miniShell;
+
+  // 6d) Doi Mok Ceramic Coffee Mug
+  const miniMug = new THREE.Group();
+  const mugCup = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.022, 0.018, 0.048, 12),
+    new THREE.MeshStandardMaterial({ color: 0x2c4a3e, roughness: 0.35 })
+  );
+  mugCup.position.y = 0.024;
+  const mugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.003, 6, 10), mugCup.material);
+  mugHandle.position.set(0.022, 0.024, 0);
+  miniMug.add(mugCup, mugHandle);
+  miniMug.visible = false;
+  ornAnchor.add(miniMug);
+  ornaments.mug = miniMug;
+
+  // Warm Cozy Night Ambient Dashboard Light Strip (glows softly at dusk/night!)
+  const ambientStripMat = new THREE.MeshBasicMaterial({ color: 0xffa84c, transparent: true, opacity: 0.0 });
+  const ambientStrip = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.008, 0.008), ambientStripMat);
+  ambientStrip.position.set(0.28, -0.34, 0.425);
+  group.add(ambientStrip);
+
   return {
     group,
     steeringPivot,
@@ -1275,6 +1351,8 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     garlandPivot,
     backseatGhost,
     windshieldGhost,
+    ornaments,
+    ambientStripMat,
     phoneScreenMesh,
     radioScreenMesh,
     radioCanvas,

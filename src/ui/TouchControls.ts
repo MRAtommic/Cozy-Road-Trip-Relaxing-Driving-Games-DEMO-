@@ -20,6 +20,8 @@ export class TouchControls {
 
   // Driving mode elements
   private driveLayer!: HTMLElement;
+  private btnDriveAct!: HTMLButtonElement;
+  private gearPairEl!: HTMLElement;
 
   // Top-right compact utility bar + collapsible menu drawer (Zero clutter!)
   private btnView!: HTMLButtonElement;
@@ -76,6 +78,7 @@ export class TouchControls {
           <button class="t-pill" id="t-bag">กระเป๋า</button>
           <button class="t-pill" id="t-photo">ถ่ายรูป</button>
           <button class="t-pill" id="t-garage">แต่งรถ</button>
+          <button class="t-pill" id="t-cine">ซ่อนจอ</button>
           <button class="t-pill" id="t-fs">เต็มจอ</button>
           <button class="t-pill" id="t-set">ตั้งค่า</button>
         </div>
@@ -92,13 +95,20 @@ export class TouchControls {
         </div>
       </div>
 
-      <!-- Driving Touch Layer: Left Steer Buttons + Right Pedals & Exit -->
+      <!-- Driving Touch Layer: Left Steer Buttons + Manual Gear Paddles + Right Pedals & Exit -->
       <div class="touch-drive-layer hidden" id="touch-drive">
-        <div class="touch-steer-pair">
-          <button class="t-steer-btn" id="t-left" aria-label="เลี้ยวซ้าย">◀</button>
-          <button class="t-steer-btn" id="t-right" aria-label="เลี้ยวขวา">▶</button>
+        <div class="touch-steer-wrap">
+          <div class="touch-gear-pair hidden" id="t-gear-pair">
+            <button class="t-gear-btn" id="t-gear-down">เกียร์ -</button>
+            <button class="t-gear-btn" id="t-gear-up">เกียร์ +</button>
+          </div>
+          <div class="touch-steer-pair">
+            <button class="t-steer-btn" id="t-left" aria-label="เลี้ยวซ้าย">◀</button>
+            <button class="t-steer-btn" id="t-right" aria-label="เลี้ยวขวา">▶</button>
+          </div>
         </div>
         <div class="touch-pedals-col">
+          <button class="t-action-btn hidden" id="t-drive-act" style="padding:9px 14px; font-size:12.5px;">โต้ตอบ</button>
           <div style="display:flex; gap:8px;">
             <button class="t-exit-btn" id="t-horn" style="background:rgba(200,90,50,0.85); border-color:#f4d37e;">แตร</button>
             <button class="t-exit-btn" id="t-exit">ลงรถ</button>
@@ -119,6 +129,8 @@ export class TouchControls {
     this.joyKnob = wrap.querySelector('#joy-knob')!;
     this.btnInteract = wrap.querySelector('#t-interact')!;
     this.btnEnterCar = wrap.querySelector('#t-enter')!;
+    this.btnDriveAct = wrap.querySelector('#t-drive-act')!;
+    this.gearPairEl = wrap.querySelector('#t-gear-pair')!;
     this.btnView = wrap.querySelector('#t-view')!;
     this.btnRadio = wrap.querySelector('#t-radio')!;
     this.btnRadioNext = wrap.querySelector('#t-radio-next')!;
@@ -254,12 +266,16 @@ export class TouchControls {
     tap('#t-bag', () => this.input.triggerKey('KeyI'), true);
     tap('#t-photo', () => this.input.triggerKey('KeyP'), true);
     tap('#t-garage', () => this.input.triggerKey('KeyU'), true);
+    tap('#t-cine', () => this.input.triggerKey('F2'), true);
     tap('#t-fs', () => toggleFullscreenMode(), true);
     tap('#t-set', () => this.input.triggerKey('KeyO'), true);
     tap('#t-interact', () => this.input.triggerKey('KeyE'));
+    tap('#t-drive-act', () => this.input.triggerKey('KeyE'));
     tap('#t-enter', () => this.input.triggerKey('KeyF'));
     tap('#t-exit', () => this.input.triggerKey('KeyF'));
     tap('#t-horn', () => this.input.triggerKey('KeyH'));
+    tap('#t-gear-down', () => this.input.triggerKey('KeyQ'));
+    tap('#t-gear-up', () => this.input.triggerKey('ShiftRight'));
 
     tap('#t-view', () => {
       // Triggers V on foot (1st/3rd) OR C while driving (chase/cockpit)
@@ -301,7 +317,8 @@ export class TouchControls {
     const showTouch =
       (this.input.isTouchDevice || window.innerWidth <= 900) &&
       s.gameMode === 'playing' &&
-      s.activeModal === 'none';
+      s.activeModal === 'none' &&
+      !s.cinematicHud;
 
     this.container.classList.toggle('hidden', !showTouch);
     if (!showTouch) {
@@ -317,6 +334,7 @@ export class TouchControls {
     const driving = s.controlMode === 'driving';
     this.footLayer.classList.toggle('hidden', driving);
     this.driveLayer.classList.toggle('hidden', !driving);
+    this.gearPairEl.classList.toggle('hidden', !driving || s.settings.transmission !== 'manual');
     this.btnRadio.classList.toggle('hidden', !driving);
     this.btnRadioNext.classList.toggle('hidden', !driving);
     this.btnWiper.classList.toggle('hidden', !driving);
@@ -339,17 +357,27 @@ export class TouchControls {
 
     if (!driving) {
       const prompt = s.interactionPrompt;
-      if (prompt && prompt.key === 'F') {
-        this.btnEnterCar.textContent = prompt.label;
+      // Show "ขึ้นรถ" INDEPENDENTLY whenever near the car so gas pumps / shops NEVER block boarding on mobile!
+      if (s.canBoardVehicle) {
+        this.btnEnterCar.textContent = 'ขึ้นขับรถ';
         this.btnEnterCar.classList.remove('hidden');
-        this.btnInteract.classList.add('hidden');
-      } else if (prompt && prompt.key === 'E') {
+      } else {
+        this.btnEnterCar.classList.add('hidden');
+      }
+
+      if (prompt && prompt.key === 'E') {
         this.btnInteract.textContent = prompt.label;
         this.btnInteract.classList.remove('hidden');
-        this.btnEnterCar.classList.add('hidden');
       } else {
         this.btnInteract.classList.add('hidden');
-        this.btnEnterCar.classList.add('hidden');
+      }
+    } else {
+      const prompt = s.interactionPrompt;
+      if (prompt && prompt.key === 'E') {
+        this.btnDriveAct.textContent = prompt.label;
+        this.btnDriveAct.classList.remove('hidden');
+      } else {
+        this.btnDriveAct.classList.add('hidden');
       }
     }
   }

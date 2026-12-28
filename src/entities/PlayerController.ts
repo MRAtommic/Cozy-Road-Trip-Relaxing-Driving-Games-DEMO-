@@ -264,6 +264,13 @@ export class PlayerController {
     );
     const vehName = VEHICLE_CATALOG[state.selectedVehicleId].name;
 
+    // ALWAYS evaluate vehicle boarding proximity FIRST so gas pumps / shops / NPCs NEVER lock the player out of boarding their car!
+    const nearCar =
+      !state.heldItemId &&
+      (distDoor < 3.5 || this.position.distanceTo(vehicle.root.position) < 4.1);
+    this.nearbyEnterVehicle = nearCar;
+    state.setCanBoardVehicle(nearCar);
+
     if (state.heldItemId) {
       const held = items.find((i) => i.id === state.heldItemId);
       if (held && (distBed < 3.4 || this.position.distanceTo(vehicle.root.position) < 3.8)) {
@@ -385,7 +392,8 @@ export class PlayerController {
           } else if (h.type === 'island') {
             state.visitIslandExcursion();
           } else if (h.type === 'carwash') {
-            state.washVehicle();
+            input.exitPointerLock();
+            state.openModal('carwash');
           } else if (h.type === 'waterfall') {
             state.refreshAtWaterfall();
           } else if (h.type === 'landmark' && h.landmarkId) {
@@ -419,8 +427,7 @@ export class PlayerController {
       }
     }
 
-    if (distDoor < 3.2 || this.position.distanceTo(vehicle.root.position) < 3.7) {
-      this.nearbyEnterVehicle = true;
+    if (nearCar) {
       state.setInteractionPrompt({
         key: 'F',
         label: `ขับ ${vehName}`,

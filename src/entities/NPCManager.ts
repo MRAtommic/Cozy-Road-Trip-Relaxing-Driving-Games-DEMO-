@@ -709,6 +709,16 @@ export class NPCManager {
           break;
         }
       }
+      // Smart Thai Traffic AI: gently yield & stop when rural cows are crossing the road ahead!
+      for (const cow of this.cows) {
+        if (Math.abs(cow.xOffset) < 6.2) {
+          const dCow = (cow.z - car.z) * car.dir;
+          if (dCow > 0 && dCow < 14) {
+            blockedByNpc = true;
+            break;
+          }
+        }
+      }
 
       const targetSpeed = blockedByPlayer || blockedByNpc ? 0 : car.baseSpeed;
       car.currentSpeed = THREE.MathUtils.lerp(car.currentSpeed, targetSpeed, Math.min(1, dt * 4.5));

@@ -731,6 +731,63 @@ export class AudioEngine {
   }
 
   /**
+   * Authentic Thai Pickup / Sport Turbo Blow-Off Valve ("Pssshhh-flutter!") when lifting off throttle at high RPM!
+   */
+  public playTurboBlowOff(): void {
+    if (!this.started || !this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * 0.42);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const t = i / len;
+      const flutter = 0.55 + 0.45 * Math.sin(t * Math.PI * 10);
+      ch[i] = (Math.random() * 2 - 1) * (1 - t) * flutter;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2800, now);
+    bp.frequency.exponentialRampToValueAtTime(1100, now + 0.4);
+    bp.Q.value = 2.2;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.12 * this.engineVol * this.masterVol, now);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+  }
+
+  /**
+   * Pressurized foam water spray whoosh at the Gas Station Car Wash!
+   */
+  public playCarWashSpray(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * 1.6);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const env = Math.sin((i / len) * Math.PI);
+      ch[i] = (Math.random() * 2 - 1) * env;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const flt = this.ctx.createBiquadFilter();
+    flt.type = 'bandpass';
+    flt.frequency.setValueAtTime(1900, now);
+    flt.Q.value = 0.8;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.14 * this.masterVol, now);
+    src.connect(flt);
+    flt.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+  }
+
+  /**
    * Authentic crackling BBQ sizzle burst when meat hits the hot campfire grate!
    */
   public playSizzle(): void {
@@ -774,6 +831,101 @@ export class AudioEngine {
     g.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.03);
+  }
+
+  /**
+   * Authentic mechanical gear-shift clunk + synchro click + clutch intake thump!
+   */
+  public playGearShift(isUpshift: boolean, isManual = false): void {
+    if (!this.started || !this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const boost = isManual ? 1.35 : 0.95;
+
+    // 1. Metallic shifter linkage clunk (two quick crisp ticks: neutral -> gate!)
+    [0, 0.055].forEach((delay, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const flt = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      const baseF = idx === 0 ? (isUpshift ? 290 : 340) : (isUpshift ? 185 : 240);
+      osc.frequency.setValueAtTime(baseF, now + delay);
+      osc.frequency.exponentialRampToValueAtTime(75, now + delay + 0.055);
+      flt.type = 'bandpass';
+      flt.frequency.setValueAtTime(680, now + delay);
+      g.gain.setValueAtTime(0.11 * boost * this.engineVol * this.masterVol, now + delay);
+      g.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.065);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now + delay);
+      osc.stop(now + delay + 0.07);
+    });
+
+    // 2. Mechanical transmission engagement thud (felt with the physical chassis jolt!)
+    const thud = this.ctx.createOscillator();
+    const tg = this.ctx.createGain();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(isUpshift ? 95 : 130, now + 0.075);
+    thud.frequency.exponentialRampToValueAtTime(42, now + 0.19);
+    tg.gain.setValueAtTime(0.16 * boost * this.engineVol * this.masterVol, now + 0.075);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+    thud.connect(tg);
+    tg.connect(this.masterGain);
+    thud.start(now + 0.075);
+    thud.stop(now + 0.22);
+  }
+
+  /**
+   * Continuous wailing Thai Highway Police Siren ("WEE-WOO!") during active pursuit!
+   */
+  private sirenOsc: OscillatorNode | null = null;
+  private sirenGain: GainNode | null = null;
+
+  public updateSiren(active: boolean, elapsed: number): void {
+    if (!this.started || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    if (active && !this.muted) {
+      if (!this.sirenOsc || !this.sirenGain) {
+        this.sirenOsc = this.ctx.createOscillator();
+        this.sirenGain = this.ctx.createGain();
+        this.sirenOsc.type = 'sawtooth';
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 1800;
+        this.sirenGain.gain.value = 0;
+        this.sirenOsc.connect(lp);
+        lp.connect(this.sirenGain);
+        this.sirenGain.connect(this.masterGain);
+        this.sirenOsc.start();
+      }
+      // Classic Thai highway police two-tone/wail siren sweep
+      const hz = 660 + Math.sin(elapsed * 5.6) * 260;
+      this.sirenOsc.frequency.setTargetAtTime(hz, now, 0.03);
+      this.sirenGain.gain.setTargetAtTime(0.065 * this.masterVol, now, 0.08);
+    } else if (this.sirenGain) {
+      this.sirenGain.gain.setTargetAtTime(0, now, 0.12);
+    }
+  }
+
+  /**
+   * Short tactile sponge scrub squeak for interactive Car Wash Mini-Game!
+   */
+  public playSpongeScrub(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(520 + Math.random() * 240, now);
+    osc.frequency.exponentialRampToValueAtTime(840 + Math.random() * 180, now + 0.09);
+    g.gain.setValueAtTime(0.035 * this.masterVol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.12);
   }
 
   /**

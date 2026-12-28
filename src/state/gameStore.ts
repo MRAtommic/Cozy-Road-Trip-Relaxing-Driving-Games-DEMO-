@@ -6,10 +6,33 @@ export type FootCameraMode = 'first' | 'third';
 export type VehicleCameraMode = 'chase' | 'chase_far' | 'hood';
 export type VehicleId = 'pickup' | 'campervan' | 'sedan' | 'van' | 'moto' | 'tuktuk';
 export type WeatherMode = 'sunny' | 'cloudy' | 'rain' | 'mist';
-export type ActiveModal = 'none' | 'shop' | 'market' | 'inventory' | 'phone' | 'settings' | 'garage' | 'cook' | 'fishing';
+export type ActiveModal = 'none' | 'shop' | 'market' | 'inventory' | 'phone' | 'settings' | 'garage' | 'cook' | 'fishing' | 'carwash';
+
+export interface PoliceAlertState {
+  mode: 'checkpoint' | 'inspecting' | 'chase';
+  distanceM: number;
+  escapePct: number;
+  message: string;
+}
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type ColorPreset = 'natural' | 'warm_film' | 'cinematic_dusk';
 export type PaintFinish = 'gloss' | 'metallic' | 'matte';
+export type DashboardOrnament = 'none' | 'maneki' | 'lighthouse' | 'shell' | 'mug';
+
+export const DASHBOARD_ORNAMENTS: Array<{ id: DashboardOrnament; name: string }> = [
+  { id: 'none', name: 'ไม่วางของตกแต่ง' },
+  { id: 'maneki', name: 'แมวกวักนำโชค (สีทอง)' },
+  { id: 'lighthouse', name: 'ประภาคารจิ๋วหาดทางไกล' },
+  { id: 'shell', name: 'หอยสังข์ทองริมหาด' },
+  { id: 'mug', name: 'แก้วกาแฟดอยหมอก' },
+];
+
+export const STORY_CHAPTERS: Record<number, { title: string; goal: string }> = {
+  1: { title: 'บทที่ 1: จดหมายจากอ่าวใต้', goal: 'แวะตลาดสดหรือไหว้พระวัดผาสน ก่อนออกเดินทางขึ้นดอย' },
+  2: { title: 'บทที่ 2: คืนดาวล้านดวงบนดอยผาสน', goal: 'พิชิตยอดดอยผาสน หรือกางเต็นท์คีบพลิกย่างเนื้อหน้ากองไฟ' },
+  3: { title: 'บทที่ 3: แหลมชมตะวัน ปลายทางของคุณตา', goal: 'เดินทางสู่อ่าวใต้ 3.4 กม. และล่องเรือเกาะทางไกล' },
+  4: { title: 'จบเรื่องราว · ตำนานทางไกล!', goal: 'เดินทางอิสระ สะสมดาว Unseen และแต่งรถในฝันให้ครบ!' },
+};
 
 export const VEHICLE_PRICES: Record<VehicleId, number> = {
   pickup: 0,
@@ -29,6 +52,8 @@ export interface GameSettings {
   muted: boolean;
   sandboxFreeVehicles: boolean;
   nightGhosts: boolean;
+  steerSensitivity: number;
+  transmission: 'auto' | 'manual';
 }
 
 export interface VehicleCustomConfig {
@@ -303,6 +328,7 @@ export const MEAT_RECIPES: Array<{
   { itemId: 'pork_belly', label: 'หมูสามชั้นย่างเตาถ่าน', hunger: 56, energy: 18, rawHex: 0xd97d75, cookSec: 4.0 },
   { itemId: 'pork_skewer', label: 'หมูปิ้งหอมกระเทียม (4 ไม้)', hunger: 44, energy: 15, rawHex: 0xc96b4d, cookSec: 3.4 },
   { itemId: 'river_prawn', label: 'กุ้งแม่น้ำเผาเตาถ่าน', hunger: 58, energy: 30, rawHex: 0x7c8c8a, cookSec: 3.6 },
+  { itemId: 'fresh_fish', label: 'ปลากะพงเผาเกลือ (ตกเองสด ๆ!)', hunger: 78, energy: 32, rawHex: 0x9aa8b0, cookSec: 4.5 },
   { itemId: 'mu_kratha', label: 'ชุดหมูกระทะแคมป์ปิ้ง (ครบเครื่อง!)', hunger: 90, energy: 35, rawHex: 0xd4624c, cookSec: 4.6 },
   { itemId: 'bbq_set', label: 'ชุดเนื้อย่างและผักสดแคมป์ปิ้ง', hunger: 65, energy: 20, rawHex: 0xc4483a, cookSec: 4.2 },
 ];
@@ -314,6 +340,7 @@ export const SHOP_CATALOG: ShopItemDef[] = [
   { id: 'cup_noodle', name: 'บะหมี่ถ้วยร้อน', category: 'food', desc: '+22 ความอิ่ม (ต้มหน้ากองไฟได้)', price: 22, hungerGain: 22 },
   { id: 'jerry_can', name: 'แกลลอนน้ำมันสำรอง (10 ลิตร)', category: 'gear', desc: 'กดใช้ในกระเป๋า [I] เติมน้ำมันฉุกเฉิน +35%', price: 180 },
   { id: 'mu_kratha', name: 'ชุดหมูกระทะแคมป์ปิ้งพร้อมน้ำจิ้ม', category: 'ingredient', desc: 'ย่างหน้ากองไฟ (+90 อิ่ม, +35 สดชื่น)', price: 280 },
+  { id: 'fresh_fish', name: 'ปลากะพงสดพร้อมเผาเกลือ', category: 'ingredient', desc: 'ย่างหน้ากองไฟ (+78 อิ่ม, +32 สดชื่น)', price: 150 },
   { id: 'ribeye_steak', name: 'เนื้อโคขุนสเต๊กสด', category: 'ingredient', desc: 'ย่างหน้ากองไฟ (+72 อิ่ม, +25 สดชื่น)', price: 190 },
   { id: 'pork_belly', name: 'หมูสามชั้นสดสไลซ์', category: 'ingredient', desc: 'ย่างหน้ากองไฟ (+56 อิ่ม, +18 สดชื่น)', price: 110 },
   { id: 'pork_skewer', name: 'หมูปิ้งหมักกระเทียม (4 ไม้)', category: 'ingredient', desc: 'ย่างหน้ากองไฟ (+44 อิ่ม, +15 สดชื่น)', price: 65 },
@@ -426,6 +453,8 @@ function loadSavedSettings(): GameSettings {
     muted: false,
     sandboxFreeVehicles: false,
     nightGhosts: true,
+    steerSensitivity: 1.0,
+    transmission: 'auto',
   };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
@@ -454,6 +483,8 @@ function loadSavedProgress(): Partial<GameState> {
       xp: typeof parsed.xp === 'number' ? parsed.xp : 0,
       level: typeof parsed.level === 'number' ? parsed.level : 1,
       bestFishRecord: parsed.bestFishRecord ?? null,
+      dashboardOrnament: parsed.dashboardOrnament ?? 'maneki',
+      storyChapter: typeof parsed.storyChapter === 'number' ? parsed.storyChapter : 1,
       fuel: typeof parsed.fuel === 'number' ? Math.max(30, parsed.fuel) : 78,
       odometerKm: typeof parsed.odometerKm === 'number' ? parsed.odometerKm : 1248.6,
     };
@@ -513,10 +544,16 @@ export interface GameState {
   xp: number;
   level: number;
   bestFishRecord: FishRecord | null;
+  dashboardOrnament: DashboardOrnament;
+  storyChapter: number;
+  cinematicHud: boolean;
   banner: CelebrationBanner | null;
   skyLanternPulse: number;
   weather: WeatherMode;
   wipersOn: boolean;
+  canBoardVehicle: boolean;
+  dirtLevel: number;
+  policeAlert: PoliceAlertState | null;
 
   journalOpen: boolean;
   interactionPrompt: InteractionPrompt | null;
@@ -524,6 +561,11 @@ export interface GameState {
 
   setGameMode: (mode: GameMode) => void;
   setControlMode: (mode: ControlMode) => void;
+  setCanBoardVehicle: (v: boolean) => void;
+  addDirt: (amount: number) => void;
+  completeCarWashMiniGame: () => void;
+  setPoliceAlert: (p: PoliceAlertState | null) => void;
+  issuePoliceFine: (amount: number, reason: string) => void;
   toggleFootCameraMode: () => void;
   cycleCameraMode: () => void;
   setSelectedVehicle: (id: VehicleId) => void;
@@ -542,7 +584,11 @@ export interface GameState {
   setCampPitched: (v: boolean) => void;
   addPhoto: (dataUrl: string, zone: string, timeText: string) => void;
   cookMeal: (recipe: 'bbq' | 'noodle') => void;
-  grillMeat: (itemId: string, isPerfect: boolean) => void;
+  grillMeat: (itemId: string, isPerfect: boolean, seasoned?: boolean) => void;
+  setDashboardOrnament: (o: DashboardOrnament) => void;
+  toggleCinematicHud: () => void;
+  advanceStoryChapter: (targetChapter: number) => void;
+  keepFishForCamp: () => void;
   setTimeOfDay: (hours: number) => void;
   sleepRest: (placeLabel: string) => void;
   openModal: (modal: ActiveModal) => void;
@@ -630,6 +676,8 @@ function persistProgress(s: GameState): void {
         xp: s.xp,
         level: s.level,
         bestFishRecord: s.bestFishRecord,
+        dashboardOrnament: s.dashboardOrnament,
+        storyChapter: s.storyChapter,
         fuel: Math.round(s.fuel),
         odometerKm: Number(s.odometerKm.toFixed(1)),
       })
@@ -694,10 +742,16 @@ export const gameStore = createStore<GameState>((set, get) => ({
   xp: saved.xp ?? 0,
   level: saved.level ?? 1,
   bestFishRecord: saved.bestFishRecord ?? null,
+  dashboardOrnament: saved.dashboardOrnament ?? 'maneki',
+  storyChapter: saved.storyChapter ?? 1,
+  cinematicHud: false,
   banner: null,
   skyLanternPulse: 0,
   weather: 'sunny',
   wipersOn: false,
+  canBoardVehicle: false,
+  dirtLevel: 26,
+  policeAlert: null,
 
   journalOpen: false,
   interactionPrompt: null,
@@ -707,10 +761,45 @@ export const gameStore = createStore<GameState>((set, get) => ({
   setControlMode: (controlMode) =>
     set((s) => ({
       controlMode,
+      canBoardVehicle: false,
       gear: controlMode === 'driving' ? 'D1' : 'P',
       speedKmh: controlMode === 'foot' ? 0 : s.speedKmh,
       rpm: controlMode === 'foot' ? 0 : 850,
     })),
+  setCanBoardVehicle: (canBoardVehicle) => {
+    if (get().canBoardVehicle !== canBoardVehicle) set({ canBoardVehicle });
+  },
+  addDirt: (amount) =>
+    set((s) => ({ dirtLevel: Math.min(100, Math.max(0, s.dirtLevel + amount)) })),
+  completeCarWashMiniGame: () => {
+    const s = get();
+    const cost = Math.min(s.money, 60);
+    set({
+      money: s.money - cost,
+      dirtLevel: 0,
+      energy: Math.min(100, s.energy + 18),
+      activeModal: 'none',
+    });
+    get().addXp(65);
+    persistProgress(get());
+    get().showBanner(
+      'ล้างรถเสร็จสมบูรณ์ 100%!',
+      'รถสะอาดเอี่ยมเงาวับ!',
+      `ชำระค่าน้ำยา ฿${cost} · คราบโคลนหายหมด · สดชื่น +18% (+65 XP)`
+    );
+  },
+  setPoliceAlert: (policeAlert) => set({ policeAlert }),
+  issuePoliceFine: (amount, reason) => {
+    const s = get();
+    const fine = Math.min(s.money, amount);
+    set({ money: s.money - fine, policeAlert: null });
+    persistProgress(get());
+    get().showBanner(
+      'ใบสั่งตำรวจทางหลวง!',
+      `-฿${fine}`,
+      reason
+    );
+  },
   toggleFootCameraMode: () =>
     set((s) => ({
       footCameraMode: s.footCameraMode === 'first' ? 'third' : 'first',
@@ -770,14 +859,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
     get().showToast(on ? 'เปิดที่ปัดน้ำฝน [K]' : 'ปิดที่ปัดน้ำฝนแล้ว');
   },
   washVehicle: () => {
-    const s = get();
-    if (s.money < 80) {
-      s.showToast('เงินไม่พอล้างรถ', 'ต้องการ ฿80 สำหรับซุ้มล้างรถอัดฉีด');
-      return;
-    }
-    set({ money: s.money - 80, energy: Math.min(100, s.energy + 12) });
-    persistProgress(get());
-    s.showToast('ล้างรถอัดฉีดเงาวับเรียบร้อย! (฿80)', 'รถสะอาดหอมสดชื่น · พลังงาน +12%');
+    set({ activeModal: 'carwash', activeDialogue: null });
   },
   refreshAtWaterfall: () => {
     const s = get();
@@ -897,7 +979,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
     }
     persistProgress(get());
   },
-  grillMeat: (itemId, isPerfect) => {
+  grillMeat: (itemId, isPerfect, seasoned = false) => {
     const s = get();
     const rec = MEAT_RECIPES.find((r) => r.itemId === itemId);
     const entry = s.inventory.find((e) => e.itemId === itemId && e.qty > 0);
@@ -909,26 +991,71 @@ export const gameStore = createStore<GameState>((set, get) => ({
     const nextInv = s.inventory
       .map((e) => (e.itemId === itemId ? { ...e, qty: e.qty - 1 } : e))
       .filter((e) => e.qty > 0);
-    const energyBonus = (isPerfect ? 15 : 0) + (hasCharcoal ? 10 : 0);
+    const energyBonus = (isPerfect ? 25 : 0) + (hasCharcoal ? 10 : 0) + (seasoned ? 12 : 0);
     const nightBonus = s.timeHours >= 17.5 || s.timeHours < 6.5 ? 150 : 0;
+    const chefBonus = isPerfect ? 100 : 0;
 
     set({
       inventory: nextInv,
       hunger: Math.min(100, s.hunger + rec.hunger),
       energy: Math.min(100, s.energy + rec.energy + energyBonus),
-      money: s.money + nightBonus,
+      money: s.money + nightBonus + chefBonus,
       activeModal: 'none',
     });
+    if (isPerfect) get().addXp(75);
+    get().advanceStoryChapter(3);
     const done = get().completeMission('camp_grill');
     persistProgress(get());
-    if (!done) {
-      const tag = isPerfect ? 'สุกกำลังดีเป๊ะ!' : 'หอมกลิ่นควันถ่าน!';
+    if (isPerfect) {
+      get().showBanner(
+        'เชฟปิ้งย่างระดับเทพ!',
+        `${rec.label} สุกหอมทั้ง 2 ด้าน!`,
+        `อิ่ม +${rec.hunger} · สดชื่น +${rec.energy + energyBonus} · โบนัส +฿${chefBonus + nightBonus}`
+      );
+    } else if (!done) {
       const sub =
         `อิ่ม +${rec.hunger} · สดชื่น +${rec.energy + energyBonus}` +
-        (hasCharcoal ? ' (ถ่านไม้ +10)' : '') +
-        (nightBonus > 0 ? ` · โบนัสแคมป์ยามค่ำ +฿${nightBonus}!` : '');
-      s.showToast(`${rec.label} — ${tag}`, sub);
+        (seasoned ? ' (ปรุงรสหอม!)' : '') +
+        (nightBonus > 0 ? ` · แคมป์ยามค่ำ +฿${nightBonus}` : '');
+      s.showToast(`${rec.label} — หอมกลิ่นควันถ่าน!`, sub);
     }
+  },
+  setDashboardOrnament: (dashboardOrnament) => {
+    set({ dashboardOrnament });
+    persistProgress(get());
+  },
+  toggleCinematicHud: () => {
+    set((s) => ({ cinematicHud: !s.cinematicHud }));
+  },
+  advanceStoryChapter: (targetChapter) => {
+    const s = get();
+    if (s.storyChapter >= targetChapter) return;
+    if (targetChapter === 4) {
+      set({ storyChapter: 4, money: s.money + 3000 });
+      persistProgress(get());
+      get().showBanner(
+        'จบการเดินทาง · ตำนานทางไกล!',
+        'จดหมายจากคุณตาที่อ่าวใต้สำเร็จ +฿3,000',
+        'ปลดล็อกโหมดเดินทางอิสระเต็มรูปแบบ ขอบคุณที่ร่วมเดินทางครับ!'
+      );
+      return;
+    }
+    set({ storyChapter: targetChapter });
+    persistProgress(get());
+    const ch = STORY_CHAPTERS[targetChapter];
+    if (ch) {
+      get().showBanner(ch.title, 'เข้าสู่บทใหม่ของการเดินทาง!', ch.goal);
+    }
+  },
+  keepFishForCamp: () => {
+    const s = get();
+    const nextInv = s.inventory.map((e) => ({ ...e }));
+    const existing = nextInv.find((e) => e.itemId === 'fresh_fish');
+    if (existing) existing.qty += 1;
+    else nextInv.push({ itemId: 'fresh_fish', qty: 1 });
+    set({ inventory: nextInv });
+    persistProgress(get());
+    s.showToast('เก็บปลากะพงสดใส่ถังน้ำแข็งแล้ว!', 'กด [B] กางเต็นท์เพื่อนำไปย่างเกลือหน้ากองไฟได้เลย!');
   },
   setTimeOfDay: (hours) => {
     set({ timeHours: hours });
@@ -1361,8 +1488,15 @@ export const gameStore = createStore<GameState>((set, get) => ({
     set({ visitedLandmarks: [...s.visitedLandmarks, landmarkId] });
     persistProgress(get());
     s.showToast(`เช็กอินสำเร็จ: ${title}`, 'ประทับตราลงสมุดเดินทางแล้ว · กด [P] ถ่ายรูปได้!');
-    if (landmarkId === 'mountain_overlook') s.completeMission('visit_mountain');
-    if (landmarkId === 'sunset_bay') s.completeMission('visit_bay');
+    if (landmarkId === 'thai_temple') s.advanceStoryChapter(2);
+    if (landmarkId === 'mountain_overlook') {
+      s.completeMission('visit_mountain');
+      s.advanceStoryChapter(3);
+    }
+    if (landmarkId === 'sunset_bay') {
+      s.completeMission('visit_bay');
+      s.advanceStoryChapter(4);
+    }
   },
   setInteractionPrompt: (interactionPrompt) => set({ interactionPrompt }),
   toggleJournal: () => set((s) => ({ journalOpen: !s.journalOpen })),
