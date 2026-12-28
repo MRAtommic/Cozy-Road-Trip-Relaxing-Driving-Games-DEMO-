@@ -172,6 +172,10 @@ const hud = new GameHUD(
   },
   (carIdx) => {
     npcManager.calmCar(carIdx);
+  },
+  () => {
+    vehicle.unstuckToRoad();
+    gameStore.getState().showToast('ดึงรถกลับมาวางกลางถนนแล้ว', 'ขับเดินทางต่อได้เลย!');
   }
 );
 vehicle.setCockpitGpsCanvas(hud.getCockpitGpsCanvas());
@@ -402,9 +406,19 @@ input.onKeyDown((code) => {
   if (code === 'KeyE') {
     if (s.controlMode === 'foot') {
       player.triggerInteract();
-    } else if (s.controlMode === 'driving' && vehicle.isNearFuelStation()) {
-      s.refuelVehicle();
+    } else if (s.controlMode === 'driving') {
+      if (vehicle.isFuelEmpty()) {
+        s.emergencyRefuel();
+      } else if (vehicle.isNearFuelStation()) {
+        s.refuelVehicle();
+      }
     }
+    return;
+  }
+
+  if (code === 'Backspace' && s.controlMode === 'driving') {
+    vehicle.unstuckToRoad();
+    s.showToast('ดึงรถกลับมาวางกลางถนนแล้ว');
     return;
   }
 

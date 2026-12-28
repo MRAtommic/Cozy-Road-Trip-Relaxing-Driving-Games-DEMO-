@@ -203,6 +203,7 @@ export class GameHUD {
   private crashNameEl!: HTMLElement;
   private crashTextEl!: HTMLElement;
   private onSettleCrash?: (carIdx: number) => void;
+  private onUnstuckCar?: () => void;
 
   private phoneDashEl!: HTMLElement;
   private phoneDashDestEl!: HTMLElement;
@@ -235,7 +236,8 @@ export class GameHUD {
     onResumePointer: () => void,
     onSelectVehicle: (id: VehicleId) => void,
     onCockpitGpsUpdated?: () => void,
-    onSettleCrash?: (carIdx: number) => void
+    onSettleCrash?: (carIdx: number) => void,
+    onUnstuckCar?: () => void
   ) {
     this.root = root;
     this.onStartGame = onStartGame;
@@ -243,6 +245,7 @@ export class GameHUD {
     this.onSelectVehicle = onSelectVehicle;
     this.onCockpitGpsUpdated = onCockpitGpsUpdated;
     this.onSettleCrash = onSettleCrash;
+    this.onUnstuckCar = onUnstuckCar;
 
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
@@ -563,8 +566,9 @@ export class GameHUD {
             </label>
           </div>
 
-          <div class="setting-group" style="padding-top:10px; border-top:1px solid rgba(242,236,224,0.12);">
-            <button class="btn-danger-ghost" id="btn-reset-save">รีเซ็ตเซฟเกมเริ่มใหม่</button>
+          <div class="setting-group" style="padding-top:10px; border-top:1px solid rgba(242,236,224,0.12); display:flex; flex-direction:row; gap:8px; flex-wrap:wrap;">
+            <button class="q-btn" id="btn-unstuck-car" style="flex:1;">ดึงรถกลับกลางถนน</button>
+            <button class="btn-danger-ghost" id="btn-reset-save" style="flex:1;">รีเซ็ตเซฟเกม</button>
           </div>
         </div>
       </div>
@@ -731,6 +735,10 @@ export class GameHUD {
       gameStore.getState().closeModal();
     });
     document.getElementById('cook-close')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+    });
+    document.getElementById('btn-unstuck-car')!.addEventListener('click', () => {
+      this.onUnstuckCar?.();
       gameStore.getState().closeModal();
     });
     document.getElementById('btn-reset-save')!.addEventListener('click', () => {

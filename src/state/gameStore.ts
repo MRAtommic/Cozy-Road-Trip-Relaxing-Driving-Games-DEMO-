@@ -331,7 +331,7 @@ function loadSavedProgress(): Partial<GameState> {
       custom: { ...DEFAULT_CUSTOM, ...(parsed.custom ?? {}) },
       inventory: Array.isArray(parsed.inventory) ? parsed.inventory : undefined,
       visitedLandmarks: Array.isArray(parsed.visitedLandmarks) ? parsed.visitedLandmarks : [],
-      fuel: typeof parsed.fuel === 'number' ? parsed.fuel : 78,
+      fuel: typeof parsed.fuel === 'number' ? Math.max(30, parsed.fuel) : 78,
       odometerKm: typeof parsed.odometerKm === 'number' ? parsed.odometerKm : 1248.6,
     };
   } catch {
@@ -415,6 +415,7 @@ export interface GameState {
   buyItems: (cart: Record<string, number>) => boolean;
   useInventoryItem: (itemId: string) => void;
   refuelVehicle: () => void;
+  emergencyRefuel: () => void;
   visitLandmark: (landmarkId: string, title: string) => void;
   setInteractionPrompt: (prompt: InteractionPrompt | null) => void;
   toggleJournal: () => void;
@@ -760,6 +761,19 @@ export const gameStore = createStore<GameState>((set, get) => ({
     });
     persistProgress(get());
     s.showToast(`ใช้ "${def.name}" แล้ว`, def.desc);
+  },
+  emergencyRefuel: () => {
+    const s = get();
+    const cost = s.money >= 150 ? 150 : 0;
+    set({
+      fuel: Math.max(s.fuel, 40),
+      money: s.money - cost,
+    });
+    persistProgress(get());
+    s.showToast(
+      'เติมน้ำมันฉุกเฉินเรียบร้อย (+40%)',
+      cost > 0 ? `บริการช่วยเหลือทางหลวง ฿${cost} · ขับต่อได้เลย!` : 'บริการช่วยเหลือนักเดินทางฟรี!'
+    );
   },
   refuelVehicle: () => {
     const s = get();

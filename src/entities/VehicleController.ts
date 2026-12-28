@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { InputManager } from '../core/InputManager';
 import { gameStore, VEHICLE_CATALOG, VehicleCustomConfig, VehicleId, VehicleSpec } from '../state/gameStore';
 import { assetUrl } from '../core/assets';
-import { getTerrainHeight, getZoneAt, WORLD_Z_MAX, WORLD_Z_MIN } from '../world/RoadSpline';
+import { getRoadCenterX, getTerrainHeight, getZoneAt, WORLD_Z_MAX, WORLD_Z_MIN } from '../world/RoadSpline';
 import { WorldHotspot } from '../world/OpenWorld';
 import {
   buildCockpitRig,
@@ -126,6 +126,20 @@ export class VehicleController {
     this.lookYaw = 0;
     this.lookPitch = 0;
     this.lookIdleTimer = 0;
+  }
+
+  public unstuckToRoad(): void {
+    const z = THREE.MathUtils.clamp(this.root.position.z, WORLD_Z_MIN + 10, WORLD_Z_MAX - 25);
+    const rx = getRoadCenterX(z) - 2.6;
+    const ry = Math.max(0, getTerrainHeight(rx, z)) + 0.08;
+    this.root.position.set(rx, ry, z);
+    this.root.rotation.set(0, 0, 0); // face north along Highway 104
+    this.velX = 0;
+    this.velZ = 0;
+    this.speed = 0;
+    this.yawRate = 0;
+    this.steerAngle = 0;
+    this.resetCameraLook();
   }
 
   /**
@@ -525,9 +539,15 @@ export class VehicleController {
   }
 
   private nearbyFuelStation = false;
+  private fuelEmpty = false;
+  private fuelToastCooldown = 0;
 
   public isNearFuelStation(): boolean {
     return this.nearbyFuelStation;
+  }
+
+  public isFuelEmpty(): boolean {
+    return this.fuelEmpty;
   }
 
   public update(
@@ -597,6 +617,12 @@ export class VehicleController {
 
     // 2. Longitudinal Forces (Engine Torque, Aerodynamic Drag, Rolling Resistance, ABS Braking)
     const hasFuel = state.fuel > 0.1;
+    this.fuelEmpty = !hasFuel;
+    if (this.fuelToastCooldown > 0) this.fuelToastCooldown = Math.max(0, this.fuelToastCooldown - dt);
+    if (isDriving && !hasFuel && throttle > 0 && this.fuelToastCooldown <= 0) {
+      this.fuelToastCooldown = 4.0;
+      state.showToast('น้ำมันหมดถัง! รถจึงไม่ขยับ', 'กด [E] เรียกบริการเติมน้ำมันฉุกเฉินได้เลย (+40%)');
+    }
     let longAccel = 0;
     let isBrakingVisual = false;
 
@@ -854,15 +880,23 @@ export class VehicleController {
         state.showToast('ออกจากเมืองสำเร็จ!', 'มุ่งหน้าสู่จุดพักรถ ปั๊มน้ำมัน ภูเขาป่าสน และชายทะเล');
       }
 
-      // Check if pulled up right beside a Gas Station Pump while driving!
+      // Check if pulled up right beside a Gas Station Pump OR out of fuel!
       let drivingPrompt = null;
-      for (const h of hotspots) {
-        if (h.type === 'fuel') {
-          const d = this.root.position.distanceTo(h.position);
-          if (d < h.radius + 3.0) {
-            this.nearbyFuelStation = true;
-            drivingPrompt = { key: 'E', label: h.label, sublabel: h.sublabel };
-            break;
+      if (this.fuelEmpty) {
+        drivingPrompt = {
+          key: 'E',
+          label: 'น้ำมันหมด! เติมน้ำมันฉุกเฉิน (+40%)',
+          sublabel: 'บริการช่วยเหลือทางหลวง',
+        };
+      } else {
+        for (const h of hotspots) {
+          if (h.type === 'fuel') {
+            const d = this.root.position.distanceTo(h.position);
+            if (d < h.radius + 3.0) {
+              this.nearbyFuelStation = true;
+              drivingPrompt = { key: 'E', label: h.label, sublabel: h.sublabel };
+              break;
+            }
           }
         }
       }
