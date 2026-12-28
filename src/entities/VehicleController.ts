@@ -78,7 +78,7 @@ export class VehicleController {
   private mirrorLeftRT: THREE.WebGLRenderTarget;
   private mirrorRightRT: THREE.WebGLRenderTarget;
   private mirrorCenterRT: THREE.WebGLRenderTarget;
-  private mirrorCam = new THREE.PerspectiveCamera(58, 1.5, 0.25, 460);
+  private mirrorCam = new THREE.PerspectiveCamera(58, 1.5, 0.25, 280);
   private mirrorFrameIdx = 0;
   private clusterUpdateAccum = 0;
   private contactShadowMesh!: THREE.Mesh;
@@ -167,21 +167,23 @@ export class VehicleController {
       renderer.render(scene, this.mirrorCam);
     };
 
-    // Round-robin on low quality (mobile) -> updates 1 mirror/frame for silky FPS;
-    // All 3 mirrors render live every frame on medium/high!
-    const doAll = quality !== 'low';
+    // Stagger mirror updates round-robin so FPS stays silky smooth (50-60 FPS) even inside cockpit!
+    // Low/Medium update 1 mirror/frame (~20 Hz each); High updates 2 mirrors/frame!
     const slot = this.mirrorFrameIdx++ % 3;
+    const renderLeft = quality === 'high' ? slot !== 2 : slot === 0;
+    const renderRight = quality === 'high' ? slot !== 0 : slot === 1;
+    const renderCenter = quality === 'high' ? slot !== 1 : slot === 2;
     const rearY = this.activeSpec.isMoto ? 1.38 : Math.max(1.58, this.activeSpec.hoodCamLocal[1] + 0.06);
     const sideX = this.activeSpec.isMoto ? 0.65 : 1.15;
     const sideY = this.activeSpec.isMoto ? 1.26 : 1.24;
 
-    if (doAll || slot === 0) {
+    if (renderLeft) {
       renderOne(this.mirrorLeftRT, [sideX, sideY, 0.42], [sideX + 2.6, sideY - 0.35, -28], 52, 256 / 160);
     }
-    if (doAll || slot === 1) {
+    if (renderRight) {
       renderOne(this.mirrorRightRT, [-sideX, sideY, 0.42], [-sideX - 2.6, sideY - 0.35, -28], 52, 256 / 160);
     }
-    if ((doAll || slot === 2) && !this.activeSpec.isMoto) {
+    if (renderCenter && !this.activeSpec.isMoto) {
       renderOne(this.mirrorCenterRT, [0, rearY, -1.8], [0, rearY - 0.42, -32], 54, 384 / 108);
     }
 
@@ -273,6 +275,23 @@ export class VehicleController {
             transparent: true,
             opacity: 0.56,
           });
+          this.windshieldMeshes.push(obj);
+        } else if (
+          obj.name.startsWith('Interior_') ||
+          obj.name.startsWith('Int_') ||
+          obj.name === 'SteeringWheel' ||
+          obj.name.startsWith('Mirror_') ||
+          obj.name.startsWith('Pillar_A') ||
+          obj.name.startsWith('Pillar_B') ||
+          obj.name === 'Chassis_Upper' ||
+          obj.name === 'Chassis_Greenhouse' ||
+          obj.name === 'Chassis_RoofCap' ||
+          obj.name === 'Chassis_Roof' ||
+          obj.name === 'Chassis_Body_FrontCab' ||
+          obj.name === 'Chassis_CabBackLower' ||
+          obj.name.startsWith('Trim_WinFrame')
+        ) {
+          // Hide solid exterior/placeholder cab shell meshes so cockpit view is 100% clear on ALL 4 closed vehicles!
           this.windshieldMeshes.push(obj);
         } else if (mat instanceof THREE.MeshStandardMaterial) {
           if (obj.name.startsWith('Light_Head') || obj.name === 'Light_RoofBarLens') {
