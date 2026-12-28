@@ -500,25 +500,26 @@ body,
   transition: width 0.2s ease;
 }
 
-/* Editorial Celebration Stamp Banner (Rank S / Level Up / Unseen Star!) */
+/* Compact, Translucent Celebration Pill (Rank S / Level Up / Unseen Star / Coin Bonus!) */
 .celebration-banner {
   position: fixed;
-  top: 78px;
+  top: 66px;
   left: 50%;
   transform: translateX(-50%);
-  min-width: 290px;
-  max-width: 90vw;
+  min-width: 190px;
+  max-width: min(320px, 74vw);
   text-align: center;
-  padding: 14px 24px;
-  background: var(--paper);
-  color: var(--ink);
-  border-top: 5px solid var(--highway);
-  border-bottom: 3px solid #d4a442;
-  border-radius: 3px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  padding: 8px 16px;
+  background: rgba(20, 24, 29, 0.72);
+  backdrop-filter: blur(4px);
+  color: var(--paper);
+  border-top: 2.5px solid #4ade80;
+  border-bottom: 1.5px solid rgba(244, 211, 126, 0.55);
+  border-radius: 6px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32);
   pointer-events: none;
   z-index: 26;
-  animation: bannerPop 0.28s ease-out;
+  animation: bannerPop 0.24s ease-out;
 }
 
 .celebration-banner.hidden {
@@ -527,23 +528,23 @@ body,
 
 .cel-tag {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 9.5px;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  color: var(--highway);
+  letter-spacing: 0.1em;
+  color: #f4d37e;
 }
 
 .cel-title {
-  font-size: 22px;
+  font-size: 15px;
   font-weight: 700;
-  margin-top: 2px;
-  color: var(--ink);
+  margin-top: 1px;
+  color: #ffffff;
 }
 
 .cel-sub {
-  font-size: 12.5px;
-  color: var(--ink-muted);
-  margin-top: 2px;
+  font-size: 11px;
+  color: rgba(242, 236, 224, 0.8);
+  margin-top: 1px;
 }
 
 @keyframes bannerPop {
@@ -1369,20 +1370,23 @@ body,
   color: rgba(242, 236, 224, 0.68);
 }
 
-/* --- EDITORIAL PAPER TOAST NOTIFICATION --- */
+/* --- COMPACT TRANSLUCENT TOAST NOTIFICATION --- */
 .toast-slip {
   position: fixed;
-  top: 22px;
-  right: 24px;
-  min-width: 240px;
-  max-width: 340px;
-  padding: 11px 16px;
-  background: var(--paper);
-  color: var(--ink);
-  border-left: 4px solid var(--highway);
-  border-radius: 2px;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  top: 64px;
+  right: 20px;
+  min-width: 190px;
+  max-width: 280px;
+  padding: 8px 12px;
+  background: rgba(20, 24, 29, 0.72);
+  backdrop-filter: blur(4px);
+  color: var(--paper);
+  border-left: 3px solid #4ade80;
+  border-radius: 5px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+  z-index: 25;
 }
 
 .toast-slip.hidden {
@@ -1392,15 +1396,15 @@ body,
 }
 
 .toast-title {
-  font-size: 13.5px;
+  font-size: 12px;
   font-weight: 700;
-  color: var(--ink);
+  color: #ffffff;
 }
 
 .toast-sub {
-  margin-top: 2px;
-  font-size: 12px;
-  color: var(--ink-muted);
+  margin-top: 1px;
+  font-size: 10.5px;
+  color: rgba(242, 236, 224, 0.78);
 }
 
 /* --- PAUSE / POINTER-UNLOCK HINT --- */
@@ -2769,6 +2773,53 @@ body,
 }
 
 @media (max-width: 900px) {
+  .celebration-banner {
+    top: calc(max(8px, env(safe-area-inset-top)) + 42px);
+    min-width: 150px;
+    max-width: 60vw;
+    padding: 5px 11px;
+    background: rgba(18, 22, 27, 0.62);
+  }
+
+  .cel-tag {
+    font-size: 8.5px;
+  }
+
+  .cel-title {
+    font-size: 12.5px;
+  }
+
+  .cel-sub {
+    font-size: 9.5px;
+  }
+
+  .toast-slip {
+    top: auto;
+    bottom: 126px;
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 140px;
+    max-width: 66vw;
+    padding: 5px 10px;
+    background: rgba(18, 22, 27, 0.62);
+    text-align: center;
+    border-left: none;
+    border-bottom: 2px solid #4ade80;
+  }
+
+  .toast-slip.hidden {
+    transform: translate(-50%, 6px);
+  }
+
+  .toast-title {
+    font-size: 11px;
+  }
+
+  .toast-sub {
+    font-size: 9.5px;
+  }
+
   .police-banner {
     position: fixed;
     top: calc(max(10px, env(safe-area-inset-top)) + 48px);
