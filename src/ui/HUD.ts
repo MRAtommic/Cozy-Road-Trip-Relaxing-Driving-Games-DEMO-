@@ -214,6 +214,8 @@ export class GameHUD {
   private settingsScrim!: HTMLElement;
   private qualityBtns!: NodeListOf<HTMLButtonElement>;
   private colorPresetBtns!: NodeListOf<HTMLButtonElement>;
+  private fovRange!: HTMLInputElement;
+  private fovValEl!: HTMLElement;
   private masterRange!: HTMLInputElement;
   private engineRange!: HTMLInputElement;
   private masterValEl!: HTMLElement;
@@ -532,6 +534,14 @@ export class GameHUD {
 
           <div class="setting-group">
             <div class="setting-label">
+              <span>มุมมองกว้างในรถ (Cockpit FOV)</span>
+              <span class="setting-val" id="val-fov">74°</span>
+            </div>
+            <input type="range" min="55" max="95" step="1" value="74" class="vol-slider" id="range-fov" />
+          </div>
+
+          <div class="setting-group">
+            <div class="setting-label">
               <span>เสียงหลัก</span>
               <span class="setting-val" id="val-master">75%</span>
             </div>
@@ -691,6 +701,8 @@ export class GameHUD {
     this.settingsScrim = document.getElementById('settings-scrim')!;
     this.qualityBtns = this.root.querySelectorAll<HTMLButtonElement>('[data-q]');
     this.colorPresetBtns = this.root.querySelectorAll<HTMLButtonElement>('[data-cp]');
+    this.fovRange = document.getElementById('range-fov') as HTMLInputElement;
+    this.fovValEl = document.getElementById('val-fov')!;
     this.masterRange = document.getElementById('range-master') as HTMLInputElement;
     this.engineRange = document.getElementById('range-engine') as HTMLInputElement;
     this.masterValEl = document.getElementById('val-master')!;
@@ -748,6 +760,9 @@ export class GameHUD {
         const cp = btn.dataset.cp as ColorPreset;
         gameStore.getState().updateSettings({ colorPreset: cp });
       });
+    });
+    this.fovRange.addEventListener('input', () => {
+      gameStore.getState().updateSettings({ cockpitFov: Number(this.fovRange.value) });
     });
     this.masterRange.addEventListener('input', () => {
       gameStore.getState().updateSettings({ masterVolume: Number(this.masterRange.value) });
@@ -1028,6 +1043,8 @@ export class GameHUD {
         s.settings.graphics === 'low' ? 'ต่ำ' : s.settings.graphics === 'medium' ? 'กลาง' : 'สูง';
       const qDesc = document.getElementById('q-desc');
       if (qDesc) qDesc.textContent = qLabel;
+      this.fovRange.value = String(s.settings.cockpitFov ?? 74);
+      this.fovValEl.textContent = `${Math.round(s.settings.cockpitFov ?? 74)}°`;
       this.masterRange.value = String(s.settings.masterVolume);
       this.engineRange.value = String(s.settings.engineVolume);
       this.masterValEl.textContent = `${s.settings.masterVolume}%`;

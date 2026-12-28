@@ -773,29 +773,29 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   overheadConsole.position.set(0.38, 0.325, 0.44);
   group.add(overheadConsole);
 
-  // 7a) Center Rearview Mirror — sleek compact mirror tucked high at top-center-left of windshield (NEVER blocks road!)
+  // 7a) Center Rearview Mirror — stem mounts strictly to the BACK of housing (ZERO obstruction on glass!)
   const mountPad = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.012, 10), clampMat);
-  mountPad.position.set(0.38, 0.295, 0.475);
+  mountPad.position.set(0.38, 0.295, 0.502);
   group.add(mountPad);
 
-  const mirrorStem = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 0.085, 8), silverMat);
-  mirrorStem.position.set(0.38, 0.258, 0.475);
-  mirrorStem.rotation.x = 0.14;
+  const mirrorStem = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 0.068, 8), silverMat);
+  mirrorStem.position.set(0.38, 0.264, 0.506); // strictly behind glass (+Z > 0.48)
+  mirrorStem.rotation.x = -0.18;
   group.add(mirrorStem);
 
   const centerMirror = new THREE.Group();
-  centerMirror.position.set(0.38, 0.215, 0.48);
+  centerMirror.position.set(0.38, 0.215, 0.478);
   centerMirror.lookAt(0, 0.02, 0);
   group.add(centerMirror);
 
   centerMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.215, 0.058, 0.018, 0.016), dashMat));
   const cGlass = new THREE.Mesh(createMirrorPlaneGeo(0.200, 0.044), mirrorCenterMat);
-  cGlass.position.z = 0.0135;
+  cGlass.position.z = 0.0155;
   centerMirror.add(cGlass);
 
-  // 7b) Driver-Side Wing Mirror (RIGHT side of Thai RHD car — clearly visible OUTSIDE the sloping right A-pillar!)
-  const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.024, 0.036), dashMat);
-  rArm.position.set(-0.545, -0.105, 0.54);
+  // 7b) Driver-Side Wing Mirror (RIGHT side of Thai RHD car — stalk strictly behind glass so ZERO clipping!)
+  const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.024, 0.028), dashMat);
+  rArm.position.set(-0.545, -0.095, 0.578); // strictly behind mirror center (+Z > 0.54)
   rArm.rotation.z = -0.16;
   group.add(rArm);
 
@@ -804,16 +804,18 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   rightMirror.lookAt(0, -0.02, 0);
   group.add(rightMirror);
 
-  // Subtle painted outer aerodynamic shell bezel behind glass + clean rounded mirror
-  rightMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.148, 0.092, 0.024, 0.026), accentMat));
-  rightMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.142, 0.086, 0.026, 0.022), dashMat));
+  // Painted outer shell sits strictly BEHIND the dark rubber bezel & glass
+  const rShell = new THREE.Mesh(createRoundedMirrorHousing(0.148, 0.092, 0.022, 0.026), accentMat);
+  rShell.position.z = -0.008;
+  rightMirror.add(rShell);
+  rightMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.142, 0.086, 0.024, 0.022), dashMat));
   const rGlass = new THREE.Mesh(createMirrorPlaneGeo(0.128, 0.072), mirrorRightMat);
-  rGlass.position.z = 0.0175;
+  rGlass.position.z = 0.0195;
   rightMirror.add(rGlass);
 
-  // 7c) Passenger-Side Wing Mirror (LEFT side of Thai RHD car — OUTSIDE far left A-pillar, visible when glancing left!)
-  const lArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.026, 0.036), dashMat);
-  lArm.position.set(1.12, -0.105, 0.56);
+  // 7c) Passenger-Side Wing Mirror (LEFT side of Thai RHD car — stalk strictly behind glass!)
+  const lArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.026, 0.028), dashMat);
+  lArm.position.set(1.12, -0.095, 0.598); // strictly behind mirror center (+Z > 0.56)
   lArm.rotation.z = 0.16;
   group.add(lArm);
 
@@ -822,22 +824,24 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   leftMirror.lookAt(0, -0.02, 0);
   group.add(leftMirror);
 
-  leftMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.165, 0.102, 0.024, 0.026), accentMat));
-  leftMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.158, 0.096, 0.026, 0.022), dashMat));
+  const lShell = new THREE.Mesh(createRoundedMirrorHousing(0.165, 0.102, 0.022, 0.026), accentMat);
+  lShell.position.z = -0.008;
+  leftMirror.add(lShell);
+  leftMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.158, 0.096, 0.024, 0.022), dashMat));
   const lGlass = new THREE.Mesh(createMirrorPlaneGeo(0.144, 0.082), mirrorLeftMat);
-  lGlass.position.z = 0.0175;
+  lGlass.position.z = 0.0195;
   leftMirror.add(lGlass);
 
-  // 2. Steering Column + Animated 3-Spoke Leather Steering Wheel
-  // Tilt shaft down & forward (+Z) into dashboard, and tilt wheel top forward (+0.34 rad around +X) like a real car!
-  const colShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.24, 12), dashMat);
+  // 2. Steering Column + Animated 3-Spoke Leather Steering Wheel (pulled cleanly OUT of dashboard — ZERO sinking!)
+  // dashTop cabin edge is z = 0.40, so wheel sits at z = 0.345, y = -0.155 (100% clear from top to bottom!)
+  const colShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.046, 0.22, 12), dashMat);
   colShaft.rotation.x = Math.PI / 2 + 0.34;
-  colShaft.position.set(0, -0.24, 0.56);
+  colShaft.position.set(0, -0.19, 0.435);
   group.add(colShaft);
 
   // Tilt pivot so steering wheel rotates cleanly around its own angled shaft!
   const wheelTiltHolder = new THREE.Group();
-  wheelTiltHolder.position.set(0, -0.195, 0.455);
+  wheelTiltHolder.position.set(0, -0.155, 0.345);
   wheelTiltHolder.rotation.x = 0.34;
   group.add(wheelTiltHolder);
 

@@ -901,8 +901,13 @@ export class VehicleController {
         .applyMatrix4(this.chassisGroup.matrixWorld);
       camera.position.copy(hoodPos);
       camera.lookAt(hoodLook);
-      // Wide natural 72° FOV so driver sees steering wheel + live OLED cluster + RIGHT wing mirror outside A-pillar + TOP center rearview mirror cleanly!
-      camera.fov = THREE.MathUtils.lerp(camera.fov, 72, Math.min(1, dt * 6));
+      // Adjustable Cockpit FOV from Settings [O] (55°–95°)!
+      const targetCockpitFov = THREE.MathUtils.clamp(
+        gameStore.getState().settings.cockpitFov ?? 74,
+        55,
+        95
+      );
+      camera.fov = THREE.MathUtils.lerp(camera.fov, targetCockpitFov, Math.min(1, dt * 8));
       camera.updateProjectionMatrix();
       return;
     }

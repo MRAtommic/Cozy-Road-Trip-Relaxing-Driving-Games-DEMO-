@@ -13,6 +13,7 @@ export type PaintFinish = 'gloss' | 'metallic' | 'matte';
 export interface GameSettings {
   graphics: GraphicsQuality;
   colorPreset: ColorPreset;
+  cockpitFov: number;
   masterVolume: number;
   engineVolume: number;
   muted: boolean;
@@ -305,6 +306,7 @@ function loadSavedSettings(): GameSettings {
   const defaults: GameSettings = {
     graphics: isMobile ? 'low' : 'medium',
     colorPreset: 'warm_film',
+    cockpitFov: 74,
     masterVolume: 75,
     engineVolume: 75,
     muted: false,
