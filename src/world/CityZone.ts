@@ -173,15 +173,52 @@ function buildShophouse(
   rail.position.set(frontX + facing * 1.22, 4.42, 0);
   g.add(rail);
 
-  // Sloped fabric storefront awning
+  // Striped Thai Shophouse Fabric Awning (Authentic alternating stripes!)
+  const stripeC = document.createElement('canvas');
+  stripeC.width = 128;
+  stripeC.height = 64;
+  const sctx = stripeC.getContext('2d')!;
+  const baseCol = new THREE.Color(awningColor);
+  sctx.fillStyle = '#' + baseCol.getHexString();
+  sctx.fillRect(0, 0, 128, 64);
+  sctx.fillStyle = '#f4efe2';
+  for (let sx = 0; sx < 128; sx += 32) {
+    sctx.fillRect(sx, 0, 14, 64);
+  }
+  const stripeTex = new THREE.CanvasTexture(stripeC);
+  stripeTex.colorSpace = THREE.SRGBColorSpace;
+  stripeTex.wrapS = THREE.RepeatWrapping;
+  stripeTex.repeat.set(4, 1);
+
   const awning = new THREE.Mesh(
-    new THREE.BoxGeometry(1.9, 0.14, d - 0.8),
-    new THREE.MeshStandardMaterial({ color: awningColor, roughness: 0.78 })
+    new THREE.BoxGeometry(2.1, 0.14, d - 0.8),
+    new THREE.MeshStandardMaterial({ map: stripeTex, roughness: 0.78 })
   );
-  awning.position.set(frontX + facing * 0.85, 3.25, 0);
+  awning.position.set(frontX + facing * 0.95, 3.25, 0);
   awning.rotation.z = facing * -0.28;
   awning.castShadow = true;
   g.add(awning);
+
+  // Iconic Thai Blue Rooftop Water Tank (ถังน้ำสีฟ้าดาดฟ้า — ดีเทลตึกแถวไทยแท้!)
+  const tank = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.62, 0.66, 1.35, 12),
+    new THREE.MeshStandardMaterial({ color: 0x1e6ea8, roughness: 0.42 })
+  );
+  tank.position.set(-facing * 2.2, h + 1.15, 2.8);
+  g.add(tank);
+
+  // Warm Ground-Floor Shop Interior Glow so Thai streets feel cozy & alive at dusk/night!
+  const shopGlow = new THREE.Mesh(
+    new THREE.BoxGeometry(0.12, 2.2, 7.4),
+    new THREE.MeshStandardMaterial({
+      color: 0xffe4b8,
+      emissive: 0xffc878,
+      emissiveIntensity: 0.45,
+      roughness: 0.35,
+    })
+  );
+  shopGlow.position.set(frontX + facing * 0.01, 1.55, 0);
+  g.add(shopGlow);
 
   // Framed windows (2nd floor) + Ground storefront glass
   for (const wz of [-3.2, 0, 3.2]) {

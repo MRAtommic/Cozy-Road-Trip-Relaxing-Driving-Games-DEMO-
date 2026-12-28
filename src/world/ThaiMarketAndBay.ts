@@ -5,6 +5,7 @@ import { WorldHotspot } from './OpenWorld';
 import { createGasPylonSign, createParkWoodenSign } from './SignFactory';
 import { buildTraditionalThaiHouse } from './ThaiLandmarks';
 import { buildInstancedCoconutPalms, PalmPlacement } from '../graphics/CoconutPalm';
+import { displaceRockGeometry } from '../graphics/Noise';
 
 function makeBannerTex(bg: string, border: string, line1: string, line2: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -698,21 +699,33 @@ export function buildSouthernSunsetBay(
   roof.rotation.y = Math.PI / 4;
   g.add(roof);
 
-  // Scenic Offshore Tropical Island ("เกาะทางไกล") clearly visible across the turquoise bay!
-  const islandX = rx + 115;
+  // Dramatic Krabi / Phang-Nga Limestone Karst Tropical Island ("เกาะทางไกล") rising out of the turquoise sea!
+  const islandX = rx + 118;
   const islandZ = z - 36;
   const sandMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(24, 34, 3.6, 18),
-    new THREE.MeshStandardMaterial({ color: 0xe6d3a5, roughness: 0.92 })
+    new THREE.CylinderGeometry(24, 36, 3.2, 22),
+    new THREE.MeshStandardMaterial({ color: 0xe8d6aa, roughness: 0.92 })
   );
-  sandMesh.position.set(islandX, 0.8, islandZ);
+  sandMesh.position.set(islandX, 0.75, islandZ);
   g.add(sandMesh);
-  const hillMesh = new THREE.Mesh(
-    new THREE.ConeGeometry(21, 18, 12),
-    new THREE.MeshStandardMaterial({ color: 0x356134, roughness: 0.95 })
-  );
-  hillMesh.position.set(islandX + 2, 10.5, islandZ - 2);
-  g.add(hillMesh);
+
+  // Noise-Displaced Organic Limestone Karst Twin Peaks (replaces sharp basic cone!)
+  const karstMat = new THREE.MeshStandardMaterial({ color: 0x5c5b52, roughness: 0.94 });
+  const jungleMat = new THREE.MeshStandardMaterial({ color: 0x2f5e2e, roughness: 0.9 });
+  const peakA = new THREE.Mesh(displaceRockGeometry(new THREE.IcosahedronGeometry(1.0, 2), 3.1, 0.34, true), karstMat);
+  peakA.position.set(islandX + 3, 10.2, islandZ - 4);
+  peakA.scale.set(17, 16, 15);
+  const capA = new THREE.Mesh(displaceRockGeometry(new THREE.IcosahedronGeometry(1.0, 2), 6.2, 0.28, true), jungleMat);
+  capA.position.set(islandX + 3, 14.5, islandZ - 4);
+  capA.scale.set(14.5, 8.5, 13);
+
+  const peakB = new THREE.Mesh(displaceRockGeometry(new THREE.IcosahedronGeometry(1.0, 2), 8.4, 0.38, true), karstMat);
+  peakB.position.set(islandX - 11, 6.8, islandZ + 8);
+  peakB.scale.set(11, 10.5, 10);
+  const capB = new THREE.Mesh(displaceRockGeometry(new THREE.IcosahedronGeometry(1.0, 2), 2.7, 0.26, true), jungleMat);
+  capB.position.set(islandX - 11, 10.2, islandZ + 8);
+  capB.scale.set(9.5, 5.5, 8.8);
+  g.add(peakA, capA, peakB, capB);
   // High-Detail Curved Feathered Coconut Palms ringing the Tropical Island shoreline!
   const islandPalms: PalmPlacement[] = [];
   for (let i = 0; i < 8; i++) {
@@ -733,19 +746,54 @@ export function buildSouthernSunsetBay(
   pierBoard.rotation.y = -Math.PI / 2;
   g.add(pierBoard);
 
-  // Floating decorative Thai long-tail boat beside the bay pier
-  const boatHull = new THREE.Mesh(
-    new THREE.BoxGeometry(2.1, 0.75, 6.4),
-    new THREE.MeshStandardMaterial({ color: 0x704224, roughness: 0.7 })
+  // Sculpted Traditional Thai Long-Tail Boat (เรือหางยาวแท้ ๆ หัวเรือเชิดผูกผ้า 3 สี + หลังคาผ้าใบ!)
+  const boat = new THREE.Group();
+  const hullWood = new THREE.MeshStandardMaterial({ color: 0x6b3f22, roughness: 0.72 });
+  const hullTrim = new THREE.MeshStandardMaterial({ color: 0x1e6b8c, roughness: 0.55 });
+  const hullShape = new THREE.Shape();
+  hullShape.moveTo(0, -3.8);
+  hullShape.quadraticCurveTo(1.25, -1.6, 1.15, 1.4);
+  hullShape.quadraticCurveTo(0.8, 3.1, 0, 4.1);
+  hullShape.quadraticCurveTo(-0.8, 3.1, -1.15, 1.4);
+  hullShape.quadraticCurveTo(-1.25, -1.6, 0, -3.8);
+  const hullGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.65, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.08, bevelSegments: 2 });
+  hullGeo.rotateX(Math.PI / 2);
+  const hullMesh = new THREE.Mesh(hullGeo, hullWood);
+  hullMesh.position.y = 0.75;
+  boat.add(hullMesh);
+
+  // Colorful side gunwale stripe + upturned iconic prow post (หัวเรือเชิด) + 3-color Thai silk ribbons!
+  const prow = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 2.35, 8), hullWood);
+  prow.position.set(0, 1.55, 3.85);
+  prow.rotation.x = 0.42;
+  boat.add(prow);
+  for (const [ci, col] of [[0, 0xe6a23c], [1, 0xd93838], [2, 0x2da66e]] as Array<[number, number]>) {
+    const rib = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.85, 0.04),
+      new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 })
+    );
+    rib.position.set((ci - 1) * 0.11, 1.75 - ci * 0.08, 4.05);
+    rib.rotation.z = (ci - 1) * 0.2;
+    boat.add(rib);
+  }
+  // Curved bamboo sunshade canopy + long stainless tail propeller shaft
+  const shade = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.15, 1.15, 3.0, 10, 1, true, -Math.PI * 0.38, Math.PI * 0.76),
+    hullTrim
   );
-  boatHull.position.set(rx + 36, 0.35, z - 2);
-  const boatRibbon = new THREE.Mesh(
-    new THREE.ConeGeometry(0.45, 2.2, 6),
-    new THREE.MeshStandardMaterial({ color: 0xe6a23c, roughness: 0.6 })
+  shade.rotation.z = Math.PI / 2;
+  shade.rotation.y = Math.PI / 2;
+  shade.position.set(0, 1.35, -0.35);
+  const tailShaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.03, 0.03, 3.2, 6),
+    new THREE.MeshStandardMaterial({ color: 0xcfd4da, metalness: 0.88, roughness: 0.22 })
   );
-  boatRibbon.position.set(rx + 36, 1.4, z - 5.2);
-  boatRibbon.rotation.x = -0.35;
-  g.add(boatHull, boatRibbon);
+  tailShaft.rotation.x = Math.PI / 2 + 0.22;
+  tailShaft.position.set(0, 0.55, -4.4);
+  boat.add(shade, tailShaft);
+  boat.position.set(rx + 36, -0.05, z - 2);
+  boat.rotation.y = Math.PI;
+  g.add(boat);
 
   // End-of-road stone barrier blocks so player cannot fall off the cliff
   const endBar = new THREE.Mesh(new THREE.BoxGeometry(12, 1.1, 0.8), mats.stoneWall);

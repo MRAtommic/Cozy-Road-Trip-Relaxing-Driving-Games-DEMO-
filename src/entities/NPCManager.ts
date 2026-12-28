@@ -34,81 +34,181 @@ export interface NPCPedestrian {
   currentPos: THREE.Vector3;
 }
 
-function buildLightweightNPCCar(bodyColor: number, isSuv: boolean): {
+type NPCCarKind = 'taxi' | 'songthaew' | 'pickup' | 'suv';
+
+function buildThaiNPCCar(bodyColor: number, kind: NPCCarKind): {
   mesh: THREE.Group;
   wheels: THREE.Mesh[];
   headlights: THREE.MeshStandardMaterial;
   taillights: THREE.MeshStandardMaterial;
 } {
   const g = new THREE.Group();
+  const isTaxi = kind === 'taxi';
+  const isSongthaew = kind === 'songthaew';
+  const isPickup = kind === 'pickup';
+
   const bodyMat = new THREE.MeshStandardMaterial({
-    color: bodyColor,
-    roughness: 0.28,
+    color: isTaxi ? 0x228b3b : isSongthaew ? 0x8f1d1d : bodyColor,
+    roughness: 0.26,
     metalness: 0.45,
+  });
+  const taxiYellow = new THREE.MeshStandardMaterial({
+    color: 0xf4c424,
+    roughness: 0.25,
+    metalness: 0.35,
   });
   const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x1a2630,
-    roughness: 0.12,
-    metalness: 0.45,
+    color: 0x162430,
+    roughness: 0.08,
+    metalness: 0.55,
   });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.7 });
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x181a1c, roughness: 0.88 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xa6adb5, metalness: 0.8, roughness: 0.28 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd0d6dc, metalness: 0.88, roughness: 0.2 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1d2024, roughness: 0.72 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x16181a, roughness: 0.9 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xb0b8c0, metalness: 0.82, roughness: 0.24 });
   const headlights = new THREE.MeshStandardMaterial({
     color: 0xfff4d6,
     emissive: 0xffeab0,
-    emissiveIntensity: 0.4,
+    emissiveIntensity: 0.45,
   });
   const taillights = new THREE.MeshStandardMaterial({
     color: 0x991212,
     emissive: 0xd91a1a,
-    emissiveIntensity: 0.4,
+    emissiveIntensity: 0.45,
   });
 
-  // Lower body (+Z is forward)
-  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.62, 4.35), bodyMat);
-  lower.position.y = 0.62;
+  // 1. Sculpted Lower Chassis Body + Tapered Hood (+Z forward)
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.56, 4.45), bodyMat);
+  lower.position.set(0, 0.62, 0);
+  lower.castShadow = true;
   g.add(lower);
 
-  // Upper cabin
-  const cabLen = isSuv ? 2.55 : 1.95;
-  const cabH = isSuv ? 0.62 : 0.52;
-  const cabZ = isSuv ? -0.35 : -0.15;
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.56, cabH, cabLen), bodyMat);
-  cabin.position.set(0, 0.93 + cabH / 2, cabZ);
-  g.add(cabin);
+  // Subtle tapered front hood slope
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.14, 1.3), isTaxi ? taxiYellow : bodyMat);
+  hood.position.set(0, 0.91, 1.48);
+  hood.rotation.x = 0.08;
+  g.add(hood);
 
-  // Tinted wrap-around glass
-  const glass = new THREE.Mesh(new THREE.BoxGeometry(1.59, cabH * 0.72, cabLen * 0.88), glassMat);
-  glass.position.set(0, 0.93 + cabH * 0.48, cabZ);
-  g.add(glass);
+  // 2. Vehicle-Specific Upper Silhouette
+  if (isSongthaew) {
+    // Classic Thai Red Songthaew (รถสองแถว): Front Cab + Tall Rear Covered Passenger Canopy!
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.64, 1.45), bodyMat);
+    cab.position.set(0, 1.22, 0.52);
+    const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.48, 1.28), glassMat);
+    cabGlass.position.set(0, 1.22, 0.56);
+    g.add(cab, cabGlass);
 
-  // Bumpers
-  const fBump = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.22, 0.24), trimMat);
-  fBump.position.set(0, 0.36, 2.15);
+    // Tall rear Songthaew passenger roof + open steel posts & rear step!
+    const roofCanopy = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.14, 2.25), bodyMat);
+    roofCanopy.position.set(0, 1.88, -1.05);
+    const roofStripe = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.08, 2.28), taxiYellow);
+    roofStripe.position.set(0, 1.78, -1.05);
+    g.add(roofCanopy, roofStripe);
+    for (const px of [-0.8, 0.8]) {
+      for (const pz of [-0.25, -1.15, -2.05]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.98, 6), chromeMat);
+        post.position.set(px, 1.38, pz);
+        g.add(post);
+      }
+      // Side bench inside Songthaew
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 1.9), trimMat);
+      bench.position.set(px * 0.72, 0.96, -1.1);
+      g.add(bench);
+    }
+    const rearStep = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.32), chromeMat);
+    rearStep.position.set(0, 0.34, -2.35);
+    g.add(rearStep);
+  } else if (isPickup) {
+    // Sculpted Thai 4-Door Pickup Truck with Open Cargo Bed + Chrome Rollbar!
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.62, 1.75), bodyMat);
+    cab.position.set(0, 1.2, 0.25);
+    const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.46, 1.56), glassMat);
+    cabGlass.position.set(0, 1.2, 0.28);
+    const bedFloor = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.08, 1.55), trimMat);
+    bedFloor.position.set(0, 0.91, -1.35);
+    // Chrome sports rollbar behind cab
+    const rollBar = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.045, 6, 14, Math.PI), chromeMat);
+    rollBar.position.set(0, 0.92, -0.72);
+    g.add(cab, cabGlass, bedFloor, rollBar);
+  } else {
+    // Thai Green-Yellow Taxi OR Touring SUV with angled windshield & roof details!
+    const isSuv = kind === 'suv';
+    const cabLen = isSuv ? 2.55 : 1.98;
+    const cabH = isSuv ? 0.62 : 0.52;
+    const cabZ = isSuv ? -0.32 : -0.14;
+    const upperMat = isTaxi ? taxiYellow : bodyMat;
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.54, cabH, cabLen), upperMat);
+    cabin.position.set(0, 0.91 + cabH / 2, cabZ);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.58, cabH * 0.72, cabLen * 0.88), glassMat);
+    glass.position.set(0, 0.91 + cabH * 0.48, cabZ);
+    g.add(cabin, glass);
+
+    if (isTaxi) {
+      // Glowing Iconic Thai TAXI-METER Roof Sign!
+      const taxiSign = new THREE.Mesh(
+        new THREE.BoxGeometry(0.56, 0.16, 0.22),
+        new THREE.MeshStandardMaterial({
+          color: 0xffe488,
+          emissive: 0xffb830,
+          emissiveIntensity: 1.5,
+          roughness: 0.3,
+        })
+      );
+      taxiSign.position.set(0, 0.91 + cabH + 0.09, cabZ + 0.12);
+      g.add(taxiSign);
+    } else if (isSuv) {
+      // Roof Luggage Rails on SUV
+      for (const rx of [-0.62, 0.62]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 2.0), chromeMat);
+        rail.position.set(rx, 0.91 + cabH + 0.05, cabZ);
+        g.add(rail);
+      }
+    }
+  }
+
+  // 3. Chrome Front Grille, License Plates, Side Mirrors & Bumpers!
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.24, 0.06), chromeMat);
+  grille.position.set(0, 0.68, 2.24);
+  g.add(grille);
+
+  const plateMat = new THREE.MeshBasicMaterial({ color: isTaxi ? 0xf2c94c : 0xf4f2ec });
+  for (const pz of [2.26, -2.26]) {
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.03), plateMat);
+    plate.position.set(0, 0.44, pz);
+    g.add(plate);
+  }
+
+  for (const sx of [-0.94, 0.94]) {
+    const mir = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.12), bodyMat);
+    mir.position.set(sx, 1.05, 0.72);
+    g.add(mir);
+  }
+
+  const fBump = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.22, 0.24), trimMat);
+  fBump.position.set(0, 0.36, 2.18);
   g.add(fBump);
   const rBump = fBump.clone();
-  rBump.position.z = -2.15;
+  rBump.position.z = -2.18;
   g.add(rBump);
 
   // Headlights & Taillights
-  for (const sx of [-0.62, 0.62]) {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.08), headlights);
-    hl.position.set(sx, 0.72, 2.18);
+  for (const sx of [-0.64, 0.64]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.15, 0.08), headlights);
+    hl.position.set(sx, 0.72, 2.22);
     g.add(hl);
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.08), taillights);
-    tl.position.set(sx, 0.72, -2.18);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.15, 0.08), taillights);
+    tl.position.set(sx, 0.72, -2.22);
     g.add(tl);
   }
 
-  // 4 Wheels
+  // 4 Wheels with metallic alloy hubs
   const wheels: THREE.Mesh[] = [];
-  const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.22, 16);
+  const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 16);
   wheelGeo.rotateZ(Math.PI / 2);
-  const rimGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.24, 12);
+  const rimGeo = new THREE.CylinderGeometry(0.20, 0.20, 0.26, 12);
   rimGeo.rotateZ(Math.PI / 2);
 
-  for (const [wx, wz] of [[-0.86, 1.32], [0.86, 1.32], [-0.86, -1.32], [0.86, -1.32]]) {
+  for (const [wx, wz] of [[-0.86, 1.34], [0.86, 1.34], [-0.86, -1.34], [0.86, -1.34]]) {
     const w = new THREE.Mesh(wheelGeo, tireMat);
     w.position.set(wx, 0.34, wz);
     const r = new THREE.Mesh(rimGeo, rimMat);
@@ -294,24 +394,24 @@ export class NPCManager {
   }
 
   private spawnTrafficCars(): void {
-    const carConfigs: Array<{ z: number; dir: 1 | -1; color: number; suv: boolean; speed: number }> = [
-      { z: 65, dir: 1, color: 0xd9d5cc, suv: false, speed: 12.5 },
-      { z: 185, dir: -1, color: 0x3b4d5c, suv: true, speed: 13.0 },
-      { z: 340, dir: 1, color: 0x8f3428, suv: false, speed: 14.5 },
-      { z: 540, dir: -1, color: 0x2c3238, suv: true, speed: 13.5 },
-      { z: 780, dir: 1, color: 0x5c6e58, suv: true, speed: 11.5 },
-      { z: 1020, dir: -1, color: 0xc29b4a, suv: false, speed: 12.0 },
-      { z: 1320, dir: 1, color: 0x385c75, suv: false, speed: 14.0 },
-      { z: 1580, dir: -1, color: 0xe2dfd7, suv: true, speed: 13.5 },
-      { z: 1920, dir: 1, color: 0x9c4632, suv: false, speed: 13.5 },
-      { z: 2240, dir: -1, color: 0x3b6e58, suv: true, speed: 12.5 },
-      { z: 2560, dir: 1, color: 0x454a54, suv: false, speed: 14.0 },
-      { z: 2880, dir: -1, color: 0xd1a33f, suv: true, speed: 13.0 },
-      { z: 3120, dir: 1, color: 0x2c5678, suv: false, speed: 12.0 },
+    const carConfigs: Array<{ z: number; dir: 1 | -1; color: number; kind: NPCCarKind; speed: number }> = [
+      { z: 65, dir: 1, color: 0x228b3b, kind: 'taxi', speed: 12.8 },
+      { z: 185, dir: -1, color: 0x8f1d1d, kind: 'songthaew', speed: 11.8 },
+      { z: 340, dir: 1, color: 0xd9d5cc, kind: 'pickup', speed: 14.2 },
+      { z: 540, dir: -1, color: 0x2c3238, kind: 'suv', speed: 13.5 },
+      { z: 780, dir: 1, color: 0x8f1d1d, kind: 'songthaew', speed: 11.0 },
+      { z: 1020, dir: -1, color: 0x385c75, kind: 'pickup', speed: 12.6 },
+      { z: 1320, dir: 1, color: 0x228b3b, kind: 'taxi', speed: 13.8 },
+      { z: 1580, dir: -1, color: 0xe2dfd7, kind: 'suv', speed: 13.5 },
+      { z: 1920, dir: 1, color: 0x9c4632, kind: 'pickup', speed: 13.5 },
+      { z: 2240, dir: -1, color: 0x8f1d1d, kind: 'songthaew', speed: 11.8 },
+      { z: 2560, dir: 1, color: 0x454a54, kind: 'suv', speed: 14.0 },
+      { z: 2880, dir: -1, color: 0x228b3b, kind: 'taxi', speed: 13.0 },
+      { z: 3120, dir: 1, color: 0x2c5678, kind: 'pickup', speed: 12.4 },
     ];
 
     carConfigs.forEach((cfg, idx) => {
-      const built = buildLightweightNPCCar(cfg.color, cfg.suv);
+      const built = buildThaiNPCCar(cfg.color, cfg.kind);
       this.group.add(built.mesh);
       const angryRig = createRiggedCharacter({
         jacketColor: idx % 2 === 0 ? 0xa63228 : 0x2e4a66,

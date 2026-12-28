@@ -219,6 +219,8 @@ export class GameHUD {
   private lastBannerId = 0;
   private levelBadgeEl!: HTMLElement;
   private rainGlassEl!: HTMLElement;
+  private speedLinesEl!: HTMLElement;
+  private driftPillEl!: HTMLElement;
   private onStarChime?: () => void;
   private crashCardEl!: HTMLElement;
   private crashNameEl!: HTMLElement;
@@ -326,10 +328,20 @@ export class GameHUD {
     }
   }
 
-  public setDriveAssistState(cruiseOn: boolean, hazardOn: boolean): void {
-    if (!this.chipCruise || !this.chipHazard) return;
-    this.chipCruise.classList.toggle('active', cruiseOn);
-    this.chipHazard.classList.toggle('hazard-on', hazardOn);
+  public setDriveAssistState(cruiseOn: boolean, hazardOn: boolean, driftPoints = 0): void {
+    if (this.chipCruise && this.chipHazard) {
+      this.chipCruise.classList.toggle('active', cruiseOn);
+      this.chipHazard.classList.toggle('hazard-on', hazardOn);
+    }
+    if (this.driftPillEl) {
+      const show = driftPoints >= 35;
+      this.driftPillEl.classList.toggle('hidden', !show);
+      if (show) {
+        const pts = Math.round(driftPoints);
+        const mult = pts >= 400 ? 'x3' : pts >= 180 ? 'x2' : 'x1';
+        this.driftPillEl.textContent = `DRIFT ${mult} · ${pts} แต้ม`;
+      }
+    }
   }
 
   private stopGrillLoop(): void {
@@ -387,6 +399,8 @@ export class GameHUD {
         <div class="drowsy-vignette" id="drowsy-vignette"></div>
         <div class="camera-flash" id="camera-flash"></div>
         <div class="rain-glass" id="rain-glass"></div>
+        <div class="speed-lines" id="speed-lines"></div>
+        <div class="drift-pill hidden" id="drift-pill">DRIFT · 0</div>
 
         <!-- Top Minimal Strip: Clock · Zone · Wallet · Level · FPS -->
         <header class="top-bar">
@@ -827,6 +841,8 @@ export class GameHUD {
     this.bannerSubEl = document.getElementById('cel-sub')!;
     this.levelBadgeEl = document.getElementById('hud-level')!;
     this.rainGlassEl = document.getElementById('rain-glass')!;
+    this.speedLinesEl = document.getElementById('speed-lines')!;
+    this.driftPillEl = document.getElementById('drift-pill')!;
 
     this.phoneDashEl = document.getElementById('phone-dash')!;
     this.radioPillEl = document.getElementById('hud-radio-pill')!;
@@ -1604,6 +1620,8 @@ export class GameHUD {
     const showRainGlass = inCockpit && s.weather === 'rain';
     this.rainGlassEl.classList.toggle('active', showRainGlass);
     this.rainGlassEl.classList.toggle('wiped', showRainGlass && s.wipersOn);
+    const speedIntensity = driving && !modalOpen && s.speedKmh > 92 ? Math.min(1, (s.speedKmh - 92) / 55) : 0;
+    this.speedLinesEl.style.opacity = speedIntensity.toFixed(2);
     if (inCockpit) {
       this.phoneGps.renderCockpit(s.playerX, s.playerZ, s.headingDeg, s.navPin, clockStr, s.speedKmh);
       this.onCockpitGpsUpdated?.();

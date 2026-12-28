@@ -559,6 +559,7 @@ let fpsTimer = 0;
 let liveFps = 60;
 let lastBonusOdoKm = gameStore.getState().odometerKm;
 let lastMoneyTrack = gameStore.getState().money;
+let templeBellCooldown = 0;
 
 function animate(): void {
   requestAnimationFrame(animate);
@@ -708,6 +709,11 @@ function animate(): void {
     materials.asphaltRoad.roughness = liveState.weather === 'rain' ? 0.26 : 0.85;
     vehicle.updateWipers(elapsed, liveState.wipersOn);
     audio.updateAmbience(dt, elapsed, liveState.weather === 'rain', focusPos.z > 1250, isNight);
+    if (templeBellCooldown > 0) templeBellCooldown -= dt;
+    if (Math.abs(focusPos.z - 555) < 42 && templeBellCooldown <= 0) {
+      templeBellCooldown = 28;
+      audio.playTempleBell();
+    }
     particles.update(
       dt,
       elapsed,
@@ -762,7 +768,7 @@ function animate(): void {
       const cur = gameStore.getState();
       const st = AudioEngine.RADIO_STATIONS[audio.radioStationIdx];
       hud.setRadioState(audio.radioPlaying, `${st.freq} · ${st.name}`);
-      hud.setDriveAssistState(vehicle.cruiseActive, vehicle.hazardActive);
+      hud.setDriveAssistState(vehicle.cruiseActive, vehicle.hazardActive, vehicle.activeDriftPoints);
       touchControls.setRadioPlaying(audio.radioPlaying);
       hud.render(cur, input.isPointerLocked);
       touchControls.render(cur);

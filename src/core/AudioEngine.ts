@@ -283,6 +283,32 @@ export class AudioEngine {
   }
 
   /**
+   * Deep, serene resonant bronze Thai temple bell chime when approaching Wat Pha Son!
+   */
+  public playTempleBell(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    for (const [freq, amp, dur] of [
+      [216, 0.08, 3.2],
+      [432, 0.04, 2.4],
+      [648, 0.02, 1.6],
+    ]) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(amp * this.masterVol, now + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + dur + 0.05);
+    }
+  }
+
+  /**
    * Sparkling ascending arpeggio when collecting an "Unseen Thailand" Scenic Star or Leveling Up!
    */
   public playStarCollect(): void {

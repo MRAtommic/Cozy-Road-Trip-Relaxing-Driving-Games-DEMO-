@@ -63,6 +63,8 @@ export class VehicleController {
   public cruiseActive = false;
   public cruiseTargetMs = 0;
   public hazardActive = false;
+  public activeDriftPoints = 0;
+  private driftGraceTimer = 0;
   private hazardLight!: THREE.PointLight;
   private hazardBlinkOn = false;
   private hazardTimer = 0;
@@ -760,6 +762,25 @@ export class VehicleController {
     // Lateral friction (low when handbrake pulled -> smooth drift!)
     const latGrip = handbrake ? 1.9 : spec.grip;
     vLateral = THREE.MathUtils.lerp(vLateral, 0, Math.min(1, dt * latGrip));
+
+    // Exhilarating Mountain/Coastal Drift Scoring! Hold a smooth slide (>28 km/h) -> banks into Baht & XP!
+    if (isDriving && Math.abs(vForward) > 7.8 && (Math.abs(vLateral) > 1.75 || (handbrake && Math.abs(this.yawRate) > 0.6))) {
+      this.activeDriftPoints += (Math.abs(vLateral) * 24 + Math.abs(this.yawRate) * 40) * dt;
+      this.driftGraceTimer = 0.75;
+    } else if (this.activeDriftPoints > 0) {
+      this.driftGraceTimer -= dt;
+      if (this.driftGraceTimer <= 0) {
+        const pts = Math.round(this.activeDriftPoints);
+        this.activeDriftPoints = 0;
+        if (pts >= 80) {
+          const baht = Math.min(240, Math.max(25, Math.round(pts * 0.28)));
+          const xp = Math.min(90, Math.max(15, Math.round(pts * 0.12)));
+          state.grantBonus(baht, `ดริฟต์สวย! ${pts} แต้ม (+฿${baht})`, `รับ +${xp} XP นักขับโค้งเขา!`);
+          state.addXp(xp);
+          audio?.playChime(680);
+        }
+      }
+    }
 
     // Recompose new world velocity from updated heading
     const nYaw = this.root.rotation.y;

@@ -591,6 +591,39 @@ body,
   }
 }
 
+/* Subtle Exhilarating Radial Speed Lines above 92 km/h */
+.speed-lines {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  background: radial-gradient(circle at center, transparent 58%, rgba(255, 248, 232, 0.14) 88%, rgba(255, 248, 232, 0.34) 100%);
+}
+
+/* Live Mountain Curve Drift Score Pill */
+.drift-pill {
+  position: fixed;
+  top: 124px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 18px;
+  background: rgba(20, 24, 28, 0.88);
+  border: 2px solid #f4d37e;
+  border-radius: 999px;
+  color: #f4d37e;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  z-index: 22;
+}
+
+.drift-pill.hidden {
+  display: none;
+}
+
 /* Polaroid Album inside Bag Modal */
 .polaroid-section {
   margin-top: 14px;

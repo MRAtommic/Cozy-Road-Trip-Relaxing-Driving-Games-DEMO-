@@ -35,6 +35,7 @@ export class WorldEnvironment {
   private readonly cNightFog = new THREE.Color(0x0c1424);
   private readonly starField: THREE.Points;
   private readonly moonGroup: THREE.Group;
+  private readonly sunHaloGroup: THREE.Group;
   private readonly cloudGroup: THREE.Group;
   private readonly clouds: Array<{ mesh: THREE.Mesh; speed: number; baseX: number; baseZ: number }> = [];
 
@@ -135,6 +136,33 @@ export class WorldEnvironment {
     this.moonGroup.add(moonDisc, moonHalo);
     this.moonGroup.visible = false;
     scene.add(this.moonGroup);
+
+    // 1b. Glowing Golden Sun Disc + Warm Atmospheric Solar Halo (Cinema Sunset over Sunset Bay & Lighthouse!)
+    this.sunHaloGroup = new THREE.Group();
+    const sunCanvas = document.createElement('canvas');
+    sunCanvas.width = 256;
+    sunCanvas.height = 256;
+    const sctx = sunCanvas.getContext('2d')!;
+    const sg = sctx.createRadialGradient(128, 128, 12, 128, 128, 124);
+    sg.addColorStop(0, 'rgba(255,252,235,0.96)');
+    sg.addColorStop(0.18, 'rgba(255,224,148,0.72)');
+    sg.addColorStop(0.45, 'rgba(255,168,88,0.24)');
+    sg.addColorStop(1, 'rgba(255,140,60,0.0)');
+    sctx.fillStyle = sg;
+    sctx.fillRect(0, 0, 256, 256);
+    const sunSprite = new THREE.Mesh(
+      new THREE.PlaneGeometry(240, 240),
+      new THREE.MeshBasicMaterial({
+        map: new THREE.CanvasTexture(sunCanvas),
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    this.sunHaloGroup.add(sunSprite);
+    scene.add(this.sunHaloGroup);
 
     // 2. Soft Layered Drifting Tropical Clouds (gives tremendous sense of depth & highway speed!)
     this.cloudGroup = new THREE.Group();
@@ -321,6 +349,18 @@ export class WorldEnvironment {
     if (this.moonGroup.visible) {
       this.moonGroup.position.set(focusPos.x - 180, 260, focusPos.z + 520);
       this.moonGroup.lookAt(focusPos.x, focusPos.y + 4, focusPos.z);
+    }
+
+    // Position Glowing Sun Disc along exact directional sunPos during daylight & golden sunset!
+    this.sunHaloGroup.visible = !isNight && weather !== 'rain' && this.sunPos.y > -0.02;
+    if (this.sunHaloGroup.visible) {
+      this.sunHaloGroup.position
+        .copy(this.sunPos)
+        .multiplyScalar(920)
+        .add(new THREE.Vector3(focusPos.x, 0, focusPos.z));
+      this.sunHaloGroup.lookAt(focusPos.x, focusPos.y + 2, focusPos.z);
+      const sunMat = (this.sunHaloGroup.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
+      sunMat.opacity = weather === 'cloudy' ? 0.35 : 0.72 + golden * 0.28;
     }
 
     this.cloudGroup.position.set(focusPos.x * 0.4, 0, focusPos.z);
