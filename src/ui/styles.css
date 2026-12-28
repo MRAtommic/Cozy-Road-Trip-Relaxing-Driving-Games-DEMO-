@@ -1936,6 +1936,7 @@ body,
   align-items: flex-end;
   gap: 6px;
   pointer-events: auto;
+  z-index: 45;
 }
 
 .touch-top-actions {
@@ -1946,16 +1947,16 @@ body,
 }
 
 .touch-menu-drawer {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(96px, 1fr));
   gap: 5px;
-  min-width: 132px;
   padding: 7px;
-  background: rgba(20, 23, 27, 0.92);
-  border: 1px solid rgba(242, 236, 224, 0.24);
+  max-height: calc(100vh - 62px);
+  overflow-y: auto;
+  background: rgba(18, 21, 25, 0.96);
+  border: 1px solid rgba(242, 236, 224, 0.28);
   border-radius: 8px;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
 }
 
 .touch-menu-drawer.hidden,

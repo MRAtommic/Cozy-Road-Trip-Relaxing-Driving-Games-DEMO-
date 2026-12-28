@@ -25,6 +25,8 @@ export class TouchControls {
   private btnView!: HTMLButtonElement;
   private btnRadio!: HTMLButtonElement;
   private btnRadioNext!: HTMLButtonElement;
+  private btnWiper!: HTMLButtonElement;
+  private btnHazard!: HTMLButtonElement;
   private btnMenu!: HTMLButtonElement;
   private menuDrawer!: HTMLElement;
   private btnSecondary!: HTMLButtonElement;
@@ -69,6 +71,8 @@ export class TouchControls {
         <div class="touch-menu-drawer hidden" id="t-drawer">
           <button class="t-pill hidden" id="t-radio-next">เปลี่ยนคลื่น FM</button>
           <button class="t-pill" id="t-sec">กางเต็นท์</button>
+          <button class="t-pill hidden" id="t-wiper">ปัดน้ำฝน</button>
+          <button class="t-pill hidden" id="t-hazard">ไฟฉุกเฉิน</button>
           <button class="t-pill" id="t-bag">กระเป๋า</button>
           <button class="t-pill" id="t-photo">ถ่ายรูป</button>
           <button class="t-pill" id="t-garage">แต่งรถ</button>
@@ -118,6 +122,8 @@ export class TouchControls {
     this.btnView = wrap.querySelector('#t-view')!;
     this.btnRadio = wrap.querySelector('#t-radio')!;
     this.btnRadioNext = wrap.querySelector('#t-radio-next')!;
+    this.btnWiper = wrap.querySelector('#t-wiper')!;
+    this.btnHazard = wrap.querySelector('#t-hazard')!;
     this.btnMenu = wrap.querySelector('#t-menu')!;
     this.menuDrawer = wrap.querySelector('#t-drawer')!;
     this.btnSecondary = wrap.querySelector('#t-sec')!;
@@ -243,6 +249,8 @@ export class TouchControls {
     tap('#t-map', () => this.input.triggerKey('KeyM'), true);
     tap('#t-radio', () => this.onToggleRadio?.());
     tap('#t-radio-next', () => this.onNextRadio?.());
+    tap('#t-wiper', () => this.input.triggerKey('KeyK'), true);
+    tap('#t-hazard', () => this.input.triggerKey('KeyX'), true);
     tap('#t-bag', () => this.input.triggerKey('KeyI'), true);
     tap('#t-photo', () => this.input.triggerKey('KeyP'), true);
     tap('#t-garage', () => this.input.triggerKey('KeyU'), true);
@@ -311,6 +319,8 @@ export class TouchControls {
     this.driveLayer.classList.toggle('hidden', !driving);
     this.btnRadio.classList.toggle('hidden', !driving);
     this.btnRadioNext.classList.toggle('hidden', !driving);
+    this.btnWiper.classList.toggle('hidden', !driving);
+    this.btnHazard.classList.toggle('hidden', !driving);
 
     this.btnView.textContent = driving
       ? s.cameraMode === 'hood'
