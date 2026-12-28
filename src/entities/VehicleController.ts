@@ -78,7 +78,7 @@ export class VehicleController {
   private mirrorLeftRT: THREE.WebGLRenderTarget;
   private mirrorRightRT: THREE.WebGLRenderTarget;
   private mirrorCenterRT: THREE.WebGLRenderTarget;
-  private mirrorCam = new THREE.PerspectiveCamera(58, 1.5, 0.25, 280);
+  private mirrorCam = new THREE.PerspectiveCamera(54, 1.5, 0.25, 165);
   private mirrorFrameIdx = 0;
   private clusterUpdateAccum = 0;
   private contactShadowMesh!: THREE.Mesh;
@@ -113,9 +113,9 @@ export class VehicleController {
     this.contactShadowMesh.position.y = 0.055;
     this.root.add(this.contactShadowMesh);
 
-    this.mirrorLeftRT = new THREE.WebGLRenderTarget(256, 160, { depthBuffer: true });
-    this.mirrorRightRT = new THREE.WebGLRenderTarget(256, 160, { depthBuffer: true });
-    this.mirrorCenterRT = new THREE.WebGLRenderTarget(384, 108, { depthBuffer: true });
+    this.mirrorLeftRT = new THREE.WebGLRenderTarget(192, 120, { depthBuffer: true });
+    this.mirrorRightRT = new THREE.WebGLRenderTarget(192, 120, { depthBuffer: true });
+    this.mirrorCenterRT = new THREE.WebGLRenderTarget(256, 72, { depthBuffer: true });
 
     this.setupHeadlightSpots();
     this.loadVehicle(gameStore.getState().selectedVehicleId);
@@ -167,24 +167,25 @@ export class VehicleController {
       renderer.render(scene, this.mirrorCam);
     };
 
-    // Stagger mirror updates round-robin so FPS stays silky smooth (50-60 FPS) even inside cockpit!
-    // Low/Medium update 1 mirror/frame (~20 Hz each); High updates 2 mirrors/frame!
-    const slot = this.mirrorFrameIdx++ % 3;
-    const renderLeft = quality === 'high' ? slot !== 2 : slot === 0;
-    const renderRight = quality === 'high' ? slot !== 0 : slot === 1;
-    const renderCenter = quality === 'high' ? slot !== 1 : slot === 2;
+    // Stagger mirror updates gently so cockpit FPS stays silky smooth (45-60 FPS)!
+    // Low updates 1 mirror every 3rd frame; Medium/High update 1 mirror every frame round-robin.
+    const tick = this.mirrorFrameIdx++;
+    const step = quality === 'low' ? tick % 9 : tick % 3;
+    const renderLeft = step === 0;
+    const renderRight = quality === 'low' ? step === 3 : step === 1;
+    const renderCenter = quality === 'low' ? step === 6 : step === 2;
     const rearY = this.activeSpec.isMoto ? 1.38 : Math.max(1.58, this.activeSpec.hoodCamLocal[1] + 0.06);
     const sideX = this.activeSpec.isMoto ? 0.65 : 1.15;
     const sideY = this.activeSpec.isMoto ? 1.26 : 1.24;
 
     if (renderLeft) {
-      renderOne(this.mirrorLeftRT, [sideX, sideY, 0.42], [sideX + 2.6, sideY - 0.35, -28], 52, 256 / 160);
+      renderOne(this.mirrorLeftRT, [sideX, sideY, 0.42], [sideX + 2.6, sideY - 0.35, -28], 52, 192 / 120);
     }
     if (renderRight) {
-      renderOne(this.mirrorRightRT, [-sideX, sideY, 0.42], [-sideX - 2.6, sideY - 0.35, -28], 52, 256 / 160);
+      renderOne(this.mirrorRightRT, [-sideX, sideY, 0.42], [-sideX - 2.6, sideY - 0.35, -28], 52, 192 / 120);
     }
     if (renderCenter && !this.activeSpec.isMoto) {
-      renderOne(this.mirrorCenterRT, [0, rearY, -1.8], [0, rearY - 0.42, -32], 54, 384 / 108);
+      renderOne(this.mirrorCenterRT, [0, rearY, -1.8], [0, rearY - 0.42, -32], 54, 256 / 72);
     }
 
     rig.group.visible = prevRigVis;
@@ -900,7 +901,8 @@ export class VehicleController {
         .applyMatrix4(this.chassisGroup.matrixWorld);
       camera.position.copy(hoodPos);
       camera.lookAt(hoodLook);
-      camera.fov = THREE.MathUtils.lerp(camera.fov, 66, Math.min(1, dt * 6));
+      // Wide natural 72° FOV so driver sees steering wheel + live OLED cluster + RIGHT wing mirror outside A-pillar + TOP center rearview mirror cleanly!
+      camera.fov = THREE.MathUtils.lerp(camera.fov, 72, Math.min(1, dt * 6));
       camera.updateProjectionMatrix();
       return;
     }

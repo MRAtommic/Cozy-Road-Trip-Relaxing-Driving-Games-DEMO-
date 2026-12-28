@@ -530,8 +530,9 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   headliner.position.set(0.26, 0.365, -0.06);
   group.add(headliner);
 
+  // Wait: put roof header right where the backward-sloped A-pillars meet!
   const roofHeader = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.07, 0.16), pbr.alcantaraPillar);
-  roofHeader.position.set(0.26, 0.34, 0.56);
+  roofHeader.position.set(0.26, 0.34, 0.42);
   group.add(roofHeader);
 
   const domeLamp = new THREE.Mesh(
@@ -744,15 +745,15 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   group.add(makeBucketSeat(0.74)); // Passenger seat on left!
   group.add(makeBucketSeat(0.0));  // Driver seat cushion beneath & behind camera!
 
-  // 6. A-PILLARS & B-PILLARS framing real car windows cleanly
-  const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.78, 0.09), pbr.alcantaraPillar);
-  rightPillar.position.set(-0.56, 0.02, 0.56);
-  rightPillar.rotation.x = 0.36;
+  // 6. SLOPED REALISTIC A-PILLARS (leaning BACK toward roof header & INWARD, just like Image 2!)
+  const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.68, 0.080), pbr.alcantaraPillar);
+  rightPillar.position.set(-0.47, 0.08, 0.50);
+  rightPillar.rotation.set(-0.32, 0, -0.22); // top tilts BACK (-Z) and INWARD (+X)!
   group.add(rightPillar);
 
-  const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.78, 0.09), pbr.alcantaraPillar);
-  leftPillar.position.set(1.08, 0.02, 0.56);
-  leftPillar.rotation.x = 0.36;
+  const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.72, 0.080), pbr.alcantaraPillar);
+  leftPillar.position.set(1.04, 0.08, 0.52);
+  leftPillar.rotation.set(-0.32, 0, 0.22); // top tilts BACK (-Z) and INWARD (-X)!
   group.add(leftPillar);
 
   for (const bx of [-0.56, 1.08]) {
@@ -761,57 +762,70 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     group.add(bPillar);
   }
 
-  // 7. REAL-LIFE THAI RHD MIRROR POSITIONS!
-  // 7a) Center Rearview Mirror — high at TOP CENTER of windshield (between driver x=0 & passenger x=0.74!)
-  const mountPad = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.014, 12), clampMat);
-  mountPad.position.set(0.36, 0.31, 0.51);
+  // Painted door exterior shoulder hint (subtle red-terracotta/dark trim framing the outer window corner like Image 2!)
+  const rightDoorTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.055, 0.85), trimMat);
+  rightDoorTop.position.set(-0.54, -0.17, 0.28);
+  group.add(rightDoorTop);
+
+  // 7. REAL-LIFE RHD MIRROR POSITIONS (Exact composition matching Image 2, mirrored for Thai RHD!)
+  // Overhead Map-Light / Roof Console Housing anchored flush to headliner (just like Image 2!)
+  const overheadConsole = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.048, 0.22), dashMat);
+  overheadConsole.position.set(0.38, 0.325, 0.44);
+  group.add(overheadConsole);
+
+  // 7a) Center Rearview Mirror — sleek compact mirror tucked high at top-center-left of windshield (NEVER blocks road!)
+  const mountPad = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.012, 10), clampMat);
+  mountPad.position.set(0.38, 0.295, 0.475);
   group.add(mountPad);
 
-  const mirrorStem = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.009, 0.10, 8), silverMat);
-  mirrorStem.position.set(0.36, 0.265, 0.50);
-  mirrorStem.rotation.x = 0.18;
+  const mirrorStem = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 0.085, 8), silverMat);
+  mirrorStem.position.set(0.38, 0.258, 0.475);
+  mirrorStem.rotation.x = 0.14;
   group.add(mirrorStem);
 
   const centerMirror = new THREE.Group();
-  centerMirror.position.set(0.36, 0.22, 0.49);
-  centerMirror.lookAt(0, 0, 0);
+  centerMirror.position.set(0.38, 0.215, 0.48);
+  centerMirror.lookAt(0, 0.02, 0);
   group.add(centerMirror);
 
-  centerMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.245, 0.078, 0.020, 0.014), dashMat));
-  const cGlass = new THREE.Mesh(createMirrorPlaneGeo(0.228, 0.062), mirrorCenterMat);
-  cGlass.position.z = 0.0145;
+  centerMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.215, 0.058, 0.018, 0.016), dashMat));
+  const cGlass = new THREE.Mesh(createMirrorPlaneGeo(0.200, 0.044), mirrorCenterMat);
+  cGlass.position.z = 0.0135;
   centerMirror.add(cGlass);
 
-  // 7b) Right Side Mirror (Driver's Side) — mounted OUTSIDE Right Door Triangle beside Right A-Pillar!
-  const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.032, 0.042), dashMat);
-  rArm.position.set(-0.62, -0.095, 0.48);
-  rArm.rotation.z = -0.15;
+  // 7b) Driver-Side Wing Mirror (RIGHT side of Thai RHD car — clearly visible OUTSIDE the sloping right A-pillar!)
+  const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.024, 0.036), dashMat);
+  rArm.position.set(-0.545, -0.105, 0.54);
+  rArm.rotation.z = -0.16;
   group.add(rArm);
 
   const rightMirror = new THREE.Group();
-  rightMirror.position.set(-0.69, -0.07, 0.46);
-  rightMirror.lookAt(0, 0, 0);
+  rightMirror.position.set(-0.605, -0.072, 0.54);
+  rightMirror.lookAt(0, -0.02, 0);
   group.add(rightMirror);
 
-  rightMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.165, 0.108, 0.024, 0.022), dashMat));
-  const rGlass = new THREE.Mesh(createMirrorPlaneGeo(0.148, 0.090), mirrorRightMat);
-  rGlass.position.z = 0.0165;
+  // Subtle painted outer aerodynamic shell bezel behind glass + clean rounded mirror
+  rightMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.148, 0.092, 0.024, 0.026), accentMat));
+  rightMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.142, 0.086, 0.026, 0.022), dashMat));
+  const rGlass = new THREE.Mesh(createMirrorPlaneGeo(0.128, 0.072), mirrorRightMat);
+  rGlass.position.z = 0.0175;
   rightMirror.add(rGlass);
 
-  // 7c) Left Side Mirror (Passenger's Side) — mounted OUTSIDE Left Door Triangle across passenger side!
-  const lArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.032, 0.042), dashMat);
-  lArm.position.set(1.14, -0.095, 0.48);
-  lArm.rotation.z = 0.15;
+  // 7c) Passenger-Side Wing Mirror (LEFT side of Thai RHD car — OUTSIDE far left A-pillar, visible when glancing left!)
+  const lArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.026, 0.036), dashMat);
+  lArm.position.set(1.12, -0.105, 0.56);
+  lArm.rotation.z = 0.16;
   group.add(lArm);
 
   const leftMirror = new THREE.Group();
-  leftMirror.position.set(1.22, -0.07, 0.46);
-  leftMirror.lookAt(0, 0, 0);
+  leftMirror.position.set(1.20, -0.072, 0.56);
+  leftMirror.lookAt(0, -0.02, 0);
   group.add(leftMirror);
 
-  leftMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.175, 0.112, 0.024, 0.022), dashMat));
-  const lGlass = new THREE.Mesh(createMirrorPlaneGeo(0.156, 0.094), mirrorLeftMat);
-  lGlass.position.z = 0.0165;
+  leftMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.165, 0.102, 0.024, 0.026), accentMat));
+  leftMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.158, 0.096, 0.026, 0.022), dashMat));
+  const lGlass = new THREE.Mesh(createMirrorPlaneGeo(0.144, 0.082), mirrorLeftMat);
+  lGlass.position.z = 0.0175;
   leftMirror.add(lGlass);
 
   // 2. Steering Column + Animated 3-Spoke Leather Steering Wheel

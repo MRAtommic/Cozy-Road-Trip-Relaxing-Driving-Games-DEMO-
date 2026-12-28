@@ -1099,10 +1099,11 @@ export class GameHUD {
     this.setBar(this.energyFill, s.energy);
 
     const driving = s.controlMode === 'driving';
+    const inCockpitView = driving && s.cameraMode === 'hood' && s.activeModal === 'none';
 
-    // Driving Analog Cluster
-    this.dashCluster.classList.toggle('hidden', !driving);
-    if (driving) {
+    // Driving Analog Cluster (hidden inside 3D cockpit view so our real OLED cluster behind steering wheel shines cleanly!)
+    this.dashCluster.classList.toggle('hidden', !driving || inCockpitView);
+    if (driving && !inCockpitView) {
       const clampedSpeed = Math.min(140, Math.max(0, s.speedKmh));
       const speedDeg = -130 + (clampedSpeed / 140) * 260;
       this.speedNeedle.setAttribute('transform', `rotate(${speedDeg.toFixed(1)} 88 88)`);
