@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { VehicleCustomConfig, VehicleId } from '../state/gameStore';
+import { getInteriorPBRSet } from '../graphics/InteriorPBR';
 
 /**
  * Lightweight, zero-lag procedural 3D vehicles for #4 Adventure Camper Van & #5 Adventure Touring Motorcycle
@@ -332,13 +333,15 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   const group = new THREE.Group();
   group.name = 'CockpitRig3D';
 
-  const dashMat = new THREE.MeshStandardMaterial({ color: 0x1e2126, roughness: 0.86, metalness: 0.06 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x2b3037, roughness: 0.55, metalness: 0.32 });
-  const leatherMat = new THREE.MeshStandardMaterial({ color: 0x17191c, roughness: 0.72, metalness: 0.08 });
-  const silverMat = new THREE.MeshStandardMaterial({ color: 0x9fa6b0, roughness: 0.28, metalness: 0.85 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: 0xc85a32, roughness: 0.5 });
-  const clampMat = new THREE.MeshStandardMaterial({ color: 0x141619, roughness: 0.6, metalness: 0.35 });
-  const phoneBodyMat = new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.28, metalness: 0.75 });
+  // Crisp Procedural Normal/Roughness/Diffuse PBR Interior Materials!
+  const pbr = getInteriorPBRSet();
+  const dashMat = pbr.dashboardVinyl;
+  const trimMat = pbr.carbonTrim;
+  const leatherMat = pbr.steeringLeather;
+  const silverMat = pbr.brushedAluminum;
+  const accentMat = pbr.stitchingAccent;
+  const clampMat = pbr.alcantaraPillar;
+  const phoneBodyMat = pbr.titaniumBezel;
   const screenMat = new THREE.MeshBasicMaterial({ map: gpsTexture, toneMapped: false });
 
   // Dedicated real-time RenderTarget mirror materials (textures assigned by VehicleController!)
@@ -417,47 +420,45 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     };
   }
 
-  // --- 4-WHEEL VEHICLE COCKPIT (DASHBOARD + ANIMATED STEERING WHEEL + 3D CLAMP PHONE MOUNT) ---
-  // 1. Matte Soft-Touch Dashboard Upper Deck & Center Console
+  // --- 4-WHEEL VEHICLE COCKPIT (PBR DASHBOARD + STITCHING + CARBON TRIM + OLED CLUSTER + STEERING + 3D GPS + 3 MIRRORS) ---
+  // 1. Soft-Touch Pebble-Grained Dashboard Upper Deck & Center Console
   const dashTop = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.14, 0.42), dashMat);
   dashTop.position.set(0.36, -0.34, 0.62);
   group.add(dashTop);
 
+  // Subtle Terracotta Contrast Stitching Strip along Dashboard Edge
+  const dashStitch = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.008, 0.008), accentMat);
+  dashStitch.position.set(0.36, -0.272, 0.412);
+  group.add(dashStitch);
+
   // Sculpted Instrument Cluster Hood behind Steering Wheel (pushed forward so tilted wheel never clips!)
-  const binnacle = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.24), dashMat);
+  const binnacle = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.15, 0.24), dashMat);
   binnacle.position.set(0.0, -0.23, 0.65);
   group.add(binnacle);
 
-  // Subtle glowing cluster backing inside the hood with twin dial rings
-  const clusterFace = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.34, 0.095),
-    new THREE.MeshBasicMaterial({ color: 0x101418 })
-  );
-  clusterFace.position.set(0.0, -0.23, 0.528);
+  // Brushed Aluminum Bezel Collar around Instrument Cluster
+  const binnacleTrim = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.125, 0.014), silverMat);
+  binnacleTrim.position.set(0.0, -0.23, 0.53);
+  group.add(binnacleTrim);
+
+  // High-Resolution 512x192 Illuminated OLED Instrument Cluster Gauges inside the hood!
+  const clusterFace = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.112), pbr.clusterGaugeMat);
+  clusterFace.position.set(0.0, -0.23, 0.521);
   clusterFace.rotation.y = Math.PI;
   group.add(clusterFace);
 
-  const dialGlowMat = new THREE.MeshBasicMaterial({ color: 0x4b6b58 });
-  const dialNeedleMat = new THREE.MeshBasicMaterial({ color: 0xe6a23c });
-  for (const dx of [-0.075, 0.075]) {
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.026, 0.031, 20), dialGlowMat);
-    ring.position.set(dx, -0.23, 0.526);
-    ring.rotation.y = Math.PI;
-    group.add(ring);
-    const tick = new THREE.Mesh(new THREE.PlaneGeometry(0.004, 0.022), dialNeedleMat);
-    tick.position.set(dx, -0.222, 0.525);
-    tick.rotation.y = Math.PI;
-    tick.rotation.z = dx < 0 ? 0.55 : -0.45;
-    group.add(tick);
+  // 2x2 Twill Carbon Fiber Center Fascia & Brushed Aluminum AC Vent Louvers
+  const ventStrip = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.056, 0.028), trimMat);
+  ventStrip.position.set(0.54, -0.315, 0.41);
+  group.add(ventStrip);
+  for (const vy of [-0.305, -0.315, -0.325]) {
+    const louver = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.004, 0.032), silverMat);
+    louver.position.set(0.54, vy, 0.408);
+    group.add(louver);
   }
 
-  // Dashboard AC Vent Trim Strip
-  const ventStrip = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.045, 0.03), trimMat);
-  ventStrip.position.set(0.52, -0.32, 0.41);
-  group.add(ventStrip);
-
-  // Right A-Pillar & REAL WORKING Center Rearview Mirror framing the cabin naturally!
-  const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.72, 0.08), dashMat);
+  // Right A-Pillar clad in Matte Alcantara Microsuede + Left A-Pillar framing
+  const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.72, 0.08), pbr.alcantaraPillar);
   rightPillar.position.set(-0.52, 0.02, 0.56);
   rightPillar.rotation.x = 0.36;
   group.add(rightPillar);
