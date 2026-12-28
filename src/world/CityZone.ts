@@ -6,6 +6,7 @@ import { buildTraditionalThaiHouse, createThaiSpiritHouse } from './ThaiLandmark
 
 export interface CityZoneResult {
   group: THREE.Group;
+  grassOverlay: THREE.Mesh;
   colliders: THREE.Box3[];
   streetLights: THREE.PointLight[];
   lampBulbs: THREE.MeshBasicMaterial[];
@@ -502,24 +503,23 @@ export function buildCityZone(mats: PBRMaterialSet): CityZoneResult {
     typeof window !== 'undefined' &&
     (window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)').matches);
 
-  // 1. Guaranteed solid earthy-green safety floor + suburban grass plane (Zone 1: Z = -260 to +222)
-  // On mobile, skip heavy textured grass overlay so VRAM never drops the ground plane!
+  // 1. Guaranteed solid earthy-green safety floor + toggleable real Poly Haven grass overlay (Zone 1: Z = -260 to +222)
+  // Always keeps solid floor at y = -0.05 so ground can NEVER disappear, while Medium/High shows full grass PBR on mobile & PC!
   const safetyFloor = new THREE.Mesh(
     new THREE.PlaneGeometry(540, 482),
     new THREE.MeshStandardMaterial({ color: 0x566c3f, roughness: 0.96, metalness: 0.0 })
   );
   safetyFloor.rotation.x = -Math.PI / 2;
-  safetyFloor.position.set(10, isMobile ? 0 : -0.05, -19);
+  safetyFloor.position.set(10, -0.05, -19);
   safetyFloor.receiveShadow = true;
   group.add(safetyFloor);
 
-  if (!isMobile) {
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(540, 482), mats.grass);
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(10, 0, -19);
-    ground.receiveShadow = true;
-    group.add(ground);
-  }
+  const grassOverlay = new THREE.Mesh(new THREE.PlaneGeometry(540, 482), mats.grass);
+  grassOverlay.rotation.x = -Math.PI / 2;
+  grassOverlay.position.set(10, 0, -19);
+  grassOverlay.receiveShadow = true;
+  grassOverlay.visible = !isMobile;
+  group.add(grassOverlay);
 
   // Solid asphalt base strip underneath main road so road is 100% visible on Frame 0 on all GPUs
   const roadBase = new THREE.Mesh(
@@ -715,5 +715,5 @@ export function buildCityZone(mats: PBRMaterialSet): CityZoneResult {
   group.add(buildInstancedTrees([], shadeSpots));
 
   // OpenWorld.ts handles the real drivable Mountain Pass & Coastal Ocean beyond Z = 220!
-  return { group, colliders, streetLights, lampBulbs };
+  return { group, grassOverlay, colliders, streetLights, lampBulbs };
 }

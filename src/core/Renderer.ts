@@ -148,15 +148,15 @@ export class GameRenderer {
   public applyQuality(quality: GraphicsQuality, sunLight?: THREE.DirectionalLight): void {
     const dpr = window.devicePixelRatio || 1;
     if (quality === 'low') {
-      // Mobile / low-end tier: direct forward render for locked FPS & zero OOM
+      // Lean fast tier for older phones (still clear 0.9–1.0 DPR!)
       this.postEnabled = false;
-      this.renderer.setPixelRatio(0.75);
+      this.renderer.setPixelRatio(Math.min(dpr, 1.0));
       this.renderer.shadowMap.enabled = false;
       if (sunLight) sunLight.castShadow = false;
-      this.camera.far = 340;
+      this.camera.far = 360;
     } else if (quality === 'medium') {
       this.postEnabled = true;
-      this.renderer.setPixelRatio(Math.min(dpr, 1.0));
+      this.renderer.setPixelRatio(Math.min(dpr, 1.5));
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       if (sunLight) {
@@ -165,10 +165,11 @@ export class GameRenderer {
         sunLight.shadow.map?.dispose();
         sunLight.shadow.map = null;
       }
-      this.camera.far = 560;
+      this.camera.far = 580;
     } else {
+      // High tier: crisp Retina clarity up to 2.0x DPR on modern phones & PC + 2048px soft shadows + Bloom/Color Grading!
       this.postEnabled = true;
-      this.renderer.setPixelRatio(Math.min(dpr, 1.35));
+      this.renderer.setPixelRatio(Math.min(dpr, 2.0));
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       if (sunLight) {
@@ -177,7 +178,7 @@ export class GameRenderer {
         sunLight.shadow.map?.dispose();
         sunLight.shadow.map = null;
       }
-      this.camera.far = 850;
+      this.camera.far = 880;
     }
     this.camera.updateProjectionMatrix();
     this.resize(window.innerWidth, window.innerHeight);

@@ -5,7 +5,7 @@ import { WorldEnvironment } from './core/Environment';
 import { InputManager } from './core/InputManager';
 import { AudioEngine } from './core/AudioEngine';
 import { gameStore, VEHICLE_CATALOG, VehicleId } from './state/gameStore';
-import { createPBRMaterials } from './world/Textures';
+import { createPBRMaterials, setTextureQuality } from './world/Textures';
 import { buildStarterHome } from './world/StarterHome';
 import { buildCityZone } from './world/CityZone';
 import { buildOpenWorld } from './world/OpenWorld';
@@ -58,6 +58,8 @@ gameStore.subscribe((s) => {
   if (s.settings.graphics !== appliedGraphics) {
     appliedGraphics = s.settings.graphics;
     gameRenderer.applyQuality(appliedGraphics, environment.sunLight);
+    setTextureQuality(appliedGraphics);
+    cityZone.grassOverlay.visible = appliedGraphics !== 'low';
   }
   audio.setVolumes(
     s.settings.masterVolume / 100,
@@ -66,12 +68,15 @@ gameStore.subscribe((s) => {
   );
 });
 
-// 2. Build Full 4-Zone Connected Open World (1.75 km: Home -> City -> Gas Station -> Pine Mountain -> Ocean Lighthouse)
+// 2. Build Full 5-Zone Connected Open World (3.4 km: Home -> City -> Market -> Gas/Temple -> Mountain -> Coast -> Sunset Bay)
 const materials = createPBRMaterials();
+setTextureQuality(initSettings.graphics);
+
 const starterHome = buildStarterHome(materials);
 scene.add(starterHome.group);
 
 const cityZone = buildCityZone(materials);
+cityZone.grassOverlay.visible = initSettings.graphics !== 'low';
 scene.add(cityZone.group);
 
 const openWorld = buildOpenWorld(materials);

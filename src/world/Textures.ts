@@ -1,11 +1,72 @@
 import * as THREE from 'three';
 import { assetUrl } from '../core/assets';
+import { GraphicsQuality } from '../state/gameStore';
 
 const loader = new THREE.TextureLoader();
 
 const isMobileDevice =
   typeof window !== 'undefined' &&
   (window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)').matches);
+
+interface ManagedPBR {
+  mat: THREE.MeshStandardMaterial;
+  base: string;
+  repeatX: number;
+  repeatY: number;
+  normalScale: number;
+  hdLoaded: boolean;
+}
+
+const managedPBRList: ManagedPBR[] = [];
+
+/**
+ * Dynamically upgrades ALL PBR materials on mobile or desktop when the player
+ * selects Medium or High graphics in Settings [O]!
+ */
+export function setTextureQuality(quality: GraphicsQuality): void {
+  const aniso = quality === 'high' ? 4 : quality === 'medium' ? 2 : 1;
+  const loadHD = quality === 'high' || quality === 'medium';
+
+  for (const item of managedPBRList) {
+    if (item.mat.map) {
+      item.mat.map.anisotropy = aniso;
+      item.mat.map.needsUpdate = true;
+    }
+    if (item.mat.normalMap) item.mat.normalMap.anisotropy = aniso;
+    if (item.mat.roughnessMap) item.mat.roughnessMap.anisotropy = aniso;
+
+    if (loadHD && !item.hdLoaded) {
+      item.hdLoaded = true;
+      loader.load(
+        `${item.base}/normal.jpg`,
+        (tex) => {
+          tex.wrapS = THREE.RepeatWrapping;
+          tex.wrapT = THREE.RepeatWrapping;
+          tex.repeat.set(item.repeatX, item.repeatY);
+          tex.anisotropy = aniso;
+          item.mat.normalMap = tex;
+          item.mat.normalScale.set(item.normalScale, item.normalScale);
+          item.mat.needsUpdate = true;
+        },
+        undefined,
+        () => {}
+      );
+      loader.load(
+        `${item.base}/roughness.jpg`,
+        (tex) => {
+          tex.wrapS = THREE.RepeatWrapping;
+          tex.wrapT = THREE.RepeatWrapping;
+          tex.repeat.set(item.repeatX, item.repeatY);
+          tex.anisotropy = aniso;
+          item.mat.roughnessMap = tex;
+          item.mat.needsUpdate = true;
+        },
+        undefined,
+        () => {}
+      );
+    }
+  }
+}
 
 /**
  * Generates an instant, crisp 128px procedural fallback tile texture (0 ms load!)
@@ -117,35 +178,15 @@ function makePBR(
     }
   );
 
-  if (!isMobileDevice) {
-    loader.load(
-      `${base}/normal.jpg`,
-      (tex) => {
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(repeatX, repeatY);
-        tex.anisotropy = 2;
-        mat.normalMap = tex;
-        mat.normalScale.set(normalScale, normalScale);
-        mat.needsUpdate = true;
-      },
-      undefined,
-      () => {}
-    );
-    loader.load(
-      `${base}/roughness.jpg`,
-      (tex) => {
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(repeatX, repeatY);
-        tex.anisotropy = 2;
-        mat.roughnessMap = tex;
-        mat.needsUpdate = true;
-      },
-      undefined,
-      () => {}
-    );
-  }
+  // Register material so switching Settings [O] to Medium/High unlocks full normal/roughness PBR even on mobile!
+  managedPBRList.push({
+    mat,
+    base,
+    repeatX,
+    repeatY,
+    normalScale,
+    hdLoaded: false,
+  });
 
   return mat;
 }
