@@ -249,6 +249,7 @@ export class GameHUD {
   private onHornPreview?: () => void;
   private onFastTravel?: (x: number, z: number, label: string) => void;
   private onDownloadPostcard?: (filter: 'none' | 'film' | 'vintage' | 'bw') => void;
+  private onCallGirlfriend?: () => void;
   private photoStudioEl!: HTMLElement;
   private raceBannerEl!: HTMLElement;
   private vehStatusPillEl!: HTMLElement;
@@ -507,12 +508,14 @@ export class GameHUD {
     onRepairSound: () => void,
     onHornPreview: () => void,
     onFastTravel: (x: number, z: number, label: string) => void,
-    onDownloadPostcard: (filter: 'none' | 'film' | 'vintage' | 'bw') => void
+    onDownloadPostcard: (filter: 'none' | 'film' | 'vintage' | 'bw') => void,
+    onCallGirlfriend?: () => void
   ): void {
     this.onRepairSound = onRepairSound;
     this.onHornPreview = onHornPreview;
     this.onFastTravel = onFastTravel;
     this.onDownloadPostcard = onDownloadPostcard;
+    this.onCallGirlfriend = onCallGirlfriend;
   }
 
   private stopCarWashGame(): void {
@@ -1035,7 +1038,12 @@ export class GameHUD {
                   <span class="atlas-act-title">เรียกพี่วินส่งน้ำมัน</span>
                   <span class="atlas-act-meta">เติม +45% · ฿150</span>
                 </button>
-                <button class="atlas-act-card act-clear" id="phone-clear-pin">
+                <button class="atlas-act-card act-legal" id="phone-call-gf" style="border-left-color:#d96e72;">
+                  <span class="atlas-act-tag" style="color:#c25257;">คนรู้ใจ · แฟนสาว</span>
+                  <span class="atlas-act-title">เรียกน้องมินขึ้นรถ</span>
+                  <span class="atlas-act-meta">มานั่งข้างๆ ออกทริปด้วยกัน</span>
+                </button>
+                <button class="atlas-act-card act-clear" id="phone-clear-pin" style="grid-column: 1 / -1;">
                   <span class="atlas-act-tag">GPS</span>
                   <span class="atlas-act-title">ยกเลิกหมุดนำทาง</span>
                   <span class="atlas-act-meta">ล้างเส้นทางปัจจุบัน</span>
@@ -1394,6 +1402,10 @@ export class GameHUD {
     document.getElementById('phone-clear-pin')!.addEventListener('click', () => {
       gameStore.getState().setNavPin(null);
       gameStore.getState().showToast('ยกเลิกหมุดนำทางแล้ว');
+    });
+    document.getElementById('phone-call-gf')?.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+      this.onCallGirlfriend?.();
     });
 
     // Mount crisp printed-directory Thai destination rows inside Highway 104 Atlas!
@@ -2491,6 +2503,8 @@ export class GameHUD {
           s.activeDialogue.speakerId ??
           (s.activeDialogue.name.includes('ตำรวจ') || s.activeDialogue.name.includes('ร.ต.อ.')
             ? 'police'
+            : s.activeDialogue.name.includes('มิน') || s.activeDialogue.name.includes('แฟน')
+            ? 'min'
             : s.activeDialogue.name.includes('บาส')
             ? 'bas'
             : s.activeDialogue.name.includes('เมย์')

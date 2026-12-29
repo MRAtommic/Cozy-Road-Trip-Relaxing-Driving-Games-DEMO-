@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { assetUrl } from '../core/assets';
 
-export type StorySpeakerId = 'ton' | 'bas' | 'may' | 'police' | 'vendor';
+export type StorySpeakerId = 'ton' | 'bas' | 'may' | 'min' | 'police' | 'vendor';
 export type PortraitEmotion = 'warm' | 'happy' | 'excited' | 'serious' | 'worried';
 
 export interface StorySceneDef {
@@ -120,6 +120,14 @@ const SPEAKER_PROFILES: Record<StorySpeakerId, SpeakerAppearance> = {
     hairStyle: 'bun',
     glasses: true,
     backdropGlow: '#e8907e',
+  },
+  min: {
+    skinColor: '#f4cfb4',
+    shirtColor: '#e8c4be',
+    collarColor: '#fbf8f2',
+    hairColor: '#352218',
+    hairStyle: 'bun',
+    backdropGlow: '#f49ca0',
   },
   police: {
     skinColor: '#c99872',

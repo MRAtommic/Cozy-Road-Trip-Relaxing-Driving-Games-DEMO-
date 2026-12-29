@@ -817,65 +817,255 @@ export class GrandWorld2 {
     }
   }
 
+  private makeEventCarLiveryTex(
+    baseHex: string,
+    stripeHex: string,
+    numText?: string
+  ): THREE.CanvasTexture {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 256;
+    const ctx = c.getContext('2d')!;
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, baseHex);
+    grad.addColorStop(0.5, baseHex);
+    grad.addColorStop(1, '#181c22');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 256);
+
+    // Metallic body beltline & door panel seam lines
+    ctx.fillStyle = stripeHex;
+    ctx.fillRect(0, 112, 512, 22);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(0, 108, 512, 4);
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(145, 36, 110, 175);
+    ctx.strokeRect(262, 36, 110, 175);
+
+    // Side racing door roundel number if Touge racer!
+    if (numText) {
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(230, 124, 38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#111827';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.fillStyle = '#111827';
+      ctx.font = '800 38px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(numText, 230, 126);
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
   private buildRoadworksAndStrandedEvents(hotspots: WorldHotspot[]): void {
-    // 1. Highway Roadworks Construction Zone (Z = 1260)
+    // 1. Highway Roadworks Construction Zone (Z = 1260) — Textured LED Arrow Trailer + Articulated High-Vis Worker!
     const rwZ = 1260;
     const rx = getRoadCenterX(rwZ);
     const ry = getRoadElevation(rwZ);
     const coneMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 });
-    for (let i = 0; i < 6; i++) {
-      const cz = rwZ - 14 + i * 5.5;
+    const whiteRefMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x64748b, emissiveIntensity: 0.4 });
+    for (let i = 0; i < 7; i++) {
+      const cz = rwZ - 16 + i * 5.2;
+      const cx = getRoadCenterX(cz) - 2.3;
+      const cy = getRoadElevation(cz);
       const cone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.72, 8), coneMat);
-      cone.position.set(getRoadCenterX(cz) - 2.2, getRoadElevation(cz) + 0.36, cz);
-      this.group.add(cone);
+      cone.position.set(cx, cy + 0.36, cz);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 0.14, 8), whiteRefMat);
+      band.position.set(cx, cy + 0.46, cz);
+      this.group.add(cone, band);
     }
-    this.roadworkArrowMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
-    const arrowBoard = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 0.16), this.roadworkArrowMat);
-    arrowBoard.position.set(rx - 4.4, ry + 1.8, rwZ - 18);
-    this.group.add(arrowBoard);
 
-    // Waving construction flagger
-    const flagPivot = new THREE.Group();
-    flagPivot.position.set(rx - 4.2, ry + 1.4, rwZ - 14);
-    const flag = new THREE.Mesh(
-      new THREE.BoxGeometry(0.55, 0.38, 0.04),
-      new THREE.MeshBasicMaterial({ color: 0xef4444 })
+    // Illuminated LED Construction Arrow Signboard Texture
+    const ac = document.createElement('canvas');
+    ac.width = 512;
+    ac.height = 256;
+    const actx = ac.getContext('2d')!;
+    actx.fillStyle = '#14171c';
+    actx.fillRect(0, 0, 512, 256);
+    actx.strokeStyle = '#f59e0b';
+    actx.lineWidth = 10;
+    actx.strokeRect(8, 8, 496, 240);
+    actx.fillStyle = '#fbbf24';
+    actx.beginPath();
+    actx.moveTo(100, 90);
+    actx.lineTo(310, 90);
+    actx.lineTo(310, 48);
+    actx.lineTo(420, 118);
+    actx.lineTo(310, 188);
+    actx.lineTo(310, 146);
+    actx.lineTo(100, 146);
+    actx.closePath();
+    actx.fill();
+    actx.font = '700 32px "IBM Plex Sans Thai", sans-serif';
+    actx.textAlign = 'center';
+    actx.fillText('เขตก่อสร้างทาง · เบี่ยงขวาช้าๆ', 256, 224);
+    const arrowTex = new THREE.CanvasTexture(ac);
+    arrowTex.colorSpace = THREE.SRGBColorSpace;
+    this.roadworkArrowMat = new THREE.MeshBasicMaterial({ map: arrowTex });
+    const arrowFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 1.35, 0.18),
+      new THREE.MeshStandardMaterial({ color: 0x262b31, roughness: 0.7 })
     );
-    flag.position.set(0.32, 0.2, 0);
-    flagPivot.add(flag);
-    this.workerFlagPivot = flagPivot;
-    this.group.add(flagPivot);
+    arrowFrame.position.set(rx - 4.4, ry + 1.9, rwZ - 18);
+    const arrowFace = new THREE.Mesh(new THREE.PlaneGeometry(2.44, 1.22), this.roadworkArrowMat);
+    arrowFace.position.set(rx - 4.4, ry + 1.9, rwZ - 18.11);
+    arrowFace.rotation.y = Math.PI;
+    const arrowStand = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.1, 1.3, 8),
+      new THREE.MeshStandardMaterial({ color: 0x4b5563, metalness: 0.6 })
+    );
+    arrowStand.position.set(rx - 4.4, ry + 0.65, rwZ - 18);
+    this.group.add(arrowFrame, arrowFace, arrowStand);
 
-    // 2. Two Stranded Traveler Side-Quests (Z = 1640 & Z = 2890)
-    const carMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.35, metalness: 0.3 });
+    // Articulated Thai Highway Construction Worker in High-Vis Neon Vest & Hard Hat waving Red Flag!
+    const wGroup = new THREE.Group();
+    wGroup.position.set(rx - 4.2, ry, rwZ - 14);
+    const vestMat = new THREE.MeshStandardMaterial({ color: 0xd9f938, emissive: 0x4d5d09, emissiveIntensity: 0.4 });
+    const hatMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x263242, roughness: 0.85 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xdca982, roughness: 0.72 });
+    for (const lx of [-0.11, 0.11]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.78, 8), pantsMat);
+      leg.position.set(lx, 0.39, 0);
+      wGroup.add(leg);
+    }
+    const wTorso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.24), vestMat);
+    wTorso.position.y = 1.06;
+    const wHead = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), skinMat);
+    wHead.position.y = 1.50;
+    const hardHat = new THREE.Mesh(new THREE.SphereGeometry(0.148, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hatMat);
+    hardHat.position.y = 1.55;
+    const flagPivot = new THREE.Group();
+    flagPivot.position.set(0.26, 1.25, 0);
+    const wArm = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.46, 8), vestMat);
+    wArm.position.set(0.18, 0.08, 0);
+    wArm.rotation.z = -1.2;
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.7, 6), new THREE.MeshStandardMaterial({ color: 0x7c5432 }));
+    stick.position.set(0.45, 0.22, 0);
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.34, 0.03), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.7 }));
+    flag.position.set(0.66, 0.42, 0);
+    flagPivot.add(wArm, stick, flag);
+    wGroup.add(wTorso, wHead, hardHat, flagPivot);
+    this.workerFlagPivot = flagPivot;
+    this.group.add(wGroup);
+
+    // 2. Two Detailed Layered-Texture Stranded Traveler Side-Quests (Z = 1640 & Z = 2890)!
+    const sedanTex = this.makeEventCarLiveryTex('#2c629c', '#d8e3ef');
+    const carMat = new THREE.MeshStandardMaterial({ map: sedanTex, roughness: 0.32, metalness: 0.42 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x16222c, roughness: 0.12, metalness: 0.45 });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x171a1f, roughness: 0.9 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xc2c8d0, metalness: 0.85, roughness: 0.25 });
+    const engineMat = new THREE.MeshStandardMaterial({ color: 0x3b4048, metalness: 0.7, roughness: 0.55 });
+    const hazardMat = new THREE.MeshStandardMaterial({ color: 0xff9500, emissive: 0xff8000, emissiveIntensity: 3.2 });
+    const hlMat = new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffe49c, emissiveIntensity: 1.8 });
+    const triRedMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xb91c1c, emissiveIntensity: 1.2 });
+
     for (const sz of [1640, 2890]) {
       const srx = getRoadCenterX(sz);
       const sry = getRoadElevation(sz);
       const sx = srx + 6.4;
       const sg = new THREE.Group();
       sg.position.set(sx, sry, sz);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.62, 4.1), carMat);
-      body.position.y = 0.56;
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.52, 2.0), carMat);
-      cab.position.set(0, 1.08, -0.2);
-      // Popped open hood!
-      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 1.2), carMat);
-      hood.position.set(0, 1.24, 1.35);
+
+      // Sculpted Multi-Part Sedan Body + Bumpers + Greenhouse + Sloped Windshields + 4 Wheels/Rims!
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(1.90, 0.58, 4.28), carMat);
+      lower.position.y = 0.56;
+      lower.castShadow = true;
+      const bumperF = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.22, 0.26), wheelMat);
+      bumperF.position.set(0, 0.36, 2.12);
+      const bumperR = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.22, 0.24), wheelMat);
+      bumperR.position.set(0, 0.36, -2.12);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.54, 2.05), carMat);
+      cab.position.set(0, 1.08, -0.18);
+      cab.castShadow = true;
+      const windF = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.46, 0.08), glassMat);
+      windF.position.set(0, 1.08, 0.88);
+      windF.rotation.x = -0.34;
+      const windR = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.44, 0.08), glassMat);
+      windR.position.set(0, 1.08, -1.24);
+      windR.rotation.x = 0.34;
+      const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.36, 1.65), glassMat);
+      sideGlass.position.set(0, 1.08, -0.18);
+
+      // Popped Open Hood revealing detailed Engine Block + Battery underneath!
+      const engineBay = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.26, 1.08), engineMat);
+      engineBay.position.set(0, 0.78, 1.48);
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.06, 1.22), carMat);
+      hood.position.set(0, 1.24, 1.38);
       hood.rotation.x = -0.68;
-      sg.add(body, cab, hood);
+
+      // Headlights & Glowing Amber Hazard Blinkers!
+      for (const lx of [-0.66, 0.66]) {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.08), hlMat);
+        hl.position.set(lx, 0.66, 2.15);
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.15, 0.08), hazardMat);
+        tl.position.set(lx, 0.68, -2.15);
+        sg.add(hl, tl);
+      }
+
+      // 4 Tires & Alloy Rims
+      const tireGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14);
+      tireGeo.rotateZ(Math.PI / 2);
+      const rimGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.25, 10);
+      rimGeo.rotateZ(Math.PI / 2);
+      for (const [wx, wz] of [[-0.92, 1.32], [0.92, 1.32], [-0.92, -1.32], [0.92, -1.32]]) {
+        const t = new THREE.Mesh(tireGeo, wheelMat);
+        t.position.set(wx, 0.34, wz);
+        const r = new THREE.Mesh(rimGeo, rimMat);
+        r.position.set(wx, 0.34, wz);
+        sg.add(t, r);
+      }
+
+      // Reflective Red Emergency Warning Triangle placed 5m behind the car!
+      const tri = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.045, 4, 3), triRedMat);
+      tri.position.set(-0.6, 0.36, -5.2);
+      tri.rotation.z = Math.PI / 6;
+
+      // Stranded Traveler standing beside the broken car waving for help!
+      const trav = new THREE.Group();
+      trav.position.set(-1.55, 0, 0.8);
+      trav.rotation.y = -Math.PI / 2;
+      const tShirt = new THREE.MeshStandardMaterial({ color: 0xe8b44c, roughness: 0.8 });
+      for (const lx of [-0.1, 0.1]) {
+        const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.76, 8), pantsMat);
+        lg.position.set(lx, 0.38, 0);
+        trav.add(lg);
+      }
+      const trTorso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.52, 0.22), tShirt);
+      trTorso.position.y = 1.02;
+      const trHead = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), skinMat);
+      trHead.position.y = 1.44;
+      const waveArm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.48, 8), skinMat);
+      waveArm.position.set(0.24, 1.42, 0.08);
+      waveArm.rotation.z = -2.45;
+      trav.add(trTorso, trHead, waveArm);
+
+      // Clear Roadside Event Sign so player IMMEDIATELY recognizes the Side-Quest!
+      const rEventSign = createParkWoodenSign('#b45309', 'รถเสียขอความช่วยเหลือ!', 'จอดรถเดินลงมากด [E] ช่วยรับ +฿450', 3.4, 1.3);
+      rEventSign.position.set(0.8, 0, -3.4);
+      rEventSign.rotation.y = Math.PI;
+
+      sg.add(lower, bumperF, bumperR, cab, windF, windR, sideGlass, engineBay, hood, tri, trav, rEventSign);
 
       // Rising white radiator smoke particles
-      const sp = new Float32Array(18 * 3);
-      for (let i = 0; i < 18; i++) {
-        sp[i * 3] = (Math.random() - 0.5) * 0.7;
-        sp[i * 3 + 1] = 1.0 + Math.random() * 1.8;
-        sp[i * 3 + 2] = 1.5 + (Math.random() - 0.5) * 0.6;
+      const sp = new Float32Array(22 * 3);
+      for (let i = 0; i < 22; i++) {
+        sp[i * 3] = (Math.random() - 0.5) * 0.75;
+        sp[i * 3 + 1] = 1.0 + Math.random() * 2.1;
+        sp[i * 3 + 2] = 1.48 + (Math.random() - 0.5) * 0.6;
       }
       const sGeo = new THREE.BufferGeometry();
       sGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
       const smoke = new THREE.Points(
         sGeo,
-        new THREE.PointsMaterial({ color: 0xe5e7eb, size: 0.48, transparent: true, opacity: 0.65, depthWrite: false })
+        new THREE.PointsMaterial({ color: 0xf1f5f9, size: 0.52, transparent: true, opacity: 0.72, depthWrite: false })
       );
       sg.add(smoke);
       this.strandedSmoke.push(smoke);
@@ -885,7 +1075,7 @@ export class GrandWorld2 {
         id: `rescue_${sz}`,
         type: 'rescue',
         position: new THREE.Vector3(sx, sry, sz),
-        radius: 7.2,
+        radius: 7.5,
         label: 'ช่วยเหลือนักท่องเที่ยวรถเสีย (+฿450)',
         sublabel: 'พ่วงแบตและเติมน้ำหม้อน้ำ รับสินน้ำใจ +80 XP!',
       });
@@ -894,26 +1084,109 @@ export class GrandWorld2 {
 
   private buildTougeRivalCar(): void {
     const g = new THREE.Group();
-    const paint = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.55, roughness: 0.22 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.56, 4.4), paint);
-    body.position.y = 0.54;
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.48, 2.0), dark);
-    cab.position.set(0, 1.02, -0.15);
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.08, 0.34), dark);
-    wing.position.set(0, 1.15, -1.95);
-    const underglow = new THREE.PointLight(0xff2e63, 3.2, 10, 1.6);
-    underglow.position.set(0, 0.25, 0);
-    g.add(body, cab, wing, underglow);
+    // Full Layered Racing-Livery Metallic JDM Sports Coupe ("07" Crimson/Gold Livery + Carbon Hood + Alloy Rims + GT Wing!)
+    const liveryTex = this.makeEventCarLiveryTex('#b91c1c', '#facc15', '07');
+    const paint = new THREE.MeshStandardMaterial({ map: liveryTex, metalness: 0.58, roughness: 0.20 });
+    const carbonHood = new THREE.MeshStandardMaterial({ color: 0x161920, metalness: 0.35, roughness: 0.28 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.08, metalness: 0.55 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.9 });
+    const goldRim = new THREE.MeshStandardMaterial({ color: 0xe6b43a, metalness: 0.85, roughness: 0.22 });
+    const hlMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x7dd3fc, emissiveIntensity: 3.6 });
+    const tlMat = new THREE.MeshStandardMaterial({ color: 0xff1e2d, emissive: 0xff1122, emissiveIntensity: 3.4 });
+
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.50, 4.46), paint);
+    lower.position.y = 0.48;
+    lower.castShadow = true;
+    const splitter = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.09, 0.42), carbonHood);
+    splitter.position.set(0, 0.24, 2.16);
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.08, 1.48), carbonHood);
+    hood.position.set(0, 0.74, 1.32);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.46, 1.95), paint);
+    cab.position.set(0, 0.94, -0.22);
+    cab.castShadow = true;
+    const windF = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.44, 0.08), glassMat);
+    windF.position.set(0, 0.94, 0.78);
+    windF.rotation.x = -0.45;
+    const windR = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.44, 0.08), glassMat);
+    windR.position.set(0, 0.94, -1.24);
+    windR.rotation.x = 0.46;
+    const sideWin = new THREE.Mesh(new THREE.BoxGeometry(1.69, 0.34, 1.48), glassMat);
+    sideWin.position.set(0, 0.95, -0.22);
+
+    // Tall Carbon GT Rear Wing + Dual Support Struts
+    const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.06, 0.34), carbonHood);
+    wingBlade.position.set(0, 1.18, -2.02);
+    wingBlade.rotation.x = 0.14;
+    for (const sx of [-0.55, 0.55]) {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.44, 0.18), carbonHood);
+      strut.position.set(sx, 0.94, -2.02);
+      g.add(strut);
+    }
+
+    // Bright Xenon LED Headlights + Twin Wide Red JDM Taillights + Dual Chrome Exhaust Pipes!
+    for (const sx of [-0.68, 0.68]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.13, 0.08), hlMat);
+      hl.position.set(sx, 0.58, 2.24);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.14, 0.08), tlMat);
+      tl.position.set(sx, 0.58, -2.24);
+      const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.25, 10), goldRim);
+      ex.rotation.x = Math.PI / 2;
+      ex.position.set(sx * 0.7, 0.26, -2.28);
+      g.add(hl, tl, ex);
+    }
+
+    // 4 Wide Performance Tires + Gold Motorsport Alloy Rims!
+    const tireGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.28, 16);
+    tireGeo.rotateZ(Math.PI / 2);
+    const rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.29, 12);
+    rimGeo.rotateZ(Math.PI / 2);
+    for (const [wx, wz] of [[-0.96, 1.38], [0.96, 1.38], [-0.96, -1.38], [0.96, -1.38]]) {
+      const t = new THREE.Mesh(tireGeo, tireMat);
+      t.position.set(wx, 0.34, wz);
+      const r = new THREE.Mesh(rimGeo, goldRim);
+      r.position.set(wx, 0.34, wz);
+      g.add(t, r);
+    }
+
+    // Soft Additive Neon Underglow Plane (zero PointLight shader lag!)
+    const ugPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.6, 5.1),
+      new THREE.MeshBasicMaterial({
+        color: 0xff2e63,
+        transparent: true,
+        opacity: 0.38,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    ugPlane.rotation.x = -Math.PI / 2;
+    ugPlane.position.y = 0.08;
+
+    g.add(lower, splitter, hood, cab, windF, windR, sideWin, wingBlade, ugPlane);
 
     const rz = this.raceStartZ;
     const rx = getRoadCenterX(rz) + 3.4;
-    g.position.set(rx, getRoadElevation(rz), rz);
+    const ry = getRoadElevation(rz);
+    g.position.set(rx, ry, rz);
     this.rivalCar = g;
     this.group.add(g);
 
-    const rSign = createParkWoodenSign('#991b1b', 'จุดท้าดวลขึ้นดอยผาสน', 'จอดเทียบแล้วบีบแตร [H] · ชนะ +฿1,200!', 3.4, 1.3);
-    rSign.position.set(rx + 4.4, getRoadElevation(rz), rz - 4);
+    // Unmistakable Overhead Checkered Street-Race Start Arch spanning the highway so player KNOWS it's a Race Event!
+    const roadCx = getRoadCenterX(rz);
+    const archPoleMat = new THREE.MeshStandardMaterial({ color: 0x1e232a, metalness: 0.65, roughness: 0.35 });
+    for (const sx of [-6.4, 6.4]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 5.4, 8), archPoleMat);
+      p.position.set(roadCx + sx, ry + 2.7, rz + 2);
+      this.group.add(p);
+    }
+    const archBanner = makeNeonSign('ศึกดวลเจ้าถนนดอยผาสน · STREET RACE', 'จอดเทียบรถสปอร์ตแดง #07 แล้วกดบีบแตร [H] · ชนะ +฿1,200!', '#7f1d1d', '#facc15');
+    archBanner.scale.set(1.55, 1.15, 1.0);
+    archBanner.position.set(roadCx, ry + 5.1, rz + 2);
+    archBanner.rotation.y = Math.PI;
+    this.group.add(archBanner);
+
+    const rSign = createParkWoodenSign('#991b1b', 'จุดท้าดวลขึ้นดอยผาสน', 'จอดเทียบแล้วบีบแตร [H] · ชนะ +฿1,200!', 3.6, 1.35);
+    rSign.position.set(rx + 4.4, ry, rz - 5);
     rSign.rotation.y = Math.PI;
     this.group.add(rSign);
   }

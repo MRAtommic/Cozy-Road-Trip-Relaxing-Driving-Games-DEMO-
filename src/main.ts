@@ -25,6 +25,7 @@ import { GrandWorld2, GrandWorld2Callbacks } from './world/GrandWorld2';
 import { NPCManager } from './entities/NPCManager';
 import { VehicleController } from './entities/VehicleController';
 import { PlayerController } from './entities/PlayerController';
+import { GirlfriendCompanion } from './entities/GirlfriendCompanion';
 import { GameHUD } from './ui/HUD';
 import { TouchControls } from './ui/TouchControls';
 
@@ -272,6 +273,7 @@ const allColliders: THREE.Box3[] = [
 const npcManager = new NPCManager(scene);
 const vehicle = new VehicleController(scene);
 const player = new PlayerController(scene, starterHome.spawnPoint);
+const girlfriend = new GirlfriendCompanion(scene);
 const camp = new CampSystem(scene);
 
 // Subscribe to live 360° vehicle customization & Thai 3D license plate changes
@@ -432,6 +434,28 @@ hud.setPoliceAndWashCallbacks(
     vehicle.setLiveCarWashState(active, stage, pct, spraying);
   }
 );
+const handleCallGirlfriend = () => {
+  if (girlfriend.isSeatedInCar()) {
+    gameStore.getState().setDialogue({
+      name: 'น้องมิน (แฟนสาว)',
+      role: 'นั่งข้างคนขับ · ยิ้มหวาน',
+      speakerId: 'min',
+      audioUrl: '/audio/story/gf_in_car.mp3',
+      text: 'มินนั่งอยู่ข้างๆ เธอแล้วนี่ไงคะ ขับรถชมวิวกันต่อเลยน้า!',
+    });
+    return;
+  }
+  girlfriend.callToBoardCar(vehicle.root.position);
+  gameStore.getState().setDialogue({
+    name: 'น้องมิน (แฟนสาว)',
+    role: 'กำลังเดินมาขึ้นรถ...',
+    speakerId: 'min',
+    audioUrl: '/audio/story/gf_invite.mp3',
+    text: 'ไปสิคะ! รออยู่ตั้งนานแล้ว อยากไปเที่ยวขึ้นดอยชมทะเลกับเธอจะแย่ เดี๋ยวเดินตามไปขึ้นรถเลยนะ!',
+  });
+  gameStore.getState().showToast('ชวนน้องมินขึ้นรถแล้ว!', 'น้องมินกำลังเดินมาขึ้นเบาะข้างคนขับ');
+};
+
 hud.setGrand2Callbacks(
   () => audio.playRepairWrench(),
   () => audio.playHornByType(gameStore.getState().hornType),
@@ -479,11 +503,17 @@ hud.setGrand2Callbacks(
       st.showToast('บันทึกโปสการ์ด PNG ลงเครื่องแล้ว!', 'เก็บเข้าอัลบั้มภาพ [I] ให้ด้วยครับ');
     };
     img.src = rawUrl;
-  }
+  },
+  handleCallGirlfriend
 );
-touchControls.setRadioCallbacks(handleToggleRadio, handleNextRadio, (held) => {
-  vehicle.nosHeldTouch = held;
-});
+touchControls.setRadioCallbacks(
+  handleToggleRadio,
+  handleNextRadio,
+  (held) => {
+    vehicle.nosHeldTouch = held;
+  },
+  handleCallGirlfriend
+);
 
 // Rising 3D Golden Thai Sky Lanterns (released from Temple courtyard!)
 const skyLanterns: Array<{ mesh: THREE.Mesh; speed: number; driftX: number; life: number }> = [];
@@ -828,6 +858,28 @@ input.onKeyDown((code) => {
   }
 
   if (code === 'KeyE' && s.controlMode === 'foot') {
+    if (girlfriend.isNearPlayer(player.position)) {
+      if (girlfriend.state === 'idle_home') {
+        girlfriend.inviteToFollow();
+        s.setDialogue({
+          name: 'น้องมิน (แฟนสาว)',
+          role: 'คนรู้ใจ · เดินตามไปขึ้นรถ',
+          speakerId: 'min',
+          audioUrl: '/audio/story/gf_invite.mp3',
+          text: 'ไปสิคะ! รออยู่ตั้งนานแล้ว อยากไปเที่ยวขึ้นดอยชมทะเลกับเธอจะแย่ เดี๋ยวเดินตามไปขึ้นรถเลยนะ!',
+        });
+        s.showToast('น้องมินตกลงออกทริปด้วยแล้ว!', 'เดินไปขึ้นรถ [F] ได้เลย เดี๋ยวน้องมินเดินตามขึ้นเบาะข้างคนขับ');
+      } else {
+        s.setDialogue({
+          name: 'น้องมิน (แฟนสาว)',
+          role: 'คนรู้ใจ · กำลังเดินตามเธออยู่',
+          speakerId: 'min',
+          audioUrl: '/audio/story/gf_invite.mp3',
+          text: 'มินพร้อมออกเดินทางแล้วค่ะ ไปขึ้นรถกันเถอะ!',
+        });
+      }
+      return;
+    }
     player.triggerInteract();
     return;
   }
@@ -857,7 +909,11 @@ input.onKeyDown((code) => {
       s.setInteractionPrompt(null);
       s.setDialogue(null);
       input.exitPointerLock();
-      s.showToast(`ขึ้นขับ ${vehName}`, 'ขับขึ้นเหนือผ่านปั๊มน้ำมัน → ภูเขาป่าสน → ชายทะเล');
+      const gfComing = girlfriend.onPlayerEnterCar();
+      s.showToast(
+        `ขึ้นขับ ${vehName}`,
+        gfComing ? 'น้องมินกำลังเดินอ้อมมาขึ้นนั่งเบาะข้างคนขับ!' : 'ขับขึ้นเหนือผ่านปั๊มน้ำมัน → ภูเขาป่าสน → ชายทะเล'
+      );
     } else if (s.controlMode === 'driving') {
       if (Math.abs(vehicle.speed) > 2.2) {
         s.showToast('กรุณาชะลอรถให้หยุดก่อนลงจากรถ');
@@ -865,6 +921,8 @@ input.onKeyDown((code) => {
       }
       const exitPos = vehicle.getExitPosition();
       player.setPosition(exitPos, vehicle.root.position);
+      girlfriend.onPlayerExitCar(vehicle.getPassengerDoorWorldPos());
+      vehicle.setGirlfriendSeated(false);
       s.setControlMode('foot');
       input.requestPointerLock();
     }
@@ -1137,6 +1195,35 @@ function animate(): void {
     const inCockpitNow = isDriving && liveState.cameraMode === 'hood' && liveState.activeModal === 'none';
     vehicle.updateGhostVisuals(elapsed, ghostVis.backseatVisible, ghostVis.crawlerProgress, inCockpitNow);
     hud.setGhostChill(ghostManager.activeKind !== 'none');
+
+    // Update Interactive Girlfriend Companion ("น้องมิน") — waves at home, walks behind you & boards passenger seat!
+    girlfriend.update(
+      dt,
+      elapsed,
+      isDriving,
+      player.position,
+      vehicle.getPassengerDoorWorldPos(),
+      () => {
+        vehicle.setGirlfriendSeated(true);
+        audio.playChime(740);
+        gameStore.getState().setDialogue({
+          name: 'น้องมิน (แฟนสาว)',
+          role: 'นั่งข้างคนขับ · ยิ้มหวานให้เธอ',
+          speakerId: 'min',
+          audioUrl: '/audio/story/gf_in_car.mp3',
+          text: 'ขึ้นมานั่งข้างๆ แล้วนะ ขับรถดีๆ ล่ะ เดี๋ยวเปิดเพลงชิลล์ๆ ฟังด้วยกันระหว่างทางนะ!',
+        });
+        gameStore.getState().showToast('น้องมินขึ้นมานั่งข้างคนขับแล้ว!', 'หันไปมองด้านซ้ายในมุมคนขับได้เลย');
+      }
+    );
+    vehicle.setGirlfriendSeated(girlfriend.isSeatedInCar());
+    if (!isDriving && girlfriend.isNearPlayer(player.position) && state.activeModal === 'none') {
+      gameStore.getState().setInteractionPrompt({
+        key: 'E',
+        label: girlfriend.state === 'idle_home' ? 'คุยกับแฟน (น้องมิน) · ชวนออกทริปขึ้นรถ!' : 'คุยกับน้องมิน (กำลังเดินตามคุณ)',
+        sublabel: 'ชวนน้องมินเดินตามขึ้นรถมานั่งข้างคนขับ',
+      });
+    }
 
     // Realistic Thai Highway Police Checkpoints, Inspection & Live Pursuit Chase!
     policeSystem.update(

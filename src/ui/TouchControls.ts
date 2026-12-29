@@ -36,6 +36,7 @@ export class TouchControls {
   private onToggleRadio?: () => void;
   private onNextRadio?: () => void;
   private onNosHold?: (held: boolean) => void;
+  private onCallGirlfriend?: () => void;
 
   private joyTouchId: number | null = null;
   private steerLeftHeld = false;
@@ -47,10 +48,16 @@ export class TouchControls {
     this.mount();
   }
 
-  public setRadioCallbacks(onToggle: () => void, onNext: () => void, onNosHold?: (held: boolean) => void): void {
+  public setRadioCallbacks(
+    onToggle: () => void,
+    onNext: () => void,
+    onNosHold?: (held: boolean) => void,
+    onCallGirlfriend?: () => void
+  ): void {
     this.onToggleRadio = onToggle;
     this.onNextRadio = onNext;
     this.onNosHold = onNosHold;
+    this.onCallGirlfriend = onCallGirlfriend;
   }
 
   public setRadioPlaying(playing: boolean): void {
@@ -73,6 +80,8 @@ export class TouchControls {
           <button class="t-pill t-menu-btn" id="t-menu" aria-label="เมนู">เมนู ▾</button>
         </div>
         <div class="touch-menu-drawer hidden" id="t-drawer">
+          <button class="t-pill" id="t-call-gf" style="border-color:rgba(244,156,160,0.65); color:#fecdd3;">เรียกแฟนขึ้นรถ</button>
+          <button class="t-pill" id="t-tow-car">ลากรถกลับถนน</button>
           <button class="t-pill hidden" id="t-radio-next">เปลี่ยนคลื่น FM</button>
           <button class="t-pill" id="t-sec">กางเต็นท์</button>
           <button class="t-pill hidden" id="t-wiper">ปัดน้ำฝน</button>
@@ -262,6 +271,8 @@ export class TouchControls {
       this.btnMenu.textContent = this.menuOpen ? 'ปิด ▴' : 'เมนู ▾';
     });
 
+    tap('#t-call-gf', () => this.onCallGirlfriend?.(), true);
+    tap('#t-tow-car', () => this.input.triggerKey('Backspace'), true);
     tap('#t-map', () => this.input.triggerKey('KeyM'), true);
     tap('#t-radio', () => this.onToggleRadio?.());
     tap('#t-radio-next', () => this.onNextRadio?.());

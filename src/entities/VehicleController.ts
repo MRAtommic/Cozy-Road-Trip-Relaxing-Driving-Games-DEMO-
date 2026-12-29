@@ -22,6 +22,7 @@ import { createVolumetricConeMaterial } from '../graphics/VolumetricLight';
 import { drawInstrumentCluster, getInteriorPBRSet } from '../graphics/InteriorPBR';
 import { NPCManager } from './NPCManager';
 import { AudioEngine } from '../core/AudioEngine';
+import { buildGirlfriendRig, GirlfriendRig } from './GirlfriendCompanion';
 
 const GEAR_SPEED_THRESHOLDS = [0, 7.2, 13.8, 21.5, 30.5, 50.0]; // m/s per gear 1..5
 const GEAR_TORQUE_MULT = [0, 1.55, 1.18, 0.94, 0.76, 0.62];
@@ -131,6 +132,8 @@ export class VehicleController {
   private driverAvatar!: THREE.Group;
   private driverArmsPivot!: THREE.Group;
   private driverHead!: THREE.Object3D;
+  private exteriorGirlfriend!: GirlfriendRig;
+  public girlfriendSeated = false;
   private dirtOverlayGroup!: THREE.Group;
   private dirtMat!: THREE.MeshStandardMaterial;
   private soapOverlayGroup!: THREE.Group;
@@ -247,6 +250,9 @@ export class VehicleController {
 
     // Sculpted Seated 3D Player Driver Avatar (Clearly visible sitting & steering inside the cab/moto in Chase views!)
     this.buildSeatedDriverAvatar();
+    this.exteriorGirlfriend = buildGirlfriendRig(true);
+    this.exteriorGirlfriend.root.visible = false;
+    this.chassisGroup.add(this.exteriorGirlfriend.root);
     this.buildDirtOverlay();
     this.buildGrand2VehicleFX();
 
@@ -893,6 +899,15 @@ export class VehicleController {
       this.driverAvatar.position.set(hx, hy - 0.05, hz - (spec.isMoto ? 0.16 : 0.04));
       this.driverAvatar.scale.setScalar(spec.isMoto ? 0.96 : 1.0);
     }
+    if (this.exteriorGirlfriend) {
+      // Position girlfriend cleanly in the left passenger seat (or pillion seat on motorcycle!)
+      this.exteriorGirlfriend.root.position.set(
+        spec.isMoto ? 0 : hx + 0.72,
+        hy - 0.50,
+        spec.isMoto ? hz - 0.62 : hz - 0.04
+      );
+      this.exteriorGirlfriend.root.scale.setScalar(spec.isMoto ? 0.92 : 0.98);
+    }
     if (this.dirtOverlayGroup) {
       this.dirtOverlayGroup.scale.set(spec.isMoto ? 0.42 : 1.0, 1.0, spec.isMoto ? 0.44 : 1.0);
     }
@@ -981,6 +996,18 @@ export class VehicleController {
   public getDriverDoorWorldPos(out = new THREE.Vector3()): THREE.Vector3 {
     const [x, y, z] = this.activeSpec.driverDoorLocal;
     return out.set(x, y, z).applyMatrix4(this.root.matrixWorld);
+  }
+
+  public getPassengerDoorWorldPos(out = new THREE.Vector3()): THREE.Vector3 {
+    const [x, y, z] = this.activeSpec.driverDoorLocal;
+    return out.set(-x, y, z).applyMatrix4(this.root.matrixWorld);
+  }
+
+  public setGirlfriendSeated(seated: boolean): void {
+    this.girlfriendSeated = seated;
+    if (this.cockpitRig?.passengerGirlfriend) {
+      this.cockpitRig.passengerGirlfriend.root.visible = seated;
+    }
   }
 
   public getExitPosition(out = new THREE.Vector3()): THREE.Vector3 {
@@ -1534,6 +1561,17 @@ export class VehicleController {
         this.driverHead.rotation.y = this.steerAngle * 0.55;
       }
     }
+    if (this.exteriorGirlfriend) {
+      this.exteriorGirlfriend.root.visible = this.girlfriendSeated && !showCockpit;
+      if (this.exteriorGirlfriend.root.visible) {
+        const tNow = performance.now() * 0.001;
+        this.exteriorGirlfriend.headPivot.rotation.set(
+          Math.sin(tNow * 1.8) * 0.04,
+          -0.35 + Math.sin(tNow * 0.9) * 0.16,
+          Math.sin(tNow * 1.3) * 0.05
+        );
+      }
+    }
 
     // Visible 3D Mud & Dust Overlay Splatters scaled dynamically by dirtLevel (0..100) — visibly scrubs off live during Car Wash!
     if (this.dirtMat) {
@@ -1626,6 +1664,25 @@ export class VehicleController {
         if (this.cockpitRig.ambientStripMat) {
           const isDark = state.timeHours >= 18.2 || state.timeHours <= 6.0;
           this.cockpitRig.ambientStripMat.opacity = isDark ? 0.65 : 0.0;
+        }
+
+        // Live Animated Seated Girlfriend Companion in Passenger Seat (smiles & glances gently at driver!)
+        if (this.cockpitRig.passengerGirlfriend) {
+          const gf = this.cockpitRig.passengerGirlfriend;
+          gf.root.visible = this.girlfriendSeated;
+          if (this.girlfriendSeated) {
+            const tNow = performance.now() * 0.001;
+            const swayZ = THREE.MathUtils.clamp(-lateralG * 0.015, -0.14, 0.14);
+            gf.bodyPivot.rotation.z = THREE.MathUtils.lerp(gf.bodyPivot.rotation.z, swayZ, Math.min(1, dt * 6));
+            gf.bodyPivot.position.y = Math.sin(tNow * 2.1) * 0.006;
+            // Turns head sweetly toward driver (-X = right side!) and smiles warmly!
+            const glanceDriver = -0.52 + Math.sin(tNow * 0.65) * 0.24;
+            gf.headPivot.rotation.set(
+              Math.sin(tNow * 1.9) * 0.035,
+              glanceDriver,
+              Math.sin(tNow * 1.2) * 0.055 + swayZ * 0.5
+            );
+          }
         }
 
         // Critically-damped physical spring-damper for steering wheel inertia (silky smooth power steering, ZERO jerk or shake!)

@@ -3,6 +3,7 @@ import { DashboardOrnament, LicensePlateConfig, VehicleCustomConfig, VehicleId }
 import { getInteriorPBRSet } from '../graphics/InteriorPBR';
 import { buildThaiGhostMesh } from './ThaiGhostSystem';
 import { displaceRockGeometry } from '../graphics/Noise';
+import { buildGirlfriendRig, GirlfriendRig } from '../entities/GirlfriendCompanion';
 
 /**
  * Lightweight, zero-lag procedural 3D vehicles for #4 Adventure Camper Van & #5 Adventure Touring Motorcycle
@@ -331,6 +332,7 @@ export interface CockpitRig {
   leftArmIK: DriverArmIK | null;
   rightArmIK: DriverArmIK | null;
   pedals: CockpitPedalRig | null;
+  passengerGirlfriend: GirlfriendRig | null;
   wiperPivots: THREE.Group[];
   garlandPivot: THREE.Group | null;
   backseatGhost: THREE.Group | null;
@@ -908,6 +910,7 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
       leftArmIK: null,
       rightArmIK: null,
       pedals: null,
+      passengerGirlfriend: null,
       wiperPivots: [],
       garlandPivot: null,
       backseatGhost: null,
@@ -1255,6 +1258,13 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   };
   group.add(makeBucketSeat(0.74)); // Passenger seat on left!
   group.add(makeBucketSeat(0.0));  // Driver seat cushion beneath & behind camera!
+
+  // Seated Girlfriend Companion ("น้องมิน") sitting cozily in the Left Passenger Bucket Seat (x = +0.74)!
+  // Hidden until player invites/calls her into the car -> turns head & smiles sweetly at you while driving!
+  const passengerGirlfriend = buildGirlfriendRig(true);
+  passengerGirlfriend.root.position.set(0.74, -0.51, -0.02);
+  passengerGirlfriend.root.visible = false;
+  group.add(passengerGirlfriend.root);
 
   // 6. SLOPED REALISTIC A-PILLARS (leaning BACK toward roof header & INWARD, just like Image 2!)
   const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.68, 0.080), pbr.alcantaraPillar);
@@ -1899,6 +1909,7 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     leftArmIK,
     rightArmIK,
     pedals,
+    passengerGirlfriend,
     wiperPivots,
     garlandPivot,
     backseatGhost,

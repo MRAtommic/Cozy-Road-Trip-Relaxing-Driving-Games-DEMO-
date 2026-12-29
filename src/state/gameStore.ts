@@ -474,7 +474,7 @@ export interface DialogueNotice {
   name: string;
   role: string;
   text: string;
-  speakerId?: 'ton' | 'bas' | 'may' | 'police' | 'vendor';
+  speakerId?: 'ton' | 'bas' | 'may' | 'min' | 'police' | 'vendor';
   audioUrl?: string;
 }
 
