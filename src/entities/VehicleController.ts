@@ -69,7 +69,7 @@ export class VehicleController {
   private shiftJustEnded = false;
   private smoothRpm = 820;
 
-  // Scratch vectors & matrices for 100% pure cockpit-local, zero-GC 2-bone IK arm solver (ZERO world-space jitter!)
+  // Scratch vectors & quaternions for 100% pure cockpit-local, zero-GC 2-bone IK arm solver (ZERO world-space jitter!)
   private readonly ikUp = new THREE.Vector3(0, 1, 0);
   private readonly ikTargetL = new THREE.Vector3();
   private readonly ikTargetR = new THREE.Vector3();
@@ -77,11 +77,11 @@ export class VehicleController {
   private readonly ikDir = new THREE.Vector3();
   private readonly ikElbow = new THREE.Vector3();
   private readonly ikBend = new THREE.Vector3();
-  private readonly ikHandFwd = new THREE.Vector3();
-  private readonly ikHandUp = new THREE.Vector3();
-  private readonly ikHandRight = new THREE.Vector3();
-  private readonly ikHandMat = new THREE.Matrix4();
-  private smoothSteerVis = 0;
+  private readonly ikWheelQuat = new THREE.Quaternion();
+  private readonly ikShiftQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.36, 0.05, -Math.PI * 0.48));
+  private readonly ikHandQuat = new THREE.Quaternion();
+  private wheelVisAngle = 0;
+  private wheelVisVel = 0;
 
   // Road-Trip Fun Extras: Cruise Control [G] & Hazard Lights [X]
   public cruiseActive = false;
@@ -1601,19 +1601,18 @@ export class VehicleController {
           this.cockpitRig.ambientStripMat.opacity = isDark ? 0.65 : 0.0;
         }
 
-        // Smooth visual steering wheel angle (eliminates micro-jitter from keyboard/touch steering taps!)
-        this.smoothSteerVis = THREE.MathUtils.lerp(
-          this.smoothSteerVis,
-          this.steerAngle,
-          Math.min(1, dt * 16)
-        );
+        // Critically-damped physical spring-damper for steering wheel inertia (silky smooth power steering, ZERO jerk or shake!)
+        const omega = 15.0;
+        const accelWheel = (this.steerAngle - this.wheelVisAngle) * (omega * omega) - 2.0 * omega * this.wheelVisVel;
+        this.wheelVisVel += accelWheel * dt;
+        this.wheelVisAngle += this.wheelVisVel * dt;
 
         if (this.cockpitRig.isMoto) {
-          this.cockpitRig.steeringPivot.rotation.y = this.smoothSteerVis * 0.65;
+          this.cockpitRig.steeringPivot.rotation.y = this.wheelVisAngle * 0.65;
         } else {
           // Looking along +Z: negative Z rotation turns top of wheel to +X (LEFT)!
-          // Clamp ergonomic visual rim rotation to ±1.28 rad (~±73°) so wrists & elbows never over-twist!
-          const wheelRotZ = THREE.MathUtils.clamp(-this.smoothSteerVis * 2.45, -1.28, 1.28);
+          // Clamp ergonomic rim turn to ±1.22 rad (~±70°) so arms & wrists stay comfortably natural!
+          const wheelRotZ = THREE.MathUtils.clamp(-this.wheelVisAngle * 2.35, -1.22, 1.22);
           this.cockpitRig.steeringPivot.rotation.z = wheelRotZ;
 
           if (this.cockpitRig.garlandPivot) {
@@ -1642,8 +1641,9 @@ export class VehicleController {
           );
         }
 
-        // 2) Solve 100% PURE COCKPIT-LOCAL 2-BONE IK (ZERO world-matrix roundtrip -> ZERO float32 shake at Z = 3400m!)
+        // 2) Solve 100% PURE COCKPIT-LOCAL 2-BONE IK + EXACT RIM-LOCKED HAND ROTATION!
         if (
+          this.cockpitRig.wheelTiltHolder &&
           this.cockpitRig.leftArmIK &&
           this.cockpitRig.rightArmIK &&
           this.cockpitRig.wheelGripLeft &&
@@ -1653,6 +1653,11 @@ export class VehicleController {
           this.getLocalPosInRig(this.cockpitRig.wheelGripRight, this.cockpitRig.group, this.ikTargetR);
           this.getLocalPosInRig(this.cockpitRig.wheelGripLeft, this.cockpitRig.group, this.ikTargetL);
           this.getLocalPosInRig(this.cockpitRig.gearKnobAnchor, this.cockpitRig.group, this.ikKnobTmp);
+
+          // Exact steering-wheel rim orientation in cockpit-local space -> hands rotate WITH the wheel rim (ZERO slicing/flickering!)
+          this.ikWheelQuat
+            .copy(this.cockpitRig.wheelTiltHolder.quaternion)
+            .multiply(this.cockpitRig.steeringPivot.quaternion);
 
           // Smooth 3-Phase Left-Hand Blend: Reach Down (0..0.28) -> Hold & Throw Stick (0.28..0.68) -> Return to Wheel (0.68..1.0)
           let shiftBlend = 0;
@@ -1666,7 +1671,7 @@ export class VehicleController {
 
           if (shiftBlend > 0.001) {
             this.ikTargetL.lerp(this.ikKnobTmp, shiftBlend);
-            this.ikTargetL.y += Math.sin(shiftBlend * Math.PI) * 0.032;
+            this.ikTargetL.y += Math.sin(shiftBlend * Math.PI) * 0.036;
           }
 
           this.solveAndApplyArmIK(this.cockpitRig.rightArmIK, this.ikTargetR, false, 0);
@@ -1887,28 +1892,14 @@ export class VehicleController {
     this.ikDir.copy(target).sub(this.ikElbow).normalize();
     arm.forearm.quaternion.setFromUnitVectors(this.ikUp, this.ikDir);
 
-    // 4. Place & orient Articulated Hand with 100% PURE LOCAL-SPACE ORTHONORMAL BASIS (ZERO world-space lookAt!)
-    // In handGroup local space: +Z points from wrist to fingers, +Y points out the back of the hand.
+    // 4. Lock Articulated Hand cleanly onto Steering Wheel Rim orientation (or smoothly slerp to Gear Knob during shift!)
     arm.handGroup.position.copy(target);
-    this.ikHandFwd.copy(this.ikDir);
-    this.ikHandFwd.y -= shiftBlend * 0.28; // slightly curl wrist down over gear shifter knob!
-    this.ikHandFwd.normalize();
-
-    // Back-of-hand reference vector: outward-and-up on steering rim, straight-up palm-down on gear knob!
-    const sideRoll = (isLeft ? 1 : -1) * THREE.MathUtils.lerp(0.68, 0.08, shiftBlend);
-    this.ikHandUp.set(sideRoll, 0.85, 0).normalize();
-
-    // Orthonormal right-handed basis: Right = Up x Fwd, OrthoUp = Fwd x Right
-    this.ikHandRight.crossVectors(this.ikHandUp, this.ikHandFwd);
-    if (this.ikHandRight.lengthSq() < 1e-5) {
-      this.ikHandRight.set(1, 0, 0);
+    if (shiftBlend <= 0.001) {
+      arm.handGroup.quaternion.copy(this.ikWheelQuat);
     } else {
-      this.ikHandRight.normalize();
+      this.ikHandQuat.copy(this.ikWheelQuat).slerp(this.ikShiftQuat, shiftBlend);
+      arm.handGroup.quaternion.copy(this.ikHandQuat);
     }
-    this.ikHandUp.crossVectors(this.ikHandFwd, this.ikHandRight).normalize();
-
-    this.ikHandMat.makeBasis(this.ikHandRight, this.ikHandUp, this.ikHandFwd);
-    arm.handGroup.quaternion.setFromRotationMatrix(this.ikHandMat);
   }
 
   private updateCamera(

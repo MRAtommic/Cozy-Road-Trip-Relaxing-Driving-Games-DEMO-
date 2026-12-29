@@ -225,146 +225,56 @@ function createInstrumentClusterCanvas(): { canvas: HTMLCanvasElement; tex: THRE
 }
 
 /**
- * Creates a cached set of crisp, realistic procedural PBR materials for the car interior!
- * (Diffuse + Tangent Normal Map + Roughness Variation + Clearcoat + Brushed Metal + Carbon Weave)
+ * Creates a cached set of clean, refined, modern automotive PBR materials for the car interior!
+ * Smooth soft-touch charcoal vinyl, supple fine-grain Nappa leather, sleek satin Piano Black console trim,
+ * and clean satin gunmetal accents — ZERO harsh metallic stripes, ZERO noisy checkerboard/carbon lines!
  */
 export function getInteriorPBRSet(): InteriorPBRSet {
   if (cachedSet) return cachedSet;
 
-  // 1. Soft-Touch Pebble-Grained Dashboard Vinyl
-  const dashH = buildPebbleHeightField(256, 7, 11);
-  const dashNorm = heightToNormalTexture(dashH, 256, 1.85, 6, 3);
+  // 1. Clean Soft-Touch Matte Automotive Dashboard Polymer (ultra-subtle fine leatherette micro-grain, ZERO streaks!)
+  const dashH = buildPebbleHeightField(256, 5, 11);
+  const dashNorm = heightToNormalTexture(dashH, 256, 0.32, 3, 2);
   const dashDiff = makeCanvasTex(
     256,
     (ctx, s) => {
       const img = ctx.createImageData(s, s);
       for (let i = 0; i < s * s; i++) {
-        const v = 28 + Math.round(dashH[i] * 18);
+        const v = 35 + Math.round(dashH[i] * 5);
         img.data[i * 4] = v;
-        img.data[i * 4 + 1] = v + 2;
-        img.data[i * 4 + 2] = v + 4;
+        img.data[i * 4 + 1] = v + 1;
+        img.data[i * 4 + 2] = v + 3;
         img.data[i * 4 + 3] = 255;
       }
       ctx.putImageData(img, 0, 0);
     },
-    6,
     3,
+    2,
     true
   );
-  const dashRough = makeCanvasTex(
-    256,
-    (ctx, s) => {
-      const img = ctx.createImageData(s, s);
-      for (let i = 0; i < s * s; i++) {
-        const r = 195 + Math.round((1 - dashH[i]) * 48); // matte ridges, slightly smoother peaks
-        img.data[i * 4] = r;
-        img.data[i * 4 + 1] = r;
-        img.data[i * 4 + 2] = r;
-        img.data[i * 4 + 3] = 255;
-      }
-      ctx.putImageData(img, 0, 0);
-    },
-    6,
-    3,
-    false
-  );
 
-  // 2. Nappa Leather for Steering Wheel (richer grain + natural palm sheen!)
-  const leatherH = buildPebbleHeightField(256, 9, 37);
-  const leatherNorm = heightToNormalTexture(leatherH, 256, 2.35, 8, 2);
+  // 2. Smooth Supple Nappa Leather for Steering Wheel, Seats & Bolsters (fine soft grain, ZERO coarse bumps!)
+  const leatherH = buildPebbleHeightField(256, 6, 37);
+  const leatherNorm = heightToNormalTexture(leatherH, 256, 0.42, 4, 2);
   const leatherDiff = makeCanvasTex(
     256,
     (ctx, s) => {
       const img = ctx.createImageData(s, s);
       for (let i = 0; i < s * s; i++) {
-        const v = 20 + Math.round(leatherH[i] * 22);
+        const v = 27 + Math.round(leatherH[i] * 7);
         img.data[i * 4] = v + 1;
-        img.data[i * 4 + 1] = v;
-        img.data[i * 4 + 2] = v + 1;
+        img.data[i * 4 + 1] = v + 1;
+        img.data[i * 4 + 2] = v + 2;
         img.data[i * 4 + 3] = 255;
       }
       ctx.putImageData(img, 0, 0);
     },
-    8,
-    2,
-    true
-  );
-  const leatherRough = makeCanvasTex(
-    256,
-    (ctx, s) => {
-      const img = ctx.createImageData(s, s);
-      for (let i = 0; i < s * s; i++) {
-        const r = 122 + Math.round((1 - leatherH[i]) * 78); // glossy worn peaks, matte creases
-        img.data[i * 4] = r;
-        img.data[i * 4 + 1] = r;
-        img.data[i * 4 + 2] = r;
-        img.data[i * 4 + 3] = 255;
-      }
-      ctx.putImageData(img, 0, 0);
-    },
-    8,
-    2,
-    false
-  );
-
-  // 3. Brushed Anodized Aluminum (steering spokes, emblem ring, AC trim!)
-  const alumH = new Float32Array(256 * 256);
-  for (let y = 0; y < 256; y++) {
-    const streak = hash(1, y * 7) * 0.55;
-    for (let x = 0; x < 256; x++) {
-      alumH[y * 256 + x] = streak + hash(x, y) * 0.14;
-    }
-  }
-  const alumNorm = heightToNormalTexture(alumH, 256, 1.4, 2, 2);
-  const alumDiff = makeCanvasTex(
-    256,
-    (ctx, s) => {
-      const img = ctx.createImageData(s, s);
-      for (let i = 0; i < s * s; i++) {
-        const v = 138 + Math.round(alumH[i] * 54);
-        img.data[i * 4] = v;
-        img.data[i * 4 + 1] = v + 3;
-        img.data[i * 4 + 2] = v + 8;
-        img.data[i * 4 + 3] = 255;
-      }
-      ctx.putImageData(img, 0, 0);
-    },
-    2,
+    4,
     2,
     true
   );
 
-  // 4. 2x2 Twill Carbon Fiber Weave (clearcoated dash accents & spokes!)
-  const carbH = new Float32Array(128 * 128);
-  const carbDiff = makeCanvasTex(
-    128,
-    (ctx, s) => {
-      const img = ctx.createImageData(s, s);
-      for (let y = 0; y < s; y++) {
-        for (let x = 0; x < s; x++) {
-          const cell = ((Math.floor(x / 8) + Math.floor(y / 8)) % 2 === 0);
-          const wave = cell
-            ? Math.sin((x % 8) / 8 * Math.PI)
-            : Math.sin((y % 8) / 8 * Math.PI);
-          const h = wave * 0.8 + (cell ? 0.2 : 0.0);
-          carbH[y * s + x] = h;
-          const v = cell ? 22 + Math.round(wave * 34) : 14 + Math.round(wave * 24);
-          const idx = (y * s + x) * 4;
-          img.data[idx] = v;
-          img.data[idx + 1] = v + 2;
-          img.data[idx + 2] = v + 5;
-          img.data[idx + 3] = 255;
-        }
-      }
-      ctx.putImageData(img, 0, 0);
-    },
-    5,
-    1.5,
-    true
-  );
-  const carbNorm = heightToNormalTexture(carbH, 128, 2.5, 5, 1.5);
-
-  // 5. Alcantara / Matte Microsuede for A-Pillars
+  // 3. Clean Smooth Satin Fabric for Headliner & A-Pillars (soft warm matte charcoal, ZERO static noise!)
   const alcH = new Float32Array(128 * 128);
   const alcDiff = makeCanvasTex(
     128,
@@ -373,7 +283,7 @@ export function getInteriorPBRSet(): InteriorPBRSet {
       for (let i = 0; i < s * s; i++) {
         const n = hash(i % s, Math.floor(i / s));
         alcH[i] = n;
-        const v = 32 + Math.round(n * 18);
+        const v = 42 + Math.round(n * 5);
         img.data[i * 4] = v;
         img.data[i * 4 + 1] = v + 1;
         img.data[i * 4 + 2] = v + 2;
@@ -381,60 +291,56 @@ export function getInteriorPBRSet(): InteriorPBRSet {
       }
       ctx.putImageData(img, 0, 0);
     },
+    3,
     4,
-    8,
     true
   );
-  const alcNorm = heightToNormalTexture(alcH, 128, 1.2, 4, 8);
+  const alcNorm = heightToNormalTexture(alcH, 128, 0.25, 3, 4);
 
   const cluster = createInstrumentClusterCanvas();
   cachedSet = {
     dashboardVinyl: new THREE.MeshPhysicalMaterial({
       map: dashDiff,
       normalMap: dashNorm,
-      normalScale: new THREE.Vector2(0.85, 0.85),
-      roughnessMap: dashRough,
-      roughness: 0.92,
-      metalness: 0.04,
-      clearcoat: 0.14,
-      clearcoatRoughness: 0.58,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      roughness: 0.84,
+      metalness: 0.02,
+      clearcoat: 0.06,
+      clearcoatRoughness: 0.65,
     }),
     steeringLeather: new THREE.MeshPhysicalMaterial({
       map: leatherDiff,
       normalMap: leatherNorm,
-      normalScale: new THREE.Vector2(1.15, 1.15),
-      roughnessMap: leatherRough,
-      roughness: 0.82,
-      metalness: 0.06,
-      clearcoat: 0.24,
-      clearcoatRoughness: 0.42,
+      normalScale: new THREE.Vector2(0.32, 0.32),
+      roughness: 0.68,
+      metalness: 0.03,
+      clearcoat: 0.14,
+      clearcoatRoughness: 0.45,
     }),
     stitchingAccent: new THREE.MeshStandardMaterial({
       color: 0xc85a32,
       roughness: 0.68,
-      metalness: 0.08,
+      metalness: 0.04,
     }),
+    // Clean Smooth Satin Gunmetal / Matte Silver Accent (NO striped metal lines!)
     brushedAluminum: new THREE.MeshStandardMaterial({
-      map: alumDiff,
-      normalMap: alumNorm,
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      metalness: 0.88,
-      roughness: 0.28,
+      color: 0x6f7782,
+      metalness: 0.42,
+      roughness: 0.44,
     }),
+    // Sleek Smooth Satin Piano-Black Console & Bezel Finish (NO carbon weave / NO striped metal!)
     carbonTrim: new THREE.MeshPhysicalMaterial({
-      map: carbDiff,
-      normalMap: carbNorm,
-      normalScale: new THREE.Vector2(0.95, 0.95),
-      metalness: 0.28,
-      roughness: 0.24,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
+      color: 0x16191f,
+      metalness: 0.06,
+      roughness: 0.26,
+      clearcoat: 0.78,
+      clearcoatRoughness: 0.14,
     }),
     alcantaraPillar: new THREE.MeshStandardMaterial({
       map: alcDiff,
       normalMap: alcNorm,
-      normalScale: new THREE.Vector2(0.65, 0.65),
-      roughness: 0.98,
+      normalScale: new THREE.Vector2(0.18, 0.18),
+      roughness: 0.94,
       metalness: 0.0,
     }),
     clusterGaugeMat: new THREE.MeshBasicMaterial({
@@ -443,9 +349,9 @@ export function getInteriorPBRSet(): InteriorPBRSet {
     clusterCanvas: cluster.canvas,
     clusterTex: cluster.tex,
     titaniumBezel: new THREE.MeshStandardMaterial({
-      color: 0x3b4048,
-      metalness: 0.92,
-      roughness: 0.22,
+      color: 0x2a2f36,
+      metalness: 0.45,
+      roughness: 0.34,
     }),
   };
 

@@ -354,7 +354,8 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
   const dummy = new THREE.Object3D();
 
   for (let i = 0; i < grassCount; i++) {
-    const z = 18 + ((i * 19.3) % 1160);
+    let z = 18 + ((i * 19.3) % 1160);
+    if (z >= 1010 && z <= 1185) z -= 210; // keep concrete tunnel entrance & walls 100% clear!
     const side = i % 2 === 0 ? -1 : 1;
     const rx = getRoadCenterX(z);
     const off = 8.4 + ((i * 7.7) % 24);
@@ -378,7 +379,8 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
     pampasCount
   );
   for (let i = 0; i < pampasCount; i++) {
-    const z = 590 + ((i * 17.6) % 540);
+    let z = 590 + ((i * 17.6) % 540);
+    if (z >= 1010 && z <= 1185) z -= 185; // keep concrete tunnel entrance 100% clear!
     const side = i % 2 === 0 ? -1 : 1;
     const rx = getRoadCenterX(z);
     const off = 11.2 + ((i * 9.1) % 26);
@@ -448,7 +450,8 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
   const bushInst = new THREE.InstancedMesh(bushGeo, bushMat, bushCount);
 
   for (let i = 0; i < bushCount; i++) {
-    const z = 22 + ((i * 31.4) % 1150);
+    let z = 22 + ((i * 31.4) % 1150);
+    if (z >= 1010 && z <= 1185) z -= 220; // ZERO green bushes blocking tunnel mouth!
     const side = i % 2 === 0 ? 1 : -1;
     const rx = getRoadCenterX(z);
     const off = 10.2 + ((i * 11.3) % 16);

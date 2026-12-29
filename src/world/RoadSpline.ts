@@ -133,6 +133,12 @@ export function getTerrainHeight(x: number, z: number): number {
   const inLighthousePad = z >= 1505 && z <= 1605 && x >= roadX - 18 && x <= roadX + 36;
   if (inLighthousePad) return roadY;
 
+  // Keep Pha Son Reinforced-Concrete Tunnel corridor (Z = 1010..1185) WIDE & FLAT (±28m)
+  // so ZERO green mountain terrain triangles can EVER slice across the tunnel entrance or interior!
+  if (z >= 1010 && z <= 1185 && distFromRoad <= 28) {
+    return roadY - 0.15;
+  }
+
   // Flatten strictly along road corridor (width ±9.5m)
   if (distFromRoad <= 9.5) {
     return roadY;

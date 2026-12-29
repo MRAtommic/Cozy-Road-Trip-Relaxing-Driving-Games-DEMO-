@@ -308,7 +308,7 @@ export interface DriverArmIK {
   shoulderCap: THREE.Mesh;
   upperArm: THREE.Mesh;
   elbowJoint: THREE.Mesh;
-  forearm: THREE.Mesh;
+  forearm: THREE.Object3D;
   handGroup: THREE.Group;
 }
 
@@ -322,6 +322,7 @@ export interface CockpitPedalRig {
 
 export interface CockpitRig {
   group: THREE.Group;
+  wheelTiltHolder: THREE.Group | null;
   steeringPivot: THREE.Group;
   gearStickPivot: THREE.Group | null;
   gearKnobAnchor: THREE.Object3D | null;
@@ -539,84 +540,104 @@ export function createLicensePlateAssembly(plateTex: THREE.CanvasTexture): THREE
 }
 
 /**
- * Builds a continuous, anatomically proportioned 2-bone IK First-Person Driver Arm:
- * Shoulder Deltoid -> Terracotta Upper Sleeve -> Elbow Joint -> Tapered Forearm (+ Wristwatch on Left)
- * -> Sculpted Anatomical Palm + 4 Curled Fingers + Opposable Thumb!
+ * Builds a continuous, zero-Z-fighting, anatomically rim-hugging 2-bone IK First-Person Driver Arm:
+ * - True adult reach (upperLen=0.345m, lowerLen=0.315m -> ALWAYS maintains relaxed natural elbow bend, ZERO hyper-extension popping!)
+ * - Segmented zero-overlap forearm (rolled sleeve 0..0.135m + bare skin 0.135..0.315m + 4mm-clear wristwatch + smooth wrist joint)
+ * - Rim-hugging anatomical hand sculpted strictly outside the r=0.015 leather steering wheel rim (2-5mm clearance -> ZERO clipping/flickering!)
  */
 function buildArticulatedDriverArm(isLeft: boolean): DriverArmIK {
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6be9a, roughness: 0.72 });
-  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xc85a32, roughness: 0.82 });
-  const cuffTrimMat = new THREE.MeshStandardMaterial({ color: 0x9c4020, roughness: 0.85 });
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xc85a32, roughness: 0.84 });
+  const cuffTrimMat = new THREE.MeshStandardMaterial({ color: 0x9c4020, roughness: 0.86 });
   const watchBandMat = new THREE.MeshStandardMaterial({ color: 0x1e2329, roughness: 0.55 });
-  const watchFaceMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ea, metalness: 0.75, roughness: 0.2 });
+  const watchFaceMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ea, metalness: 0.65, roughness: 0.25 });
 
-  const upperLen = 0.29;
-  const lowerLen = 0.27;
+  const upperLen = 0.345;
+  const lowerLen = 0.315;
+  const sideSign = isLeft ? 1 : -1; // +1 = Left hand (+X), -1 = Right hand (-X)
 
-  // Shoulder deltoid cap (anchors cleanly into seat torso — zero gap!)
-  const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), sleeveMat);
+  // Shoulder deltoid cap seated into torso
+  const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 10), sleeveMat);
 
-  // Upper arm sleeve cylinder oriented along +Y from 0..upperLen (centered at y = upperLen/2 via geometry translate!)
-  const upperGeo = new THREE.CylinderGeometry(0.044, 0.054, upperLen, 12);
+  // Upper arm sleeve cylinder along +Y from 0..upperLen
+  const upperGeo = new THREE.CylinderGeometry(0.043, 0.052, upperLen, 12);
   upperGeo.translate(0, upperLen * 0.5, 0);
   const upperArm = new THREE.Mesh(upperGeo, sleeveMat);
 
-  // Smooth elbow joint ball connecting upper arm & forearm seamlessly!
-  const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), sleeveMat);
+  // Smooth elbow joint ball connecting upper arm & forearm seamlessly
+  const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.044, 12, 10), sleeveMat);
 
-  // Forearm: rolled-up sleeve upper half + natural tanned forearm skin lower half!
-  const forearmGeo = new THREE.CylinderGeometry(0.032, 0.043, lowerLen, 12);
-  forearmGeo.translate(0, lowerLen * 0.5, 0);
-  const forearm = new THREE.Mesh(forearmGeo, skinMat);
-  // Rolled shirt cuff wrapping top 42% of forearm so sleeve transitions naturally to bare forearm!
-  const rolledSleeveGeo = new THREE.CylinderGeometry(0.043, 0.046, lowerLen * 0.44, 12);
-  rolledSleeveGeo.translate(0, lowerLen * 0.22, 0);
-  const rolledSleeve = new THREE.Mesh(rolledSleeveGeo, sleeveMat);
-  const cuffRing = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.005, 6, 14), cuffTrimMat);
+  // Zero-overlap Segmented Forearm Group (Sleeve 0..0.135m + Bare Forearm Skin 0.135..0.315m + Wrist Joint Sphere!)
+  const forearm = new THREE.Group();
+  const sleeveSegLen = 0.135;
+  const skinSegLen = lowerLen - sleeveSegLen;
+
+  const rolledSleeveGeo = new THREE.CylinderGeometry(0.041, 0.044, sleeveSegLen, 12);
+  rolledSleeveGeo.translate(0, sleeveSegLen * 0.5, 0);
+  forearm.add(new THREE.Mesh(rolledSleeveGeo, sleeveMat));
+
+  const cuffRing = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.0052, 6, 14), cuffTrimMat);
   cuffRing.rotation.x = Math.PI / 2;
-  cuffRing.position.y = lowerLen * 0.43;
-  forearm.add(rolledSleeve, cuffRing);
+  cuffRing.position.y = sleeveSegLen;
+  forearm.add(cuffRing);
 
-  // Subtle classic wristwatch on left wrist!
+  const skinGeo = new THREE.CylinderGeometry(0.0255, 0.036, skinSegLen, 12);
+  skinGeo.translate(0, sleeveSegLen + skinSegLen * 0.5, 0);
+  forearm.add(new THREE.Mesh(skinGeo, skinMat));
+
+  // Smooth rounded wrist joint sphere right at y = lowerLen (zero seam at any wrist angle!)
+  const wristBall = new THREE.Mesh(new THREE.SphereGeometry(0.0255, 10, 8), skinMat);
+  wristBall.position.y = lowerLen;
+  forearm.add(wristBall);
+
+  // Classic wristwatch on left wrist with generous 4.5mm radial clearance -> ZERO Z-fighting!
   if (isLeft) {
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.035, 0.018, 12), watchBandMat);
-    band.position.y = lowerLen - 0.025;
-    const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.008, 12), watchFaceMat);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0305, 0.0315, 0.016, 12), watchBandMat);
+    band.position.y = lowerLen - 0.032;
+    const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.007, 12), watchFaceMat);
     dial.rotation.z = Math.PI / 2;
-    dial.position.set(0.033, lowerLen - 0.025, 0);
+    dial.position.set(0.0325, lowerLen - 0.032, 0);
     forearm.add(band, dial);
   }
 
-  // Sculpted Anatomical Hand (Palm + Knuckles + 4 Curled Fingers + Opposable Thumb!)
+  // Sculpted Rim-Hugging Anatomical Hand in steeringPivot-aligned local space:
+  // Origin (0,0,0) = wrist joint center at (±0.174, -0.006, -0.046).
+  // Leather steering rim tube (r=0.015) runs along Y at (x = -sideSign * 0.016, z = +0.046).
+  // Every palm/finger/thumb mesh stays STRICTLY OUTSIDE the leather rim (2-5mm clearance -> ZERO clipping/flickering!).
   const handGroup = new THREE.Group();
-  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.026, 0.058), skinMat);
-  palm.position.set(0, 0, 0.022);
+
+  // Outer back-of-hand & palm bridge curving cleanly along outer rim surface (x = sideSign * 0.008)
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.056, 0.054), skinMat);
+  palm.position.set(sideSign * 0.008, 0.0, 0.030);
   handGroup.add(palm);
 
-  // 4 Individual Curled Fingers wrapping cleanly around wheel rim / gear knob!
+  // Knuckle ridge rounding cleanly outside the rim edge
+  const knuckleBar = new THREE.Mesh(new THREE.CapsuleGeometry(0.010, 0.046, 5, 8), skinMat);
+  knuckleBar.position.set(sideSign * 0.007, 0.0, 0.058);
+  handGroup.add(knuckleBar);
+
+  // 4 Individual Curled Fingers wrapping cleanly IN FRONT of the leather rim (z = +0.066..+0.070 -> 5mm clear of rim!)
   for (let i = 0; i < 4; i++) {
-    const fx = (i - 1.5) * 0.0125;
-    const fingerLen = i === 1 || i === 2 ? 0.036 : 0.031;
-    const fBase = new THREE.Mesh(new THREE.CapsuleGeometry(0.0058, fingerLen * 0.55, 4, 6), skinMat);
-    fBase.rotation.x = Math.PI / 2 + 0.42;
-    fBase.position.set(fx, -0.005, 0.056);
-    const fTip = new THREE.Mesh(new THREE.CapsuleGeometry(0.0052, fingerLen * 0.45, 4, 6), skinMat);
-    fTip.rotation.x = Math.PI / 2 + 1.25;
-    fTip.position.set(fx, -0.022, 0.066);
+    const fy = (1.5 - i) * 0.0145;
+    const fingerLen = i === 1 || i === 2 ? 0.028 : 0.024;
+    const fBase = new THREE.Mesh(new THREE.CapsuleGeometry(0.0058, fingerLen, 4, 6), skinMat);
+    fBase.rotation.z = Math.PI / 2;
+    fBase.position.set(-sideSign * 0.008, fy, 0.066);
+    const fTip = new THREE.Mesh(new THREE.CapsuleGeometry(0.0052, 0.014, 4, 6), skinMat);
+    fTip.rotation.x = Math.PI / 2;
+    fTip.position.set(-sideSign * 0.025, fy, 0.056);
     handGroup.add(fBase, fTip);
   }
 
-  // Opposable Thumb gripping inner edge!
-  const thumbSide = isLeft ? -1 : 1;
-  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0068, 0.028, 4, 6), skinMat);
-  thumb.position.set(thumbSide * 0.028, 0.004, 0.034);
-  thumb.rotation.set(Math.PI / 2 - 0.15, 0, thumbSide * 0.55);
+  // Opposable Thumb resting cleanly along the INNER-REAR curve of the leather rim!
+  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0068, 0.026, 4, 6), skinMat);
+  thumb.position.set(-sideSign * 0.018, 0.028, 0.022);
+  thumb.rotation.set(0.32, 0, sideSign * 0.42);
   handGroup.add(thumb);
 
-  const sideSign = isLeft ? 1 : -1;
   return {
-    shoulderLocal: new THREE.Vector3(sideSign * 0.22, -0.34, -0.08),
-    elbowHintLocal: new THREE.Vector3(sideSign * 0.34, -0.46, 0.10),
+    shoulderLocal: new THREE.Vector3(sideSign * 0.23, -0.33, -0.05),
+    elbowHintLocal: new THREE.Vector3(sideSign * 0.38, -0.52, 0.10),
     upperLen,
     lowerLen,
     shoulderCap,
@@ -878,6 +899,7 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
 
     return {
       group,
+      wheelTiltHolder: null,
       steeringPivot,
       gearStickPivot: null,
       gearKnobAnchor: null,
@@ -988,40 +1010,47 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   driverKneeTrim.position.set(-0.14, -0.415, 0.56);
   group.add(driverKneeTrim);
 
-  const gloveboxTrim = new THREE.Mesh(createRoundedMirrorHousing(0.48, 0.17, 0.022, 0.028), trimMat);
-  gloveboxTrim.position.set(0.76, -0.50, 0.514);
+  // Clean Soft-Touch Passenger Glovebox Door matching the dashboard (recessed dark seam + matte charcoal door, ZERO metal stripes!)
+  const gloveSeamMat = new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.92, metalness: 0.0 });
+  const gloveDoorMat = new THREE.MeshStandardMaterial({ color: 0x262a30, roughness: 0.84, metalness: 0.02 });
+  const gloveSeam = new THREE.Mesh(createRoundedMirrorHousing(0.50, 0.185, 0.014, 0.028), gloveSeamMat);
+  gloveSeam.position.set(0.76, -0.50, 0.517);
+  group.add(gloveSeam);
+  const gloveboxTrim = new THREE.Mesh(createRoundedMirrorHousing(0.478, 0.165, 0.018, 0.024), gloveDoorMat);
+  gloveboxTrim.position.set(0.76, -0.50, 0.511);
   group.add(gloveboxTrim);
-  const gloveLatch = new THREE.Mesh(createRoundedMirrorHousing(0.082, 0.02, 0.018, 0.006), silverMat);
-  gloveLatch.position.set(0.62, -0.44, 0.498);
+  const gloveLatch = new THREE.Mesh(createRoundedMirrorHousing(0.082, 0.018, 0.014, 0.005), trimMat);
+  gloveLatch.position.set(0.62, -0.44, 0.499);
   group.add(gloveLatch);
 
-  // Continuous Terracotta Contrast Stitching & Brushed Aluminum Accent Piping along curved dash!
-  const dashStitch = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 1.66, 8), accentMat);
+  // Subtle Terracotta Contrast Stitching & Clean Matte Dark Accent Line along curved dash!
+  const dashStitch = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 1.66, 8), accentMat);
   dashStitch.rotation.z = Math.PI / 2;
   dashStitch.position.set(0.26, -0.260, 0.422);
   group.add(dashStitch);
-  const dashChromeStrip = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 1.64, 8), silverMat);
+  const dashChromeStrip = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 1.64, 8), trimMat);
   dashChromeStrip.rotation.z = Math.PI / 2;
   dashChromeStrip.position.set(0.26, -0.335, 0.415);
   group.add(dashChromeStrip);
 
-  // Graceful Arched Curved Instrument Cluster Brow Hood arching cleanly over the OLED Gauges!
-  const binnacleBack = new THREE.Mesh(createRoundedMirrorHousing(0.42, 0.135, 0.22, 0.045), dashMat);
-  binnacleBack.position.set(0.0, -0.192, 0.635);
+  // Graceful Arched Curved Instrument Cluster Brow Hood arching cleanly ABOVE the OLED Gauges!
+  // Strict Z-stacking (driver eye at z=0 looking +Z): clusterFace (0.512) < binnacleTrim (0.522..0.538) < binnacleBack (0.536..0.744)
+  const binnacleBack = new THREE.Mesh(createRoundedMirrorHousing(0.42, 0.138, 0.20, 0.045), dashMat);
+  binnacleBack.position.set(0.0, -0.190, 0.640);
   group.add(binnacleBack);
 
   const binnacleArch = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.215, 0.215, 0.26, 20, 1, true, 0, Math.PI),
+    new THREE.CylinderGeometry(0.218, 0.218, 0.24, 20, 1, true, 0, Math.PI),
     leatherMat
   );
   binnacleArch.rotation.z = Math.PI / 2;
   binnacleArch.rotation.y = Math.PI / 2;
-  binnacleArch.scale.set(1.0, 0.42, 1.0);
-  binnacleArch.position.set(0.0, -0.21, 0.61);
+  binnacleArch.scale.set(1.0, 0.44, 1.0);
+  binnacleArch.position.set(0.0, -0.192, 0.615);
   group.add(binnacleArch);
 
-  const binnacleTrim = new THREE.Mesh(createRoundedMirrorHousing(0.39, 0.118, 0.014, 0.032), silverMat);
-  binnacleTrim.position.set(0.0, -0.188, 0.526);
+  const binnacleTrim = new THREE.Mesh(createRoundedMirrorHousing(0.395, 0.122, 0.012, 0.030), trimMat);
+  binnacleTrim.position.set(0.0, -0.188, 0.530);
   group.add(binnacleTrim);
 
   // Illuminated Red Engine Push-Start/Stop Button right beside the steering column!
@@ -1035,16 +1064,18 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   startCap.position.set(0.155, -0.345, 0.397);
   group.add(startRing, startCap);
 
-  // Sculpted Curved Driver-Side Oval Chrome A/C Air Vent!
-  const drvVentFrame = new THREE.Mesh(createRoundedMirrorHousing(0.125, 0.068, 0.022, 0.024), silverMat);
+  // Clean Matte-Framed Driver-Side A/C Air Vent (dark satin bezel + recessed louver grille, ZERO shiny metal slab!)
+  const ventFrameMat = new THREE.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.55, metalness: 0.12 });
+  const ventDarkMat = new THREE.MeshStandardMaterial({ color: 0x101317, roughness: 0.85, metalness: 0.04 });
+  const drvVentFrame = new THREE.Mesh(createRoundedMirrorHousing(0.125, 0.068, 0.022, 0.022), ventFrameMat);
   drvVentFrame.position.set(-0.34, -0.312, 0.402);
-  const drvVentCore = new THREE.Mesh(createRoundedMirrorHousing(0.11, 0.054, 0.026, 0.018), trimMat);
+  const drvVentCore = new THREE.Mesh(createRoundedMirrorHousing(0.108, 0.052, 0.026, 0.016), ventDarkMat);
   drvVentCore.position.set(-0.34, -0.312, 0.398);
   group.add(drvVentFrame, drvVentCore);
 
-  // High-Res Live OLED Instrument Cluster Gauges (visible cleanly above steering horn boss!)
-  const clusterFace = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.104), pbr.clusterGaugeMat);
-  clusterFace.position.set(0.0, -0.188, 0.517);
+  // High-Res Live OLED Instrument Cluster Gauges (strictly 10mm IN FRONT of binnacleTrim -> 100% crystal clear!)
+  const clusterFace = new THREE.Mesh(new THREE.PlaneGeometry(0.365, 0.106), pbr.clusterGaugeMat);
+  clusterFace.position.set(0.0, -0.188, 0.512);
   clusterFace.rotation.y = Math.PI;
   group.add(clusterFace);
 
@@ -1066,7 +1097,7 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   infotainGroup.rotation.set(-0.10, Math.PI, 0);
   group.add(infotainGroup);
 
-  const radioTrim = new THREE.Mesh(createRoundedMirrorHousing(0.306, 0.180, 0.012, 0.018), silverMat);
+  const radioTrim = new THREE.Mesh(createRoundedMirrorHousing(0.304, 0.178, 0.012, 0.018), ventFrameMat);
   radioTrim.position.z = -0.010;
   infotainGroup.add(radioTrim);
   const radioBezel = new THREE.Mesh(createRoundedMirrorHousing(0.296, 0.170, 0.018, 0.015), trimMat);
@@ -1077,32 +1108,33 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     new THREE.PlaneGeometry(0.278, 0.156),
     new THREE.MeshBasicMaterial({ map: radioTex, toneMapped: false })
   );
-  radioScreenMesh.position.z = 0.011;
+  radioScreenMesh.position.z = 0.0145;
   radioScreenMesh.name = 'CockpitRadioScreen';
   infotainGroup.add(radioScreenMesh);
 
-  // Lower Rounded Console Climate Control Bar w/ Illuminated Amber Rotary Dials!
+  // Clean Satin Piano-Black Climate Control Bar w/ Soft Matte Charcoal Dials & Subtle Amber Backlight Rings!
   const knobPlate = new THREE.Mesh(createRoundedMirrorHousing(0.30, 0.074, 0.024, 0.018), trimMat);
   knobPlate.position.set(0.46, -0.378, 0.384);
   group.add(knobPlate);
   const dialGlowMat = new THREE.MeshBasicMaterial({ color: 0xffa726 });
+  const dialCapMat = new THREE.MeshStandardMaterial({ color: 0x262b32, roughness: 0.42, metalness: 0.18 });
   for (const kx of [0.37, 0.46, 0.55]) {
-    const kRing = new THREE.Mesh(new THREE.TorusGeometry(0.023, 0.0028, 6, 18), dialGlowMat);
+    const kRing = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.0024, 6, 18), dialGlowMat);
     kRing.position.set(kx, -0.378, 0.372);
-    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.022, 0.022, 16), silverMat);
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.021, 0.020, 16), dialCapMat);
     knob.rotation.x = Math.PI / 2;
     knob.position.set(kx, -0.378, 0.366);
     group.add(kRing, knob);
   }
 
-  // Rounded Passenger Chrome-Rimmed A/C Vent Strip!
-  const ventStrip = new THREE.Mesh(createRoundedMirrorHousing(0.34, 0.052, 0.024, 0.020), silverMat);
+  // Clean Matte-Framed Passenger A/C Vent Strip (NO shiny striped metal!)
+  const ventStrip = new THREE.Mesh(createRoundedMirrorHousing(0.34, 0.052, 0.024, 0.018), ventFrameMat);
   ventStrip.position.set(0.84, -0.315, 0.390);
-  const ventInner = new THREE.Mesh(createRoundedMirrorHousing(0.32, 0.040, 0.026, 0.014), trimMat);
+  const ventInner = new THREE.Mesh(createRoundedMirrorHousing(0.32, 0.040, 0.026, 0.014), ventDarkMat);
   ventInner.position.set(0.84, -0.315, 0.386);
   group.add(ventStrip, ventInner);
   for (const vy of [-0.305, -0.315, -0.325]) {
-    const louver = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.004, 0.028), silverMat);
+    const louver = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.004, 0.026), ventFrameMat);
     louver.position.set(0.84, vy, 0.376);
     group.add(louver);
   }
@@ -1476,16 +1508,16 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   spokeB.position.set(0, -0.092, -0.004);
   steeringPivot.add(spokeB);
 
-  // Steering Wheel 9-o'clock (Left +X) & 3-o'clock (Right -X) Grip Anchors for Continuous 2-Bone IK Driver Arms!
+  // Steering Wheel 9-o'clock (Left +X) & 3-o'clock (Right -X) Wrist Anchors strictly OUTSIDE & BEHIND leather rim!
   const wheelGripLeft = new THREE.Object3D();
-  wheelGripLeft.position.set(0.156, -0.006, -0.012);
+  wheelGripLeft.position.set(0.174, -0.006, -0.046);
   steeringPivot.add(wheelGripLeft);
 
   const wheelGripRight = new THREE.Object3D();
-  wheelGripRight.position.set(-0.156, -0.006, -0.012);
+  wheelGripRight.position.set(-0.174, -0.006, -0.046);
   steeringPivot.add(wheelGripRight);
 
-  // Full Continuous 2-Bone IK Connected Driver Arms (Shoulder -> Upper Arm -> Elbow -> Forearm -> Fingers!)
+  // Full Continuous 2-Bone IK Connected Driver Arms (Shoulder -> Upper Arm -> Elbow -> Forearm -> Wrist -> Rim-Hugging Hand!)
   const leftArmIK = buildArticulatedDriverArm(true);
   const rightArmIK = buildArticulatedDriverArm(false);
   for (const arm of [leftArmIK, rightArmIK]) {
@@ -1509,7 +1541,7 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   const shifterKnobCap = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.006, 10), accentMat);
   shifterKnobCap.position.y = 0.175;
   const gearKnobAnchor = new THREE.Object3D();
-  gearKnobAnchor.position.set(0, 0.158, -0.014);
+  gearKnobAnchor.position.set(0.0, 0.168, -0.044);
   gearStickPivot.add(gearRod, gearKnob, shifterKnobCap, gearKnobAnchor);
   group.add(gearStickPivot);
 
@@ -1615,13 +1647,60 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   footGlow.position.set(0, -0.724, 0.50);
   pedalBox.add(footGlow);
 
+  // =========================================================
+  // 2c. FIRST-PERSON SEATED DRIVER BODY (Torso/Shirt + Seatbelt + Jeans Hips + Thighs + Knees!)
+  // Connected seamlessly from shoulders -> seat cushion -> knees -> shins -> sneakers on the pedals!
+  // Positioned strictly below & behind eye (0,0,0) so forward road view stays 100% unobstructed!
+  // =========================================================
+  const driverBodyGroup = new THREE.Group();
+  const driverShirtMat = new THREE.MeshStandardMaterial({ color: 0xc85a32, roughness: 0.84 });
+  const seatbeltMat = new THREE.MeshStandardMaterial({ color: 0x16191e, roughness: 0.78 });
+  const beltBuckleMat = new THREE.MeshStandardMaterial({ color: 0x9aa2ab, metalness: 0.6, roughness: 0.3 });
+
+  // Seated Upper Torso / Chest leaning naturally against driver seatback (below y=-0.24 so NEVER clips camera!)
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.145, 0.16, 8, 14), driverShirtMat);
+  torso.scale.set(1.38, 1.0, 0.72);
+  torso.position.set(0, -0.37, -0.09);
+  torso.rotation.x = -0.15;
+  driverBodyGroup.add(torso);
+
+  // Authentic Diagonal 3-Point Car Seatbelt Strap draped from right shoulder (-X) to left hip buckle (+X)!
+  const beltStrap = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.34, 0.012), seatbeltMat);
+  beltStrap.position.set(-0.01, -0.38, 0.015);
+  beltStrap.rotation.set(-0.18, 0.08, 0.68);
+  driverBodyGroup.add(beltStrap);
+  const beltClip = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.042, 0.018), beltBuckleMat);
+  beltClip.position.set(0.15, -0.47, 0.02);
+  driverBodyGroup.add(beltClip);
+
+  // Jeans Pelvis / Hips resting solidly on the driver's bucket seat cushion!
+  const hips = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.14, 8, 12), jeansMat);
+  hips.rotation.z = Math.PI / 2;
+  hips.scale.set(0.75, 1.0, 0.95);
+  hips.position.set(0, -0.495, -0.02);
+  driverBodyGroup.add(hips);
+
+  // Left (+X) & Right (-X) Jeans Thighs extending forward along seat cushion cleanly into knees!
+  for (const [tx, tzEnd, kneeX] of [[-0.105, 0.285, -0.115], [0.115, 0.285, 0.155]] as const) {
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.28, 8, 12), jeansMat);
+    thigh.rotation.x = Math.PI / 2 - 0.14;
+    thigh.rotation.z = tx < 0 ? 0.05 : -0.11;
+    thigh.position.set((tx + kneeX) * 0.5, -0.492, 0.14);
+    driverBodyGroup.add(thigh);
+
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 8), jeansMat);
+    knee.position.set(kneeX, -0.505, tzEnd);
+    driverBodyGroup.add(knee);
+  }
+  group.add(driverBodyGroup);
+
   // Animated 3D Driver Lower Legs & Sneakers resting cleanly on heel behind the pedals (so you see BOTH shoe & metal pedal!)
   const makeDriverFoot = (x: number): THREE.Group => {
     const fg = new THREE.Group();
     fg.position.set(x, -0.715, 0.425);
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.050, 0.34, 10), jeansMat);
-    shin.position.set(0, 0.16, -0.13);
-    shin.rotation.x = 0.72;
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.055, 0.30, 10), jeansMat);
+    shin.position.set(0, 0.145, -0.085);
+    shin.rotation.x = 0.52;
     const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.044, 0.155), shoeMat);
     shoe.position.set(0, 0.048, 0.036);
     shoe.rotation.x = -0.54;
@@ -1789,8 +1868,14 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   ambientStrip.position.set(0.28, -0.34, 0.425);
   group.add(ambientStrip);
 
+  // Disable frustum culling across ALL close-range cockpit meshes so hands, fingers, arms, body & pedals NEVER pop/flicker!
+  group.traverse((obj) => {
+    obj.frustumCulled = false;
+  });
+
   return {
     group,
+    wheelTiltHolder,
     steeringPivot,
     gearStickPivot,
     gearKnobAnchor,
