@@ -45,7 +45,12 @@ export interface WorldHotspot {
     | 'rescue'
     | 'property'
     | 'sala'
-    | 'police_station';
+    | 'police_station'
+    | 'home_cook'
+    | 'home_shower'
+    | 'home_sofa'
+    | 'home_bed'
+    | 'home_upgrade';
   position: THREE.Vector3;
   radius: number;
   label: string;

@@ -5,6 +5,9 @@ import {
   gameStore,
   GameState,
   GraphicsQuality,
+  HOME_RECIPES,
+  HOME_UPGRADE_CATALOG,
+  HomeUpgradeId,
   HornType,
   MARKET_CATALOG,
   MEAT_RECIPES,
@@ -52,6 +55,8 @@ export function toggleFullscreenMode(): void {
 const ICON_BOWL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11h16a8 8 0 0 1-16 0Z"/><path d="M7 19h10"/><path d="M9 7c0-1.5 1-2 1-3.5"/><path d="M14 7c0-1.5 1-2 1-3.5"/></svg>`;
 const ICON_CANTEEN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h4v3h-4z"/><rect x="6" y="6" width="12" height="15" rx="4"/><path d="M9 12h6"/></svg>`;
 const ICON_MOON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>`;
+const ICON_DROP = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.8 6 11a6 6 0 1 1-12 0c0-4.2 6-11 6-11Z"/></svg>`;
+const ICON_SMILE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.5 2.2 2 3.5 2s2.5-.5 3.5-2"/><circle cx="9" cy="10" r="0.8" fill="currentColor"/><circle cx="15" cy="10" r="0.8" fill="currentColor"/></svg>`;
 const ICON_CHECK = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>`;
 const ICON_HEADLIGHT = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 6a6 6 0 0 0 0 12h2V6h-2z"/><path d="M16 8h5"/><path d="M16 12h5"/><path d="M16 16h5"/></svg>`;
 const ICON_BRAKE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><path d="M4.5 7.5a9 9 0 0 0 0 9"/><path d="M19.5 7.5a9 9 0 0 1 0 9"/></svg>`;
@@ -169,6 +174,19 @@ export class GameHUD {
   private hungerFill!: HTMLElement;
   private thirstFill!: HTMLElement;
   private energyFill!: HTMLElement;
+  private hygieneFill!: HTMLElement;
+  private moodFill!: HTMLElement;
+  private homeUpgradeScrim!: HTMLElement;
+  private homeUpgradeBodyEl!: HTMLElement;
+  private homeCookScrim!: HTMLElement;
+  private homeCookBodyEl!: HTMLElement;
+  private lifeOverlayEl!: HTMLElement;
+  private lifeOverlayTitle!: HTMLElement;
+  private lifeOverlaySub!: HTMLElement;
+  private dlgSocialBar!: HTMLElement;
+  private dlgRelFill!: HTMLElement;
+  private dlgRelLabel!: HTMLElement;
+  private lastHomeSig = '';
 
   private dashCluster!: HTMLElement;
   private speedNeedle!: SVGElement;
@@ -681,7 +699,8 @@ export class GameHUD {
       <!-- 1. Ultra-Clean Minimalist Title Screen -->
       <section class="title-screen" id="title-screen">
         <div class="title-hero">
-          <h1 class="title-heading">ทางไกล</h1>
+          <div class="title-eyebrow">ใช้ชีวิต · ขับรถทำงาน · แต่งบ้าน 2 ชั้น · ความสัมพันธ์</div>
+          <h1 class="title-heading">ชีวิตทางไกล</h1>
           <div class="vehicle-tabs">
             <button class="veh-tab active" data-veh="pickup">รถกระบะ</button>
             <button class="veh-tab" data-veh="tuktuk">ตุ๊กตุ๊ก</button>
@@ -809,6 +828,7 @@ export class GameHUD {
           <div class="cel-sub" id="cel-sub">ส่งสินค้าสมบูรณ์ 100%</div>
         </div>
         <div class="hud-top-right">
+          <button class="hud-util-btn" id="btn-hud-home">บ้าน 2 ชั้น</button>
           <button class="hud-util-btn" id="btn-hud-photo">สตูดิโอภาพ</button>
           <button class="hud-util-btn" id="btn-hud-garage">แต่งรถ [U]</button>
           <button class="hud-util-btn" id="btn-hud-fs">เต็มจอ</button>
@@ -830,19 +850,27 @@ export class GameHUD {
           </div>
         </aside>
 
-        <!-- Bottom Left: 3 Minimal Icon + Bar Gauges Only -->
+        <!-- Bottom Left: 5 Minimal Sims Needs Bars (Hunger, Thirst, Energy, Hygiene, Mood) -->
         <section class="survival-cluster">
-          <div class="stat-row">
+          <div class="stat-row" title="ความอิ่ม">
             <span class="stat-icon">${ICON_BOWL}</span>
             <div class="stat-track"><div class="stat-fill hunger" id="bar-hunger"></div></div>
           </div>
-          <div class="stat-row">
+          <div class="stat-row" title="น้ำดื่ม">
             <span class="stat-icon">${ICON_CANTEEN}</span>
             <div class="stat-track"><div class="stat-fill thirst" id="bar-thirst"></div></div>
           </div>
-          <div class="stat-row">
+          <div class="stat-row" title="พลังงาน">
             <span class="stat-icon">${ICON_MOON}</span>
             <div class="stat-track"><div class="stat-fill energy" id="bar-energy"></div></div>
+          </div>
+          <div class="stat-row" title="ความสะอาด (อาบน้ำ)">
+            <span class="stat-icon">${ICON_DROP}</span>
+            <div class="stat-track"><div class="stat-fill hygiene" id="bar-hygiene"></div></div>
+          </div>
+          <div class="stat-row" title="อารมณ์ / ความสุข">
+            <span class="stat-icon">${ICON_SMILE}</span>
+            <div class="stat-track"><div class="stat-fill mood" id="bar-mood"></div></div>
           </div>
         </section>
 
@@ -913,6 +941,48 @@ export class GameHUD {
               <button class="dialogue-close" id="dlg-close">[Esc] ปิด</button>
             </div>
             <div class="dialogue-body" id="dlg-body"></div>
+            <div class="dlg-social-bar hidden" id="dlg-social-bar">
+              <div class="dlg-rel-row">
+                <span class="dlg-rel-label" id="dlg-rel-label">ความสัมพันธ์ 50/100</span>
+                <div class="dlg-rel-track"><div class="dlg-rel-fill" id="dlg-rel-fill" style="width:50%"></div></div>
+              </div>
+              <div class="dlg-social-btns">
+                <button class="dlg-act-btn" data-soc="chat">คุยเรื่องชีวิต</button>
+                <button class="dlg-act-btn" data-soc="compliment">ชมเชย / ชวนขำ</button>
+                <button class="dlg-act-btn gift" data-soc="gift">ให้ของฝาก</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cozy Life-Sim Fullscreen Transition Overlay (Shower / Sofa Movie / Overnight Sleep) -->
+        <div class="life-overlay hidden" id="life-activity-overlay">
+          <div class="life-overlay-card">
+            <div class="life-overlay-tag">ชีวิตประจำวัน · บ้านพัก 2 ชั้น</div>
+            <div class="life-overlay-title" id="life-overlay-title">กำลังพักผ่อน...</div>
+            <div class="life-overlay-sub" id="life-overlay-sub"></div>
+          </div>
+        </div>
+
+        <!-- 2-Story Home Upgrade Catalog Modal (The Sims Style) -->
+        <div class="modal-scrim hidden" id="home-upgrade-scrim">
+          <div class="bag-layout" style="max-width:720px;">
+            <div class="modal-top">
+              <div class="modal-title">ตกแต่ง &amp; อัปเกรดบ้าน 2 ชั้น</div>
+              <button class="modal-close-btn" id="home-upgrade-close">[Esc] ปิด</button>
+            </div>
+            <div class="home-upgrade-body" id="home-upgrade-body"></div>
+          </div>
+        </div>
+
+        <!-- Home Kitchen Cooking Modal -->
+        <div class="modal-scrim hidden" id="home-cook-scrim">
+          <div class="bag-layout" style="max-width:660px;">
+            <div class="modal-top">
+              <div class="modal-title">ห้องครัวบ้านพัก · ทำอาหารกินเอง หรือห่อข้าวกล่องไปทำงาน</div>
+              <button class="modal-close-btn" id="home-cook-close">[Esc] ปิด</button>
+            </div>
+            <div class="home-cook-body" id="home-cook-body"></div>
           </div>
         </div>
 
@@ -1055,12 +1125,40 @@ export class GameHUD {
 
                 <div class="atlas-pane hidden" id="atlas-pane-act">
                   <div class="atlas-ledger">
+                    <button class="atlas-row" id="phone-home-upgrade">
+                      <span class="atlas-row-copy">
+                        <span class="atlas-row-title">ตกแต่ง &amp; อัปเกรดบ้าน 2 ชั้น</span>
+                        <span class="atlas-row-sub">ซื้อครัวเชฟ โซฟา ทีวี น้ำอุ่น เตียงคู่ ระเบียงชมวิว</span>
+                      </span>
+                      <span class="atlas-row-tag">แต่งบ้าน</span>
+                    </button>
+                    <button class="atlas-row" id="phone-taxi-btn">
+                      <span class="atlas-row-copy">
+                        <span class="atlas-row-title">อาชีพขับแท็กซี่ / รับส่งผู้โดยสาร</span>
+                        <span class="atlas-row-sub">ขับรถนิ่มๆ พาชาวบ้านและนักท่องเที่ยวไปส่งปลายทาง</span>
+                      </span>
+                      <span class="atlas-row-tag">+฿390–1,380</span>
+                    </button>
+                    <button class="atlas-row" id="phone-food-btn">
+                      <span class="atlas-row-copy">
+                        <span class="atlas-row-title">อาชีพส่งอาหารเดลิเวอรี่ด่วน</span>
+                        <span class="atlas-row-sub">ส่งของกินและกาแฟดริปร้อนๆ ให้ทันเวลา</span>
+                      </span>
+                      <span class="atlas-row-tag">+฿310–680</span>
+                    </button>
+                    <button class="atlas-row" id="phone-freight-btn">
+                      <span class="atlas-row-copy">
+                        <span class="atlas-row-title">อาชีพขนส่งสินค้า &amp; วัสดุก่อสร้าง</span>
+                        <span class="atlas-row-sub">งานขนของหนักข้ามดอย ค่าจ้างสูง</span>
+                      </span>
+                      <span class="atlas-row-tag">+฿880–1,550</span>
+                    </button>
                     <button class="atlas-row" id="phone-job-btn">
                       <span class="atlas-row-copy">
-                        <span class="atlas-row-title">รับงานส่งของชาวบ้าน</span>
+                        <span class="atlas-row-title">รับงานส่งพัสดุชาวบ้าน</span>
                         <span class="atlas-row-sub">ขับส่งพัสดุตามเส้นทางหลวง 104</span>
                       </span>
-                      <span class="atlas-row-tag">+฿250–600</span>
+                      <span class="atlas-row-tag">+฿420–950</span>
                     </button>
                     <button class="atlas-row" id="phone-contraband-btn">
                       <span class="atlas-row-copy">
@@ -1257,6 +1355,54 @@ export class GameHUD {
     this.hungerFill = document.getElementById('bar-hunger')!;
     this.thirstFill = document.getElementById('bar-thirst')!;
     this.energyFill = document.getElementById('bar-energy')!;
+    this.hygieneFill = document.getElementById('bar-hygiene')!;
+    this.moodFill = document.getElementById('bar-mood')!;
+    this.homeUpgradeScrim = document.getElementById('home-upgrade-scrim')!;
+    this.homeUpgradeBodyEl = document.getElementById('home-upgrade-body')!;
+    this.homeCookScrim = document.getElementById('home-cook-scrim')!;
+    this.homeCookBodyEl = document.getElementById('home-cook-body')!;
+    this.lifeOverlayEl = document.getElementById('life-activity-overlay')!;
+    this.lifeOverlayTitle = document.getElementById('life-overlay-title')!;
+    this.lifeOverlaySub = document.getElementById('life-overlay-sub')!;
+    this.dlgSocialBar = document.getElementById('dlg-social-bar')!;
+    this.dlgRelFill = document.getElementById('dlg-rel-fill')!;
+    this.dlgRelLabel = document.getElementById('dlg-rel-label')!;
+
+    this.dlgSocialBar.querySelectorAll<HTMLButtonElement>('.dlg-act-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const dlg = gameStore.getState().activeDialogue;
+        if (!dlg?.npcId) return;
+        const act = btn.dataset.soc as 'chat' | 'compliment' | 'gift';
+        const res = gameStore.getState().interactWithNpc(dlg.npcId, dlg.name, act);
+        gameStore.getState().setDialogue({
+          ...dlg,
+          text: res.reply,
+        });
+      });
+    });
+
+    document.getElementById('home-upgrade-close')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+    });
+    document.getElementById('home-cook-close')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+    });
+    document.getElementById('btn-hud-home')!.addEventListener('click', () => {
+      gameStore.getState().openModal('home_upgrade');
+    });
+    document.getElementById('phone-home-upgrade')!.addEventListener('click', () => {
+      gameStore.getState().openModal('home_upgrade');
+    });
+    document.getElementById('phone-taxi-btn')!.addEventListener('click', () => {
+      gameStore.getState().startCareerJob('taxi');
+    });
+    document.getElementById('phone-food-btn')!.addEventListener('click', () => {
+      gameStore.getState().startCareerJob('food_rider');
+    });
+    document.getElementById('phone-freight-btn')!.addEventListener('click', () => {
+      gameStore.getState().startCareerJob('freight');
+    });
 
     this.dashCluster = document.getElementById('dash-cluster')!;
     this.speedNeedle = document.getElementById('speed-needle') as unknown as SVGElement;
@@ -2391,7 +2537,7 @@ export class GameHUD {
 
     // Top minimal bar
     const clockStr = formatClock(s.timeHours);
-    this.clockEl.textContent = clockStr;
+    this.clockEl.textContent = `วันที่ ${s.dayCount} · ${clockStr}`;
     this.fpsEl.textContent = `${Math.round(s.fps)} FPS`;
     this.walletEl.textContent = `฿${s.money.toLocaleString()}`;
     this.levelBadgeEl.textContent = `Lv.${s.level} · ★${s.collectedStars.length}/15`;
@@ -2552,10 +2698,22 @@ export class GameHUD {
       this.heldBanner.classList.add('hidden');
     }
 
-    // Survival bars (minimalist icon + bar only)
+    // Survival bars (5 Sims needs: Hunger, Thirst, Energy, Hygiene, Mood)
     this.setBar(this.hungerFill, s.hunger);
     this.setBar(this.thirstFill, s.thirst);
     this.setBar(this.energyFill, s.energy);
+    this.setBar(this.hygieneFill, s.hygiene);
+    this.setBar(this.moodFill, s.mood);
+
+    // Cozy Fullscreen Life Activity Overlay (Shower / Sofa / Sleep)
+    if (s.lifeActivity) {
+      this.lifeOverlayTitle.textContent = s.lifeActivity.title;
+      this.lifeOverlaySub.textContent = s.lifeActivity.sub;
+      this.lifeOverlayEl.dataset.kind = s.lifeActivity.kind;
+      this.lifeOverlayEl.classList.remove('hidden');
+    } else {
+      this.lifeOverlayEl.classList.add('hidden');
+    }
 
     const driving = s.controlMode === 'driving';
     const inCockpitView = driving && s.cameraMode === 'hood' && s.activeModal === 'none';
@@ -2606,6 +2764,16 @@ export class GameHUD {
       this.dialogueSpeaker.textContent = s.activeDialogue.name;
       this.dialogueRole.textContent = s.activeDialogue.role;
       this.dialogueBody.textContent = s.activeDialogue.text;
+      if (s.activeDialogue.npcId) {
+        const score = s.relationships[s.activeDialogue.npcId] ?? 20;
+        const tier =
+          score >= 85 ? 'ซี้ปึ้ก / อบอุ่นสุดๆ' : score >= 60 ? 'สนิทสนม' : score >= 35 ? 'เพื่อนคุยดี' : 'เพิ่งรู้จัก';
+        this.dlgRelLabel.textContent = `ความสัมพันธ์ ${score}/100 · ${tier}`;
+        this.dlgRelFill.style.width = `${score}%`;
+        this.dlgSocialBar.classList.remove('hidden');
+      } else {
+        this.dlgSocialBar.classList.add('hidden');
+      }
       this.dialogueEl.classList.remove('hidden');
 
       const sig = `${s.activeDialogue.name}|${s.activeDialogue.text}`;
@@ -2660,6 +2828,8 @@ export class GameHUD {
     this.cookScrim.classList.toggle('hidden', s.activeModal !== 'cook');
     this.fishScrim.classList.toggle('hidden', s.activeModal !== 'fishing');
     this.carWashScrim.classList.toggle('hidden', s.activeModal !== 'carwash');
+    this.homeUpgradeScrim.classList.toggle('hidden', s.activeModal !== 'home_upgrade');
+    this.homeCookScrim.classList.toggle('hidden', s.activeModal !== 'home_cook');
 
     // Show sleek bottom driving control strip whenever driving (always shows [Q]/[E] gear buttons on PC!)
     this.radioPillEl.classList.toggle('hidden', !driving || modalOpen);
@@ -2780,6 +2950,14 @@ export class GameHUD {
     } else if (s.activeModal !== 'carwash' && this.lastModalState === 'carwash') {
       this.stopCarWashGame();
     }
+    const homeSig = s.money + '|' + JSON.stringify(s.homeUpgrades);
+    if (s.activeModal === 'home_upgrade' && (this.lastModalState !== 'home_upgrade' || homeSig !== this.lastHomeSig)) {
+      this.renderHomeUpgradeModal(s);
+    }
+    if (s.activeModal === 'home_cook' && (this.lastModalState !== 'home_cook' || homeSig !== this.lastHomeSig)) {
+      this.renderHomeCookModal(s);
+    }
+    this.lastHomeSig = homeSig;
     this.lastModalState = s.activeModal;
     this.lastInvSignature = invSig;
     this.lastGarageSig = garageSig;
@@ -2859,6 +3037,75 @@ export class GameHUD {
     } else {
       this.titleEl.classList.remove('hidden');
     }
+  }
+
+  private renderHomeUpgradeModal(s: GameState): void {
+    const ownedCount = HOME_UPGRADE_CATALOG.filter((u) => s.homeUpgrades[u.id]).length;
+    this.homeUpgradeBodyEl.innerHTML = `
+      <div class="home-summary-bar">
+        <span>อัปเกรดบ้านแล้ว <b>${ownedCount}/${HOME_UPGRADE_CATALOG.length}</b> รายการ · เงินคงเหลือ <b>฿${s.money.toLocaleString()}</b></span>
+        <span style="color:#5c6166;">ซื้อแล้วเฟอร์นิเจอร์จะเปลี่ยนจริงในบ้าน 2 ชั้นทันที</span>
+      </div>
+      <div class="home-upgrade-grid">
+        ${HOME_UPGRADE_CATALOG.map((u) => {
+          const owned = s.homeUpgrades[u.id];
+          const canBuy = !owned && s.money >= u.price;
+          return `
+            <div class="home-up-card ${owned ? 'owned' : ''}">
+              <div class="home-up-meta">
+                <span class="home-floor-tag">${u.floor} · ${u.room}</span>
+                <span class="home-up-price">${owned ? 'ติดตั้งแล้ว' : `฿${u.price.toLocaleString()}`}</span>
+              </div>
+              <div class="home-up-title">${u.name}</div>
+              <div class="home-up-desc">${u.desc}</div>
+              <div class="home-up-buff">${u.buff}</div>
+              <button class="home-up-btn ${owned ? 'done' : ''}" data-home-up="${u.id}" ${owned || !canBuy ? 'disabled' : ''}>
+                ${owned ? 'ติดตั้งในบ้านเรียบร้อย' : canBuy ? `ซื้อ & ติดตั้ง (฿${u.price.toLocaleString()})` : `เงินไม่พอ (ขาด ฿${(u.price - s.money).toLocaleString()})`}
+              </button>
+            </div>`;
+        }).join('')}
+      </div>
+    `;
+    this.homeUpgradeBodyEl.querySelectorAll<HTMLButtonElement>('[data-home-up]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.homeUp as HomeUpgradeId;
+        if (gameStore.getState().buyHomeUpgrade(id)) {
+          window.dispatchEvent(new CustomEvent('roadtrip:home-upgraded'));
+        }
+      });
+    });
+  }
+
+  private renderHomeCookModal(s: GameState): void {
+    const hasPro = s.homeUpgrades.kitchenPro;
+    this.homeCookBodyEl.innerHTML = `
+      <div class="home-summary-bar">
+        <span>${hasPro ? 'ครัวเชฟมือโปร (+25% ความอิ่ม & พลังงาน)' : 'ครัวพื้นฐาน (อัปเกรดครัวเพื่อเพิ่มความอิ่ม +25%)'}</span>
+        <span>เงินคงเหลือ <b>฿${s.money.toLocaleString()}</b></span>
+      </div>
+      <div class="home-cook-list">
+        ${HOME_RECIPES.map((r) => `
+          <div class="home-cook-row">
+            <div class="home-cook-info">
+              <div class="home-up-title">${r.name} <span class="home-cook-cost">${r.cost === 0 ? 'ฟรี' : `฿${r.cost}`}</span></div>
+              <div class="home-up-desc">${r.desc}</div>
+              <div class="home-up-buff">อิ่ม +${Math.round(r.hunger * (hasPro ? 1.25 : 1))}% · พลังงาน +${Math.round(r.energy * (hasPro ? 1.25 : 1))}% · อารมณ์ +${r.mood}%</div>
+            </div>
+            <div class="home-cook-actions">
+              <button class="home-up-btn" data-hcook="${r.id}" data-pack="0">กินที่บ้าน</button>
+              <button class="home-up-btn secondary" data-hcook="${r.id}" data-pack="1">ห่อข้าวกล่อง</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+    this.homeCookBodyEl.querySelectorAll<HTMLButtonElement>('[data-hcook]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.hcook!;
+        const pack = btn.dataset.pack === '1';
+        gameStore.getState().cookHomeMeal(id, pack);
+      });
+    });
   }
 
   private setBar(fillEl: HTMLElement, value: number): void {

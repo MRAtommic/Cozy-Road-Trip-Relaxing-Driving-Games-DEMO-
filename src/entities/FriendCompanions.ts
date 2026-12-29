@@ -35,6 +35,64 @@ interface FriendVisualSpec {
   followOffsetZ: number;
 }
 
+export interface CrewBanterLine {
+  speaker: 'bas' | 'may';
+  speakerName: string;
+  text: string;
+  replySpeaker?: 'min' | 'bas' | 'may';
+  replyName?: string;
+  replyText?: string;
+  audioUrl: string;
+  needsMin?: boolean;
+}
+
+export const CREW_BANTER_LINES: CrewBanterLine[] = [
+  {
+    speaker: 'bas',
+    speakerName: 'ไอ้บาส',
+    text: 'น้องมิน วันนี้แฟนมินขับรถนิ่มไหม หรือเหยียบซิ่งอีกแล้วเนี่ย 555',
+    replySpeaker: 'min',
+    replyName: 'น้องมิน',
+    replyText: 'ก็ขับดีอยู่น้าพี่บาส แต่เวลาเข้าโค้งมินจับเบาะแน่นเลยอะ!',
+    audioUrl: '/audio/story/friend_bas_chat.mp3',
+    needsMin: true,
+  },
+  {
+    speaker: 'may',
+    speakerName: 'พี่เมย์',
+    text: 'น้องมินนั่งสบายไหมคะ เดี๋ยวถึงจุดชมวิวแล้วพี่ช่วยถ่ายรูปคู่ให้สวยๆ เลย!',
+    replySpeaker: 'min',
+    replyName: 'น้องมิน',
+    replyText: 'สบายมากเลยค่าพี่เมย์ ขอบคุณน้า เดี๋ยวมินเตรียมท่าโพสต์รอเลย!',
+    audioUrl: '/audio/story/friend_may_chat.mp3',
+    needsMin: true,
+  },
+  {
+    speaker: 'bas',
+    speakerName: 'ไอ้บาส',
+    text: 'เฮ้ยต้น เดี๋ยวเสร็จงานขับรถแล้วกลับบ้านไปนั่งดูหนังบนโซฟาหรือทำกับข้าวกินกันไหม',
+    audioUrl: '/audio/story/friend_bas_chat.mp3',
+    needsMin: false,
+  },
+  {
+    speaker: 'may',
+    speakerName: 'พี่เมย์',
+    text: 'ต้น บ้าน 2 ชั้นนายนี่น่านอนมากเลยนะ อัปเกรดครัวหรือระเบียงแล้วชวนพี่มาเที่ยวอีกนะ!',
+    audioUrl: '/audio/story/friend_may_chat.mp3',
+    needsMin: false,
+  },
+  {
+    speaker: 'bas',
+    speakerName: 'ไอ้บาส',
+    text: 'พี่เมย์ๆ ฟังเพลงวิทยุรถไอ้ต้นดิ โคตรได้ฟีลขับรถเที่ยวเลยเนอะ',
+    replySpeaker: 'may',
+    replyName: 'พี่เมย์',
+    replyText: 'จริงบาส บรรยากาศทางหลวง 104 วันนี้แสงสวยมากเลย!',
+    audioUrl: '/audio/story/friend_bas_chat.mp3',
+    needsMin: false,
+  },
+];
+
 export const FRIEND_SPECS: Record<FriendId, FriendVisualSpec> = {
   bas: {
     id: 'bas',
@@ -369,7 +427,8 @@ export class FriendCompanion {
     isDriving: boolean,
     playerPos: THREE.Vector3,
     doorPos: THREE.Vector3,
-    onBoardedCar: () => void
+    onBoardedCar: () => void,
+    gfInfo?: { pos: THREE.Vector3; isApproachingCar: boolean; isOnFootNear: boolean }
   ): void {
     if (this.state === 'in_car') {
       this.worldRig.root.visible = false;
@@ -407,15 +466,22 @@ export class FriendCompanion {
     const dz = tz - this.pos.z;
     const dist = Math.hypot(dx, dz);
 
-    if ((this.state === 'boarding' || isDriving) && dist < 2.5) {
+    // Polite natural waiting: if Nong Min is still walking to the car, wait near the door & face her!
+    const waitingForMin =
+      (this.state === 'boarding' || isDriving) &&
+      !!gfInfo?.isApproachingCar &&
+      dist < 3.6 &&
+      Math.hypot(gfInfo.pos.x - doorPos.x, gfInfo.pos.z - doorPos.z) > 2.9;
+
+    if ((this.state === 'boarding' || isDriving) && dist < 2.5 && !waitingForMin) {
       this.state = 'in_car';
       this.worldRig.root.visible = false;
       onBoardedCar();
       return;
     }
 
-    const stopDist = this.state === 'boarding' || isDriving ? 0.5 : 1.7;
-    if (dist > stopDist) {
+    const stopDist = waitingForMin ? 2.6 : this.state === 'boarding' || isDriving ? 0.5 : 1.7;
+    if (dist > stopDist && !waitingForMin) {
       moving = true;
       const moveSpeed = this.state === 'boarding' || dist > 6.5 ? 5.8 : 3.7;
       const step = Math.min(dist - stopDist * 0.4, moveSpeed * dt);
@@ -424,9 +490,16 @@ export class FriendCompanion {
       this.pos.y = Math.max(0, getTerrainHeight(this.pos.x, this.pos.z));
       this.yaw = lerpAngle(this.yaw, Math.atan2(dx, dz), Math.min(1, dt * 10));
     } else {
-      const pdx = playerPos.x - this.pos.x;
-      const pdz = playerPos.z - this.pos.z;
-      this.yaw = lerpAngle(this.yaw, Math.atan2(pdx, pdz), Math.min(1, dt * 6));
+      // Naturally turn toward Nong Min when waiting for her or chatting with her, else look toward player!
+      const lookTarget =
+        waitingForMin && gfInfo
+          ? gfInfo.pos
+          : gfInfo?.isOnFootNear && Math.sin(elapsed * 0.55 + (this.id === 'bas' ? 0 : 2.1)) > 0.15
+            ? gfInfo.pos
+            : playerPos;
+      const pdx = lookTarget.x - this.pos.x;
+      const pdz = lookTarget.z - this.pos.z;
+      this.yaw = lerpAngle(this.yaw, Math.atan2(pdx, pdz), Math.min(1, dt * 5));
     }
 
     this.worldRig.root.position.copy(this.pos);
@@ -440,11 +513,19 @@ export class FriendCompanion {
       this.worldRig.leftArm.rotation.set(-s * 0.46, 0, -0.08);
       this.worldRig.rightArm.rotation.set(s * 0.46, 0, 0.08);
       this.worldRig.bodyPivot.position.y = Math.abs(s) * 0.032;
+      this.worldRig.headPivot.rotation.set(0, 0, 0);
     } else {
       this.worldRig.leftLeg.rotation.x = THREE.MathUtils.lerp(this.worldRig.leftLeg.rotation.x, 0, dt * 10);
       this.worldRig.rightLeg.rotation.x = THREE.MathUtils.lerp(this.worldRig.rightLeg.rotation.x, 0, dt * 10);
-      this.worldRig.leftArm.rotation.set(0, 0, -0.08);
-      this.worldRig.rightArm.rotation.set(0, 0, 0.08);
+      // Gentle natural conversational nod & gesture while waiting/chatting with Nong Min or player
+      const chatWave = Math.sin(elapsed * 2.6 + (this.id === 'bas' ? 0 : 1.7));
+      this.worldRig.headPivot.rotation.set(chatWave * 0.045, Math.sin(elapsed * 1.1) * 0.08, 0);
+      this.worldRig.leftArm.rotation.set(waitingForMin ? -0.18 : 0, 0, -0.08);
+      this.worldRig.rightArm.rotation.set(
+        waitingForMin ? -0.35 + chatWave * 0.12 : 0,
+        0,
+        waitingForMin ? -0.45 : 0.08
+      );
       this.worldRig.bodyPivot.position.y = Math.sin(elapsed * 2.1) * 0.01;
     }
   }

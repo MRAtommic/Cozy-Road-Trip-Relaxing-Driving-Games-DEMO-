@@ -8,7 +8,185 @@ export type VehicleId = 'pickup' | 'campervan' | 'sedan' | 'van' | 'moto' | 'tuk
 export type WeatherMode = 'sunny' | 'cloudy' | 'rain' | 'storm' | 'mist' | 'snow';
 export type HornType = 'standard' | 'airhorn' | 'samcha';
 export type TurnSignal = 'off' | 'left' | 'right';
-export type ActiveModal = 'none' | 'shop' | 'market' | 'inventory' | 'phone' | 'settings' | 'garage' | 'cook' | 'fishing' | 'carwash' | 'photostudio';
+export type ActiveModal =
+  | 'none'
+  | 'shop'
+  | 'market'
+  | 'inventory'
+  | 'phone'
+  | 'settings'
+  | 'garage'
+  | 'cook'
+  | 'fishing'
+  | 'carwash'
+  | 'photostudio'
+  | 'home_upgrade'
+  | 'home_cook';
+
+export type HomeUpgradeId =
+  | 'kitchenPro'
+  | 'sofaLounge'
+  | 'smartTv'
+  | 'rainShower'
+  | 'doubleBed'
+  | 'balconyLounge';
+
+export type HomeUpgrades = Record<HomeUpgradeId, boolean>;
+
+export interface HomeUpgradeDef {
+  id: HomeUpgradeId;
+  floor: 'ชั้น 1' | 'ชั้น 2';
+  room: string;
+  name: string;
+  desc: string;
+  buff: string;
+  price: number;
+}
+
+export const DEFAULT_HOME_UPGRADES: HomeUpgrades = {
+  kitchenPro: false,
+  sofaLounge: false,
+  smartTv: false,
+  rainShower: false,
+  doubleBed: false,
+  balconyLounge: false,
+};
+
+export const HOME_UPGRADE_CATALOG: HomeUpgradeDef[] = [
+  {
+    id: 'kitchenPro',
+    floor: 'ชั้น 1',
+    room: 'ห้องครัว',
+    name: 'ครัวเชฟมือโปร & เครื่องชงกาแฟ',
+    desc: 'อัปเกรดเตาแก๊ส 4 หัว เครื่องดูดควันสแตนเลส และเครื่องชงกาแฟสด',
+    buff: 'ทำอาหารอิ่มขึ้น +25% · ห่อข้าวกล่องพกไปทำงานฟรี',
+    price: 1200,
+  },
+  {
+    id: 'sofaLounge',
+    floor: 'ชั้น 1',
+    room: 'ห้องนั่งเล่น',
+    name: 'ชุดโซฟาหนัง L-Shape & โคมไฟอุ่น',
+    desc: 'โซฟานุ่มขนาดใหญ่พร้อมหมอนอิงและโต๊ะกลางไม้โอ๊ค นั่งดูหนังสบายสองคน',
+    buff: 'นั่งพักบนโซฟาเพิ่มอารมณ์ดี +40% · พลังงาน +25%',
+    price: 1500,
+  },
+  {
+    id: 'smartTv',
+    floor: 'ชั้น 1',
+    room: 'ห้องนั่งเล่น',
+    name: 'สมาร์ททีวี OLED 65" & ซาวด์บาร์',
+    desc: 'จอภาพคมชัดระดับโรงหนังพร้อมลำโพงรอบทิศทางสำหรับคืนดูหนังกับแฟน',
+    buff: 'ดูหนังบนโซฟาเพิ่มอารมณ์ +30% และความสัมพันธ์ +12',
+    price: 2200,
+  },
+  {
+    id: 'rainShower',
+    floor: 'ชั้น 1',
+    room: 'ห้องน้ำ',
+    name: 'ฝักบัวเรนชาวเวอร์ & เครื่องทำน้ำอุ่น',
+    desc: 'อาบน้ำอุ่นละอองนุ่มพร้อมกระจกกั้นโซนเปียกและแสงสปาอุ่น',
+    buff: 'อาบน้ำสะอาด 100% · พลังงาน +35% · อารมณ์ +30%',
+    price: 1400,
+  },
+  {
+    id: 'doubleBed',
+    floor: 'ชั้น 2',
+    room: 'ห้องนอนใหญ่',
+    name: 'เตียงคู่คิงไซส์ & โคมไฟหัวเตียง',
+    desc: 'เปลี่ยนเตียงเดี่ยวชั้น 2 เป็นเตียงคู่สุดหรูผ้านวมหนานุ่มสำหรับนอนพักกับน้องมิน',
+    buff: 'นอนกับแฟนสดชื่น 100% · อารมณ์ +50% · โบนัสวันใหม่ +฿150',
+    price: 2600,
+  },
+  {
+    id: 'balconyLounge',
+    floor: 'ชั้น 2',
+    room: 'ระเบียงชมวิว',
+    name: 'ชุดนั่งชิลระเบียงชั้น 2 & ไฟราวอุ่น',
+    desc: 'เก้าอี้หวายคู่ โต๊ะจิบกาแฟ ไม้ประดับ และไฟราวชมวิวทางหลวง 104 ยามค่ำ',
+    buff: 'เพิ่มบรรยากาศบ้านหรู · ชมวิวเติมอารมณ์ดีทุกเช้า',
+    price: 1800,
+  },
+];
+
+export interface HomeRecipeDef {
+  id: string;
+  name: string;
+  cost: number;
+  hunger: number;
+  thirst: number;
+  energy: number;
+  mood: number;
+  desc: string;
+  packItemId: string;
+}
+
+export const HOME_RECIPES: HomeRecipeDef[] = [
+  {
+    id: 'omelette_rice',
+    name: 'ข้าวไข่เจียวหมูสับร้อนๆ',
+    cost: 0,
+    hunger: 42,
+    thirst: 5,
+    energy: 14,
+    mood: 14,
+    desc: 'วัตถุดิบในตู้เย็นบ้าน · ทำกินฟรีทุกวัน',
+    packItemId: 'krapao_box',
+  },
+  {
+    id: 'home_krapao',
+    name: 'ผัดกะเพราไก่ไข่ดาวกรอบ',
+    cost: 35,
+    hunger: 58,
+    thirst: 8,
+    energy: 20,
+    mood: 20,
+    desc: 'หอมใบกะเพราสดจากสวนหลังบ้าน',
+    packItemId: 'krapao_box',
+  },
+  {
+    id: 'home_tomyum',
+    name: 'ต้มยำกุ้งน้ำข้นหม้อไฟ',
+    cost: 75,
+    hunger: 74,
+    thirst: 25,
+    energy: 26,
+    mood: 30,
+    desc: 'ซดร้อนๆ คล่องคอ เพิ่มความสุขและแรงขับรถ',
+    packItemId: 'somtum_kai',
+  },
+  {
+    id: 'home_coffee_set',
+    name: 'ชุดกาแฟดริป & ขนมปังปิ้งเนยนม',
+    cost: 30,
+    hunger: 28,
+    thirst: 42,
+    energy: 42,
+    mood: 22,
+    desc: 'มื้อเช้าก่อนสตาร์ทรถออกไปทำงาน',
+    packItemId: 'iced_coffee',
+  },
+  {
+    id: 'home_steak',
+    name: 'สเต๊กเนื้อพริกไทยดำโฮมเมด',
+    cost: 120,
+    hunger: 92,
+    thirst: 12,
+    energy: 36,
+    mood: 40,
+    desc: 'ดินเนอร์สุดพิเศษในบ้าน ทำกินกับน้องมินได้ใจเต็มๆ',
+    packItemId: 'krapao_box',
+  },
+];
+
+export type DrivingJobKind = 'parcel' | 'taxi' | 'food_rider' | 'freight';
+
+export interface LifeActivityOverlay {
+  kind: 'shower' | 'sofa' | 'sleep';
+  title: string;
+  sub: string;
+  withPartner: boolean;
+}
 
 export interface LicensePlateConfig {
   text: string;
@@ -513,6 +691,7 @@ export interface CrashNotice {
 }
 
 export interface DialogueNotice {
+  npcId?: string;
   name: string;
   role: string;
   text: string;
@@ -585,6 +764,14 @@ function loadSavedProgress(): Partial<GameState> {
       licensePlate: parsed.licensePlate ?? { text: 'กข 104', province: 'กรุงเทพมหานคร', goldStyle: false },
       hasEasyPass: !!parsed.hasEasyPass,
       ownedProperties: Array.isArray(parsed.ownedProperties) ? parsed.ownedProperties : [],
+      homeUpgrades: { ...DEFAULT_HOME_UPGRADES, ...(parsed.homeUpgrades ?? {}) },
+      relationships:
+        parsed.relationships && typeof parsed.relationships === 'object'
+          ? { min: 60, bas: 55, may: 50, ...parsed.relationships }
+          : { min: 60, bas: 55, may: 50 },
+      dayCount: typeof parsed.dayCount === 'number' ? Math.max(1, parsed.dayCount) : 1,
+      hygiene: typeof parsed.hygiene === 'number' ? parsed.hygiene : 92,
+      mood: typeof parsed.mood === 'number' ? parsed.mood : 88,
       fuel: typeof parsed.fuel === 'number' ? Math.max(30, parsed.fuel) : 78,
       odometerKm: typeof parsed.odometerKm === 'number' ? parsed.odometerKm : 1248.6,
     };
@@ -615,6 +802,12 @@ export interface GameState {
   hunger: number;
   thirst: number;
   energy: number;
+  hygiene: number;
+  mood: number;
+  dayCount: number;
+  homeUpgrades: HomeUpgrades;
+  relationships: Record<string, number>;
+  lifeActivity: LifeActivityOverlay | null;
 
   speedKmh: number;
   rpm: number;
@@ -729,7 +922,21 @@ export interface GameState {
   setCrash: (c: CrashNotice | null) => void;
   settleCrash: () => void;
   startDeliveryJob: () => void;
+  startCareerJob: (kind: DrivingJobKind) => void;
   startContrabandJob: () => void;
+  buyHomeUpgrade: (id: HomeUpgradeId) => boolean;
+  cookHomeMeal: (recipeId: string, packToBag: boolean) => boolean;
+  takeHomeShower: () => void;
+  chillOnHomeSofa: (withPartner: boolean) => void;
+  sleepAtHomeBed: (withPartner: boolean) => void;
+  clearLifeActivity: () => void;
+  interactWithNpc: (
+    npcId: string,
+    npcName: string,
+    action: 'chat' | 'compliment' | 'gift'
+  ) => { reply: string; delta: number; newScore: number };
+  getRelationship: (npcId: string) => number;
+  adjustMood: (delta: number) => void;
   confiscateContrabandJob: () => void;
   damageDeliveryCargo: (amount: number) => void;
   tickDeliveryTimer: (dt: number) => void;
@@ -813,6 +1020,11 @@ function persistProgress(s: GameState): void {
         licensePlate: s.licensePlate,
         hasEasyPass: s.hasEasyPass,
         ownedProperties: s.ownedProperties,
+        homeUpgrades: s.homeUpgrades,
+        relationships: s.relationships,
+        dayCount: s.dayCount,
+        hygiene: Math.round(s.hygiene),
+        mood: Math.round(s.mood),
         fuel: Math.round(s.fuel),
         odometerKm: Number(s.odometerKm.toFixed(1)),
       })
@@ -848,6 +1060,12 @@ export const gameStore = createStore<GameState>((set, get) => ({
   hunger: 88,
   thirst: 84,
   energy: 92,
+  hygiene: saved.hygiene ?? 92,
+  mood: saved.mood ?? 88,
+  dayCount: saved.dayCount ?? 1,
+  homeUpgrades: saved.homeUpgrades ?? { ...DEFAULT_HOME_UPGRADES },
+  relationships: saved.relationships ?? { min: 60, bas: 55, may: 50 },
+  lifeActivity: null,
 
   speedKmh: 0,
   rpm: 820,
@@ -1401,30 +1619,285 @@ export const gameStore = createStore<GameState>((set, get) => ({
     s.showToast('จ่ายค่าเสียหายและขอโทษเรียบร้อย', `ชำระ ฿${paid} · ต่างคนต่างแยกย้าย`);
   },
   startDeliveryJob: () => {
+    get().startCareerJob('parcel');
+  },
+  startCareerJob: (kind) => {
     const s = get();
     if (s.deliveryJob) {
-      s.showToast(`กำลังส่ง "${s.deliveryJob.parcelName}"`, `มุ่งหน้าไปที่ ${s.deliveryJob.destLabel} (+฿${s.deliveryJob.reward})`);
+      s.showToast(`กำลังทำงาน "${s.deliveryJob.parcelName}"`, `มุ่งหน้าไปที่ ${s.deliveryJob.destLabel} (+฿${s.deliveryJob.reward})`);
       return;
     }
-    const jobs: Array<Omit<ActiveDeliveryJob, 'integrity' | 'timeLeftSec'>> = [
-      { id: 'job_temple', parcelName: 'กล่องสังฆทานและดอกไม้', destLabel: 'วัดผาสนธรรมาราม', destX: 50, destZ: 555, reward: 420 },
-      { id: 'job_taxi_rice', parcelName: 'รับส่งคุณยายไปหมู่บ้านทุ่งนา', destLabel: 'หมู่บ้านทุ่งนา', destX: -28, destZ: 340, reward: 360 },
-      { id: 'job_mountain', parcelName: 'เมล็ดกาแฟดริปยอดดอย', destLabel: 'ดอยหมอก คาเฟ่', destX: -2, destZ: 930, reward: 580 },
-      { id: 'job_durian', parcelName: 'ทุเรียนหมอนทองด่วน (ระวังช้ำ!)', destLabel: 'แหลมประภาคาร หาดทางไกล', destX: 48, destZ: 1560, reward: 820 },
-      { id: 'job_seafood', parcelName: 'น้ำแข็ง & ลังซีฟู้ดสด', destLabel: 'หมู่บ้านชาวประมง สะพานปลา', destX: 45, destZ: 2280, reward: 950 },
-      { id: 'job_rescue', parcelName: 'อะไหล่ช่วยรถเสียอ่าวใต้', destLabel: 'ปั๊มชายทะเล อ่าวใต้ #3', destX: 2, destZ: 2720, reward: 1080 },
-      { id: 'job_sunset', parcelName: 'รับส่งนักท่องเที่ยวชมตะวัน', destLabel: 'แหลมชมตะวัน อ่าวใต้', destX: 16, destZ: 3150, reward: 1250 },
-    ];
-    const base = jobs[Math.floor(Math.random() * jobs.length)];
+    const pools: Record<DrivingJobKind, Array<Omit<ActiveDeliveryJob, 'integrity' | 'timeLeftSec'>>> = {
+      parcel: [
+        { id: 'job_temple', parcelName: 'ส่งพัสดุ: สังฆทานและดอกไม้', destLabel: 'วัดผาสนธรรมาราม', destX: 50, destZ: 555, reward: 420 },
+        { id: 'job_mountain', parcelName: 'ส่งพัสดุ: เมล็ดกาแฟดริปยอดดอย', destLabel: 'ดอยหมอก คาเฟ่', destX: -2, destZ: 930, reward: 580 },
+        { id: 'job_durian', parcelName: 'ส่งพัสดุ: ทุเรียนหมอนทองด่วน', destLabel: 'แหลมประภาคาร หาดทางไกล', destX: 48, destZ: 1560, reward: 820 },
+        { id: 'job_seafood', parcelName: 'ส่งพัสดุ: ลังซีฟู้ดสด', destLabel: 'หมู่บ้านชาวประมง สะพานปลา', destX: 45, destZ: 2280, reward: 950 },
+      ],
+      taxi: [
+        { id: 'taxi_rice', parcelName: 'แท็กซี่: รับส่งคุณยายไปหมู่บ้านทุ่งนา', destLabel: 'หมู่บ้านทุ่งนา', destX: -28, destZ: 340, reward: 390 },
+        { id: 'taxi_temple', parcelName: 'แท็กซี่: พานักท่องเที่ยวไหว้พระวัดผาสน', destLabel: 'วัดผาสนธรรมาราม', destX: 50, destZ: 555, reward: 520 },
+        { id: 'taxi_cafe', parcelName: 'แท็กซี่: รับส่งคู่รักขึ้นดอยหมอก คาเฟ่', destLabel: 'ดอยหมอก คาเฟ่', destX: -2, destZ: 930, reward: 690 },
+        { id: 'taxi_sunset', parcelName: 'แท็กซี่ VIP: พาชมพระอาทิตย์ตกอ่าวใต้', destLabel: 'แหลมชมตะวัน อ่าวใต้', destX: 16, destZ: 3150, reward: 1380 },
+      ],
+      food_rider: [
+        { id: 'food_market', parcelName: 'เดลิเวอรี่ด่วน: ข้าวกล่อง & กาแฟเย็น', destLabel: 'ตลาดสดชาวบ้าน กม.2', destX: 25, destZ: 275, reward: 310 },
+        { id: 'food_gas', parcelName: 'เดลิเวอรี่ด่วน: ส้มตำไก่ย่างร้อนๆ', destLabel: 'ปั๊มน้ำมันชุมชน #1', destX: -14, destZ: 420, reward: 410 },
+        { id: 'food_pier', parcelName: 'เดลิเวอรี่ด่วน: ชาไทยเย็น & ขนมไทย', destLabel: 'ท่าเรือไม้ประมง', destX: 24, destZ: 1450, reward: 680 },
+      ],
+      freight: [
+        { id: 'freight_cabin', parcelName: 'ขนส่งวัสดุก่อสร้างขึ้นดอยผาสน', destLabel: 'จุดชมวิวผาสน', destX: -18, destZ: 870, reward: 880 },
+        { id: 'freight_rescue', parcelName: 'ขนส่งอะไหล่เครื่องยนต์อ่าวใต้', destLabel: 'ปั๊มชายทะเล อ่าวใต้ #3', destX: 2, destZ: 2720, reward: 1280 },
+        { id: 'freight_bay', parcelName: 'ขนส่งเฟอร์นิเจอร์รีสอร์ทอ่าวใต้', destLabel: 'แหลมชมตะวัน อ่าวใต้', destX: 16, destZ: 3150, reward: 1550 },
+      ],
+    };
+    const list = pools[kind];
+    const base = list[Math.floor(Math.random() * list.length)];
     const dist = Math.hypot(base.destX - s.playerX, base.destZ - s.playerZ);
-    const timeSec = Math.max(75, Math.round(dist / 13) + 45);
+    const timeSec = Math.max(80, Math.round(dist / 13) + 50);
     const pick: ActiveDeliveryJob = { ...base, integrity: 100, timeLeftSec: timeSec };
     set({
       deliveryJob: pick,
+      activeModal: 'none',
       navPin: { label: `งาน: ${pick.destLabel}`, x: pick.destX, z: pick.destZ },
     });
     s.showToast(`เริ่มงาน: ${pick.parcelName}`, `ส่งให้ทันใน ${timeSec} วิ. เพื่อรับ Rank S (+40% โบนัส)!`);
   },
+  buyHomeUpgrade: (id) => {
+    const s = get();
+    const def = HOME_UPGRADE_CATALOG.find((u) => u.id === id);
+    if (!def) return false;
+    if (s.homeUpgrades[id]) {
+      s.showToast(`ติดตั้ง "${def.name}" ในบ้านแล้ว`);
+      return false;
+    }
+    if (s.money < def.price) {
+      s.showToast('เงินไม่พออัปเกรดบ้าน', `ต้องการ ฿${def.price.toLocaleString()} — ลองขับรถรับงานหาเงินก่อนนะ!`);
+      return false;
+    }
+    set({
+      money: s.money - def.price,
+      homeUpgrades: { ...s.homeUpgrades, [id]: true },
+      mood: Math.min(100, s.mood + 22),
+    });
+    get().addXp(120);
+    persistProgress(get());
+    get().showBanner('อัปเกรดบ้านสำเร็จ!', def.name, `${def.floor} · ${def.buff}`);
+    return true;
+  },
+  cookHomeMeal: (recipeId, packToBag) => {
+    const s = get();
+    const rec = HOME_RECIPES.find((r) => r.id === recipeId);
+    if (!rec) return false;
+    if (s.money < rec.cost) {
+      s.showToast('เงินซื้อวัตถุดิบไม่พอ', `ต้องการ ฿${rec.cost}`);
+      return false;
+    }
+    const proMult = s.homeUpgrades.kitchenPro ? 1.25 : 1.0;
+    if (packToBag) {
+      const nextInv = s.inventory.map((e) => ({ ...e }));
+      const ex = nextInv.find((e) => e.itemId === rec.packItemId);
+      if (ex) ex.qty += 1;
+      else nextInv.push({ itemId: rec.packItemId, qty: 1 });
+      set({
+        money: s.money - rec.cost,
+        inventory: nextInv,
+        mood: Math.min(100, s.mood + 10),
+        activeModal: 'none',
+      });
+      persistProgress(get());
+      s.showToast(`ทำ "${rec.name}" ห่อใส่กล่องแล้ว!`, 'เก็บเข้ากระเป๋า [I] พกไปกินระหว่างขับรถทำงานได้เลย');
+      return true;
+    }
+    set({
+      money: s.money - rec.cost,
+      hunger: Math.min(100, s.hunger + Math.round(rec.hunger * proMult)),
+      thirst: Math.min(100, s.thirst + rec.thirst),
+      energy: Math.min(100, s.energy + Math.round(rec.energy * proMult)),
+      mood: Math.min(100, s.mood + rec.mood),
+      activeModal: 'none',
+    });
+    get().addXp(25);
+    persistProgress(get());
+    s.showToast(
+      `ทำ "${rec.name}" กินอิ่มอร่อยที่บ้าน!`,
+      `ความอิ่ม +${Math.round(rec.hunger * proMult)}% · อารมณ์ +${rec.mood}%`
+    );
+    return true;
+  },
+  takeHomeShower: () => {
+    const s = get();
+    const hasSpa = s.homeUpgrades.rainShower;
+    const eGain = hasSpa ? 35 : 22;
+    const mGain = hasSpa ? 30 : 18;
+    set({
+      hygiene: 100,
+      energy: Math.min(100, s.energy + eGain),
+      mood: Math.min(100, s.mood + mGain),
+      activeModal: 'none',
+      lifeActivity: {
+        kind: 'shower',
+        title: hasSpa ? 'อาบน้ำอุ่นเรนชาวเวอร์ผ่อนคลาย...' : 'กำลังอาบน้ำชำระร่างกาย...',
+        sub: `ความสะอาด 100% · พลังงาน +${eGain}% · อารมณ์ดี +${mGain}%`,
+        withPartner: false,
+      },
+    });
+    persistProgress(get());
+    window.setTimeout(() => {
+      if (get().lifeActivity?.kind === 'shower') {
+        set({ lifeActivity: null });
+        get().showToast('อาบน้ำสดชื่นตัวหอมแล้ว!', `ความสะอาด 100% · อารมณ์ +${mGain}%`);
+      }
+    }, 2400);
+  },
+  chillOnHomeSofa: (withPartner) => {
+    const s = get();
+    const hasSofa = s.homeUpgrades.sofaLounge;
+    const hasTv = s.homeUpgrades.smartTv;
+    const mGain = (hasSofa ? 35 : 20) + (hasTv ? 25 : 0) + (withPartner ? 15 : 0);
+    const eGain = (hasSofa ? 24 : 14) + (hasTv ? 8 : 0);
+    const relGain = withPartner ? (hasTv ? 12 : 8) : 0;
+    const nextRel = { ...s.relationships };
+    if (withPartner) {
+      nextRel.min = Math.min(100, (nextRel.min ?? 60) + relGain);
+    }
+    set({
+      energy: Math.min(100, s.energy + eGain),
+      mood: Math.min(100, s.mood + mGain),
+      relationships: nextRel,
+      timeHours: (s.timeHours + 0.75) % 24,
+      activeModal: 'none',
+      lifeActivity: {
+        kind: 'sofa',
+        title: withPartner
+          ? hasTv
+            ? 'นั่งดูหนังกับน้องมินบนโซฟา...'
+            : 'นั่งพักคุยเล่นกับน้องมินบนโซฟา...'
+          : hasTv
+            ? 'ดูซีรีส์เรื่องโปรดบนโซฟา...'
+            : 'เอนหลังพักผ่อนบนโซฟา...',
+        sub: withPartner
+          ? `อารมณ์ดี +${Math.min(100, mGain)}% · ความสัมพันธ์น้องมิน +${relGain} ♥`
+          : `พลังงาน +${eGain}% · อารมณ์ดี +${Math.min(100, mGain)}%`,
+        withPartner,
+      },
+    });
+    persistProgress(get());
+    window.setTimeout(() => {
+      if (get().lifeActivity?.kind === 'sofa') {
+        set({ lifeActivity: null });
+        get().showToast(
+          withPartner ? 'ใช้เวลาอบอุ่นบนโซฟากับน้องมิน' : 'พักผ่อนบนโซฟาหายเหนื่อยแล้ว',
+          withPartner ? `ความสัมพันธ์น้องมิน ${get().relationships.min ?? 60}/100` : 'พร้อมลุยงานต่อ!'
+        );
+      }
+    }, 2700);
+  },
+  sleepAtHomeBed: (withPartner) => {
+    const s = get();
+    const hasDouble = s.homeUpgrades.doubleBed;
+    const mGain = hasDouble ? 50 : 28;
+    const relGain = withPartner ? (hasDouble ? 16 : 10) : 0;
+    const morningBonus = hasDouble ? 150 : 0;
+    const nextDay = s.dayCount + 1;
+    const nextRel = { ...s.relationships };
+    if (withPartner) {
+      nextRel.min = Math.min(100, (nextRel.min ?? 60) + relGain);
+    }
+    set({
+      dayCount: nextDay,
+      timeHours: 6.5,
+      energy: 100,
+      mood: Math.min(100, s.mood + mGain),
+      money: s.money + morningBonus,
+      relationships: nextRel,
+      activeModal: 'none',
+      lifeActivity: {
+        kind: 'sleep',
+        title: withPartner
+          ? hasDouble
+            ? 'นอนกอดพักผ่อนบนเตียงคู่กับน้องมิน...'
+            : 'นอนพักผ่อนข้างๆ น้องมิน...'
+          : hasDouble
+            ? 'หลับสบายเต็มตื่นบนเตียงคู่คิงไซส์...'
+            : 'เข้านอนพักผ่อนบนชั้น 2...',
+        sub: `เข้าสู่วันที่ ${nextDay} · 06:30 น. · พลังงาน 100%${withPartner ? ` · น้องมิน +${relGain} ♥` : ''}`,
+        withPartner,
+      },
+    });
+    persistProgress(get());
+    window.setTimeout(() => {
+      if (get().lifeActivity?.kind === 'sleep') {
+        set({ lifeActivity: null });
+        get().showToast(
+          `อรุณสวัสดิ์ วันที่ ${nextDay}! (06:30 น.)`,
+          withPartner
+            ? `ตื่นเช้าสดชื่นพร้อมน้องมิน${morningBonus > 0 ? ` · โบนัสเตียงคู่ +฿${morningBonus}` : ''}`
+            : `ตื่นนอนสดชื่น 100% พร้อมขับรถออกไปทำงาน`
+        );
+      }
+    }, 3000);
+  },
+  clearLifeActivity: () => set({ lifeActivity: null }),
+  interactWithNpc: (npcId, npcName, action) => {
+    const s = get();
+    const cur = s.relationships[npcId] ?? 20;
+    let delta = 6;
+    let moodGain = 8;
+    let reply = '';
+    let nextInv = s.inventory;
+
+    if (action === 'chat') {
+      delta = 7;
+      moodGain = 9;
+      const lines = [
+        `วันนี้ขับรถทำงานเหนื่อยไหม? อากาศแถวทางหลวง 104 กำลังดีเลยนะ`,
+        `ช่วงนี้บ้านของนายดูน่าอยู่ขึ้นเยอะเลย ถ้ามีเวลาว่างแวะมาคุยกันบ่อยๆ นะ`,
+        `ขอบคุณที่แวะมาทักทายนะ คุยกับนายทีไรอารมณ์ดีขึ้นทุกทีเลย`,
+      ];
+      reply = lines[Math.floor(Math.random() * lines.length)];
+    } else if (action === 'compliment') {
+      delta = 11;
+      moodGain = 14;
+      const lines = [
+        `แหม พูดจาดีแบบนี้เอาใจไปเลย! ขอให้งานวันนี้ได้ลูกค้าทิปหนักๆ นะ`,
+        `ฮ่าๆ ชมกันแบบนี้เขินเลยนะเนี่ย นายนี่เป็นคนอัธยาศัยดีจริงๆ`,
+        `โอ๊ย ขอบคุณมากเลย ฟังแล้วมีกำลังใจทำงานทั้งวันเลย!`,
+      ];
+      reply = lines[Math.floor(Math.random() * lines.length)];
+    } else {
+      // Gift an edible/drink item from inventory!
+      const giftable = s.inventory.find((e) => {
+        if (e.qty <= 0) return false;
+        const d = SHOP_CATALOG.find((x) => x.id === e.itemId) ?? MARKET_CATALOG.find((x) => x.id === e.itemId);
+        return d && (d.category === 'food' || d.category === 'drink');
+      });
+      if (!giftable) {
+        s.showToast('ไม่มีของกิน/เครื่องดื่มในกระเป๋าสำหรับให้ของฝาก', 'แวะซื้อมินิมาร์ท หรือทำข้าวกล่องในครัวบ้านก่อนนะ');
+        return { reply: 'แค่แวะมาคุยกันก็ดีใจแล้ว ไม่ต้องลำบากหาของฝากหรอกนะ!', delta: 2, newScore: Math.min(100, cur + 2) };
+      }
+      const def = SHOP_CATALOG.find((x) => x.id === giftable.itemId) ?? MARKET_CATALOG.find((x) => x.id === giftable.itemId);
+      nextInv = s.inventory
+        .map((e) => (e.itemId === giftable.itemId ? { ...e, qty: e.qty - 1 } : e))
+        .filter((e) => e.qty > 0);
+      delta = 18;
+      moodGain = 18;
+      reply = `หูย ซื้อ "${def?.name ?? 'ของฝาก'}" มาให้ด้วยเหรอ?! ขอบคุณมากเลยนะ ซึ้งใจสุดๆ!`;
+    }
+
+    const newScore = Math.min(100, cur + delta);
+    set({
+      inventory: nextInv,
+      mood: Math.min(100, s.mood + moodGain),
+      relationships: { ...s.relationships, [npcId]: newScore },
+    });
+    get().addXp(action === 'gift' ? 35 : 18);
+    persistProgress(get());
+    s.showToast(`${npcName}: ความสัมพันธ์ +${delta} (${newScore}/100)`, `อารมณ์ดี +${moodGain}%`);
+    return { reply, delta, newScore };
+  },
+  getRelationship: (npcId) => get().relationships[npcId] ?? 20,
+  adjustMood: (delta) => set((s) => ({ mood: Math.max(0, Math.min(100, s.mood + delta)) })),
   startContrabandJob: () => {
     const s = get();
     if (s.deliveryJob) {
@@ -1863,15 +2336,19 @@ export const gameStore = createStore<GameState>((set, get) => ({
   updateTelemetry: (patch) => set(patch),
   tickSurvival: (dt, isDriving) =>
     set((s) => {
-      if (s.activeModal !== 'none') return s;
+      if (s.activeModal !== 'none' || s.lifeActivity) return s;
       const hungerRate = isDriving ? 0.12 : 0.09;
       const thirstRate = isDriving ? 0.17 : 0.13;
       const energyRate = isDriving ? 0.12 : 0.07;
+      const hygieneRate = isDriving ? 0.09 : 0.05;
+      const moodRate = s.hygiene < 25 || s.hunger < 20 ? 0.14 : 0.04;
       const nextTime = (s.timeHours + dt * 0.022) % 24;
       return {
         hunger: Math.max(0, s.hunger - hungerRate * dt),
         thirst: Math.max(0, s.thirst - thirstRate * dt),
         energy: Math.max(0, s.energy - energyRate * dt),
+        hygiene: Math.max(0, s.hygiene - hygieneRate * dt),
+        mood: Math.max(0, s.mood - moodRate * dt),
         timeHours: nextTime,
       };
     }),

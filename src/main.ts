@@ -27,7 +27,7 @@ import { NPCManager } from './entities/NPCManager';
 import { VehicleController } from './entities/VehicleController';
 import { PlayerController } from './entities/PlayerController';
 import { GirlfriendCompanion } from './entities/GirlfriendCompanion';
-import { FriendCompanion } from './entities/FriendCompanions';
+import { CREW_BANTER_LINES, FriendCompanion } from './entities/FriendCompanions';
 import { GameHUD } from './ui/HUD';
 import { TouchControls } from './ui/TouchControls';
 
@@ -84,6 +84,7 @@ const materials = createPBRMaterials();
 setTextureQuality(initSettings.graphics);
 
 const starterHome = buildStarterHome(materials);
+starterHome.applyHomeUpgrades(gameStore.getState().homeUpgrades);
 scene.add(starterHome.group);
 
 const cityZone = buildCityZone(materials);
@@ -91,7 +92,53 @@ cityZone.grassOverlay.visible = initSettings.graphics !== 'low';
 scene.add(cityZone.group);
 
 const openWorld = buildOpenWorld(materials);
+openWorld.hotspots.push(...starterHome.hotspots);
 scene.add(openWorld.group);
+
+// Wire Live 2-Story Home Upgrades & Sims-Style Home Activities (Shower, Sofa Movie, Floor-2 Bed w/ Nong Min!)
+window.addEventListener('roadtrip:home-upgraded', () => {
+  starterHome.applyHomeUpgrades(gameStore.getState().homeUpgrades);
+  audio.playReward();
+});
+window.addEventListener('roadtrip:home-shower', () => {
+  audio.playCarWashSpray();
+  gameStore.getState().takeHomeShower();
+});
+window.addEventListener('roadtrip:home-sofa', () => {
+  const withMin =
+    girlfriend.state === 'following' ||
+    girlfriend.state === 'idle_home' ||
+    girlfriend.isAccompanyingOnFoot(player.position);
+  audio.playChime(620);
+  gameStore.getState().chillOnHomeSofa(withMin);
+  if (withMin) {
+    playNongMinVoice(
+      'gf_chat_1.mp3',
+      'ได้นั่งพักบนโซฟาดูหนังด้วยกันแบบนี้สบายใจจังเลยเธอ ไม่ต้องรีบออกไปไหนก็ได้นะ',
+      true,
+      true
+    );
+  }
+});
+window.addEventListener('roadtrip:home-bed', () => {
+  const withMin =
+    girlfriend.state === 'following' ||
+    girlfriend.state === 'idle_home' ||
+    girlfriend.isAccompanyingOnFoot(player.position);
+  audio.playChime(540);
+  gameStore.getState().sleepAtHomeBed(withMin);
+  if (withMin) {
+    const hasDouble = gameStore.getState().homeUpgrades.doubleBed;
+    playNongMinVoice(
+      'gf_chat_3.mp3',
+      hasDouble
+        ? 'เตียงคู่ชั้นสองนุ่มมากเลยเธอ ฝันดีนะ พรุ่งนี้เช้าตื่นมาทำกับข้าวแล้วขับรถไปด้วยกันอีกนะ'
+        : 'คืนนี้พักผ่อนให้เต็มที่นะเธอ เหนื่อยมาทั้งวันแล้ว ฝันดีนะ',
+      true,
+      true
+    );
+  }
+});
 
 // Enhanced Whole-Map Visual Systems: Instanced Foliage, Procedural Thai Props, Volumetric Light & GPU Particles!
 const worldProps = buildFoliageAndProceduralWorld(materials);
@@ -1154,44 +1201,50 @@ input.onKeyDown((code) => {
       return;
     }
     if (girlfriend.isNearPlayer(player.position)) {
+      input.exitPointerLock();
       if (girlfriend.state === 'idle_home') {
         girlfriend.inviteToFollow();
         s.setDialogue({
+          npcId: 'min',
           name: 'น้องมิน (แฟนสาว)',
-          role: 'คนรู้ใจ · เดินตามไปขึ้นรถ',
+          role: 'คนรู้ใจ · เดินตามไปขึ้นรถ / เข้าบ้านด้วยกัน',
           speakerId: 'min',
           audioUrl: '/audio/story/gf_invite.mp3',
-          text: 'ไปสิคะ! รออยู่ตั้งนานแล้ว อยากไปเที่ยวขึ้นดอยชมทะเลกับเธอจะแย่ เดี๋ยวเดินตามไปขึ้นรถเลยนะ!',
+          text: 'ไปสิคะ! รออยู่ตั้งนานแล้ว จะออกไปขับรถทำงานหรือนั่งดูหนังพักผ่อนในบ้าน 2 ชั้นกับมินก็ได้หมดเลย!',
         });
-        s.showToast('น้องมินตกลงออกทริปด้วยแล้ว!', 'เดินไปขึ้นรถ [F] ได้เลย เดี๋ยวน้องมินเดินตามขึ้นเบาะข้างคนขับ');
+        s.showToast('น้องมินเดินตามคุณแล้ว!', 'ขึ้นรถ [F] หรือชวนเข้าบ้านนั่งโซฟา / นอนชั้น 2 ได้เลย');
       } else {
         s.setDialogue({
+          npcId: 'min',
           name: 'น้องมิน (แฟนสาว)',
-          role: 'คนรู้ใจ · เดินเที่ยวข้างๆ เธอ',
+          role: 'คนรู้ใจ · เดินข้างๆ เธอ',
           speakerId: 'min',
           audioUrl: '/audio/story/gf_scenic.mp3',
-          text: 'มินเดินตามเธออยู่น้า ไปเช็กอินถ่ายรูปคู่กันที่แลนด์มาร์คเถอะ!',
+          text: 'มินอยู่ข้างๆ เธอตลอดเลยน้า อยากคุยเล่น ถ่ายรูปคู่ หรือกลับบ้านไปพักผ่อนกันดี?',
         });
       }
       return;
     }
-    // Check nearby house friends (ไอ้บาส / พี่เมย์) to invite onto the road trip!
+    // Check nearby house friends (ไอ้บาส / พี่เมย์) to invite & bond Sims-style!
     for (const fr of allFriends) {
       if (fr.isNearPlayer(player.position)) {
+        input.exitPointerLock();
         if (fr.state === 'idle_home') {
           fr.inviteToFollow();
           s.setDialogue({
+            npcId: fr.id,
             name: fr.spec.name,
             role: fr.spec.role,
             speakerId: fr.id,
             audioUrl: fr.spec.joinAudio,
             text: fr.spec.joinLine,
           });
-          s.showToast(`ชวน ${fr.spec.name} ร่วมทริปแล้ว!`, 'เดินไปขึ้นรถ [F] ได้เลย เดี๋ยวเพื่อนเดินตามขึ้นเบาะหลัง');
+          s.showToast(`ชวน ${fr.spec.name} ร่วมทางแล้ว!`, 'เพื่อนจะรอน้องมินและเดินตามขึ้นเบาะหลังให้เอง');
         } else {
           s.setDialogue({
+            npcId: fr.id,
             name: fr.spec.name,
-            role: 'เดินเที่ยวไปด้วยกัน',
+            role: 'เพื่อนร่วมทาง · พร้อมคุยและไปเที่ยวด้วยกัน',
             speakerId: fr.id,
             audioUrl: fr.spec.chatAudio,
             text: fr.spec.chatLine,
@@ -1601,34 +1654,94 @@ function animate(): void {
           gameStore.getState().showToast('น้องมินขึ้นมานั่งข้างคนขับแล้ว!', 'หันไปมองด้านซ้ายในมุมคนขับได้เลย');
         }
       );
+      const gfInfo = {
+        pos: girlfriend.pos,
+        isApproachingCar: girlfriend.state === 'boarding',
+        isOnFootNear:
+          (girlfriend.state === 'following' || girlfriend.state === 'idle_home') &&
+          girlfriend.pos.distanceTo(player.position) < 16,
+      };
       for (const fr of allFriends) {
-        fr.update(dt, elapsed, isDriving, player.position, passDoorPos, () => {
-          audio.playChime(700);
-          gameStore.getState().showToast(`${fr.spec.name} ขึ้นนั่งเบาะหลังแล้ว!`, 'หันมองด้านหลังหรือกระจกมองหลังได้เลย');
-        });
+        fr.update(
+          dt,
+          elapsed,
+          isDriving,
+          player.position,
+          passDoorPos,
+          () => {
+            audio.playChime(700);
+            gameStore.getState().showToast(
+              `${fr.spec.name} ขึ้นนั่งเบาะหลังแล้ว!`,
+              girlfriend.isSeatedInCar() ? 'พร้อมคุยเล่นกับน้องมินและคุณตลอดทาง!' : 'หันมองด้านหลังหรือกระจกมองหลังได้เลย'
+            );
+          },
+          gfInfo
+        );
       }
     }
     vehicle.setGirlfriendSeated(girlfriend.isSeatedInCar());
     vehicle.setFriendsSeated(friendBas.isSeatedInCar(), friendMay.isSeatedInCar());
 
-    // Spontaneous Backseat Friend Banter when Bas or May are riding with you!
-    if (isDriving && liveState.activeModal === 'none' && (friendBas.isSeatedInCar() || friendMay.isSeatedInCar())) {
+    // Natural Crew Banter: Friends chat with Nong Min (with back-and-forth replies!) AND with the player, both in-car & on-foot!
+    const crewPresent =
+      (isDriving && (friendBas.isSeatedInCar() || friendMay.isSeatedInCar())) ||
+      (!isDriving && (friendBas.isAccompanyingOnFoot(player.position) || friendMay.isAccompanyingOnFoot(player.position)));
+    if (liveState.activeModal === 'none' && !liveState.lifeActivity && crewPresent) {
       friendBanterTimer -= dt;
       if (friendBanterTimer <= 0 && gfVoiceCooldown <= 0) {
-        friendBanterTimer = 42 + Math.random() * 18;
-        const seatedList = allFriends.filter((f) => f.isSeatedInCar());
-        const speaker = seatedList[Math.floor(Math.random() * seatedList.length)];
-        if (speaker) {
-          gfVoiceCooldown = 9.0;
-          gameStore.getState().showToast(`${speaker.spec.name}: "${speaker.spec.chatLine}"`, 'เพื่อนกำลังนั่งเบาะหลัง');
+        friendBanterTimer = 30 + Math.random() * 16;
+        const minWithUs = isDriving
+          ? girlfriend.isSeatedInCar()
+          : girlfriend.isAccompanyingOnFoot(player.position);
+        const basHere = isDriving ? friendBas.isSeatedInCar() : friendBas.isAccompanyingOnFoot(player.position);
+        const mayHere = isDriving ? friendMay.isSeatedInCar() : friendMay.isAccompanyingOnFoot(player.position);
+
+        const valid = CREW_BANTER_LINES.filter((b) => {
+          if (b.speaker === 'bas' && !basHere) return false;
+          if (b.speaker === 'may' && !mayHere) return false;
+          if (b.needsMin && !minWithUs) return false;
+          if (b.replySpeaker === 'may' && !mayHere) return false;
+          if (b.replySpeaker === 'bas' && !basHere) return false;
+          return true;
+        });
+        const pick = valid[Math.floor(Math.random() * valid.length)];
+        if (pick) {
+          gfVoiceCooldown = pick.replyText ? 12.5 : 8.5;
+          gameStore.getState().showToast(
+            `${pick.speakerName}: "${pick.text}"`,
+            pick.needsMin ? 'เพื่อนกำลังชวนน้องมินคุยอย่างเป็นธรรมชาติ' : 'เพื่อนกำลังชวนคุณคุย'
+          );
+          gameStore.getState().adjustMood(4);
           if (!gameStore.getState().settings.muted) {
             try {
-              const fa = new Audio(assetUrl(speaker.spec.chatAudio));
+              const fa = new Audio(assetUrl(pick.audioUrl));
               fa.volume = Math.min(1, gameStore.getState().settings.masterVolume * 0.9);
               fa.play().catch(() => {});
             } catch {
               // ignore
             }
+          }
+          // Natural follow-up reply from Nong Min or sibling friend 3.4s later!
+          if (pick.replyText && pick.replyName) {
+            const replyName = pick.replyName;
+            const replyText = pick.replyText;
+            const replyIsMin = pick.replySpeaker === 'min';
+            window.setTimeout(() => {
+              if (gameStore.getState().gameMode !== 'playing' || gameStore.getState().activeModal !== 'none') return;
+              gameStore.getState().showToast(
+                `${replyName}: "${replyText}"`,
+                replyIsMin ? 'น้องมินตอบกลับเพื่อนอย่างอารมณ์ดี' : 'แก๊งเพื่อนคุยกันเพลินๆ'
+              );
+              if (replyIsMin && !gameStore.getState().settings.muted) {
+                try {
+                  const ma = new Audio(assetUrl('/audio/story/gf_chat_1.mp3'));
+                  ma.volume = Math.min(1, gameStore.getState().settings.masterVolume * 0.82);
+                  ma.play().catch(() => {});
+                } catch {
+                  // ignore
+                }
+              }
+            }, 3400);
           }
         }
       }

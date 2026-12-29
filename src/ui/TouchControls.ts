@@ -86,6 +86,7 @@ export class TouchControls {
           <button class="t-pill t-menu-btn" id="t-menu" aria-label="เมนู">เมนู ▾</button>
         </div>
         <div class="touch-menu-drawer hidden" id="t-drawer">
+          <button class="t-pill" id="t-home-upgrade">แต่งบ้าน 2 ชั้น</button>
           <button class="t-pill t-pill-police" id="t-police-duty">สมัครตำรวจ 191</button>
           <button class="t-pill t-pill-gf" id="t-call-gf">เรียกแฟนขึ้นรถ</button>
           <button class="t-pill" id="t-call-friends">ชวนเพื่อนขึ้นรถ</button>
@@ -281,6 +282,7 @@ export class TouchControls {
       this.btnMenu.textContent = this.menuOpen ? 'ปิด ▴' : 'เมนู ▾';
     });
 
+    tap('#t-home-upgrade', () => gameStore.getState().openModal('home_upgrade'), true);
     tap('#t-police-duty', () => this.onPoliceDuty?.(), true);
     tap('#t-call-gf', () => this.onCallGirlfriend?.(), true);
     tap('#t-call-friends', () => window.dispatchEvent(new CustomEvent('roadtrip:call-friends')), true);

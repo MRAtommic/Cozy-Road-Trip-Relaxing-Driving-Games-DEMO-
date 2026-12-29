@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { InputManager } from '../core/InputManager';
 import { gameStore, VEHICLE_CATALOG } from '../state/gameStore';
-import { WorldItem } from '../world/StarterHome';
+import { getStarterHomeFloorY, WorldItem } from '../world/StarterHome';
 import { VehicleController } from './VehicleController';
 import { getTerrainHeight, getZoneAt } from '../world/RoadSpline';
 import { WorldHotspot } from '../world/OpenWorld';
@@ -150,15 +150,12 @@ export class PlayerController {
       this.bobTimer = 0;
     }
 
-    // Smooth ground height conforming to starter home deck OR real 4-zone terrain elevation
-    const inHouseDeck =
-      this.position.x >= 13.6 &&
-      this.position.x <= 25.2 &&
-      this.position.z >= -6.3 &&
-      this.position.z <= 2.3;
+    // Smooth ground height conforming to 2-Story Starter Home (Floor 1, Stairs, Floor 2 & Balcony) OR real 4-zone terrain
+    const homeY = getStarterHomeFloorY(this.position.x, this.position.z, this.position.y);
+    const inHouseDeck = homeY !== null;
     const terrainY = Math.max(-0.15, getTerrainHeight(this.position.x, this.position.z));
-    const targetY = inHouseDeck ? 0.2 : terrainY;
-    this.position.y = THREE.MathUtils.lerp(this.position.y, targetY, Math.min(1, dt * 14));
+    const targetY = homeY !== null ? homeY : terrainY;
+    this.position.y = THREE.MathUtils.lerp(this.position.y, targetY, Math.min(1, dt * 16));
 
     // Update Blender 5.3 Rigged Skeletal Character & Animations!
     const isThirdPerson = state.footCameraMode === 'third';
@@ -246,7 +243,8 @@ export class PlayerController {
 
   private collidesAt(x: number, z: number, colliders: THREE.Box3[]): boolean {
     const r = this.playerRadius;
-    const yBase = Math.max(0, getTerrainHeight(x, z));
+    const homeY = getStarterHomeFloorY(x, z, this.position.y);
+    const yBase = homeY !== null ? homeY : Math.max(0, getTerrainHeight(x, z));
     const pBox = new THREE.Box3(
       new THREE.Vector3(x - r, yBase + 0.25, z - r),
       new THREE.Vector3(x + r, yBase + 1.8, z + r)
@@ -375,6 +373,7 @@ export class PlayerController {
     }
 
     for (const h of hotspots) {
+      if (Math.abs(this.position.y - h.position.y) > 1.85) continue;
       const d = Math.hypot(this.position.x - h.position.x, this.position.z - h.position.z);
       if (d < h.radius) {
         this.nearbyAction = () => {
@@ -387,6 +386,18 @@ export class PlayerController {
           } else if (h.type === 'garage') {
             input.exitPointerLock();
             state.openModal('garage');
+          } else if (h.type === 'home_upgrade') {
+            input.exitPointerLock();
+            state.openModal('home_upgrade');
+          } else if (h.type === 'home_cook') {
+            input.exitPointerLock();
+            state.openModal('home_cook');
+          } else if (h.type === 'home_shower') {
+            window.dispatchEvent(new CustomEvent('roadtrip:home-shower'));
+          } else if (h.type === 'home_sofa') {
+            window.dispatchEvent(new CustomEvent('roadtrip:home-sofa'));
+          } else if (h.type === 'home_bed') {
+            window.dispatchEvent(new CustomEvent('roadtrip:home-bed'));
           } else if (h.type === 'fuel') {
             state.refuelVehicle();
           } else if (h.type === 'job') {
@@ -453,7 +464,8 @@ export class PlayerController {
         this.nearbyAction = () => {
           const line = npc.lines[npc.lineIndex % npc.lines.length];
           npc.lineIndex++;
-          state.setDialogue({ name: npc.name, role: npc.role, text: line });
+          input.exitPointerLock();
+          state.setDialogue({ npcId: npc.id, name: npc.name, role: npc.role, text: line });
         };
         state.setInteractionPrompt({
           key: 'E',
