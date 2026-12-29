@@ -341,6 +341,7 @@ export class GameHUD {
   private muteCheck!: HTMLInputElement;
   private sandboxCheck!: HTMLInputElement;
   private ghostCheck!: HTMLInputElement;
+  private autoWeatherCheck!: HTMLInputElement;
   private ghostChillEl!: HTMLElement;
   private jumpscareEl!: HTMLElement;
   private jumpscareCanvas!: HTMLCanvasElement;
@@ -1121,12 +1122,13 @@ export class GameHUD {
             <div class="setting-label">
               <span>สภาพอากาศ (Weather)</span>
             </div>
-            <div class="quality-seg" style="grid-template-columns: repeat(5, 1fr);">
+            <div class="quality-seg" style="grid-template-columns: repeat(3, 1fr);">
               <button class="q-btn w-btn" data-w="sunny">แดดใส</button>
               <button class="q-btn w-btn" data-w="cloudy">เมฆครึ้ม</button>
               <button class="q-btn w-btn" data-w="rain">ฝนตก</button>
               <button class="q-btn w-btn" data-w="storm">พายุฟ้าผ่า</button>
               <button class="q-btn w-btn" data-w="mist">หมอกดอย</button>
+              <button class="q-btn w-btn" data-w="snow">หิมะตก</button>
             </div>
           </div>
 
@@ -1207,6 +1209,10 @@ export class GameHUD {
             <label class="mute-toggle" style="margin-top:6px;">
               <input type="checkbox" id="check-ghosts" />
               <span>โหมดผีหลอกกลางคืน (20:00–04:30 น.)</span>
+            </label>
+            <label class="mute-toggle" style="margin-top:6px;">
+              <input type="checkbox" id="check-autoweather" />
+              <span>สุ่มเปลี่ยนสภาพอากาศอัตโนมัติ (แดด/ฝน/พายุ/หมอก/หิมะ)</span>
             </label>
           </div>
 
@@ -1522,6 +1528,7 @@ export class GameHUD {
     this.muteCheck = document.getElementById('check-mute') as HTMLInputElement;
     this.sandboxCheck = document.getElementById('check-sandbox') as HTMLInputElement;
     this.ghostCheck = document.getElementById('check-ghosts') as HTMLInputElement;
+    this.autoWeatherCheck = document.getElementById('check-autoweather') as HTMLInputElement;
     this.ghostChillEl = document.getElementById('ghost-chill')!;
     this.jumpscareEl = document.getElementById('jumpscare-overlay')!;
     this.jumpscareCanvas = document.getElementById('jumpscare-canvas') as HTMLCanvasElement;
@@ -1552,6 +1559,9 @@ export class GameHUD {
     });
     this.ghostCheck.addEventListener('change', () => {
       gameStore.getState().updateSettings({ nightGhosts: this.ghostCheck.checked });
+    });
+    this.autoWeatherCheck.addEventListener('change', () => {
+      gameStore.getState().updateSettings({ autoWeather: this.autoWeatherCheck.checked });
     });
     document.getElementById('phone-job-btn')!.addEventListener('click', () => {
       gameStore.getState().startDeliveryJob();
@@ -2346,6 +2356,7 @@ export class GameHUD {
       );
       this.sandboxCheck.checked = !!s.settings.sandboxFreeVehicles;
       this.ghostCheck.checked = s.settings.nightGhosts !== false;
+      this.autoWeatherCheck.checked = s.settings.autoWeather !== false;
       const qLabel =
         s.settings.graphics === 'low' ? 'ต่ำ' : s.settings.graphics === 'medium' ? 'กลาง' : 'สูง';
       const qDesc = document.getElementById('q-desc');

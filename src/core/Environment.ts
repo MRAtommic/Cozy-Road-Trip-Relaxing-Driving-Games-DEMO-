@@ -272,7 +272,7 @@ export class WorldEnvironment {
     timeHours: number,
     focusPos: THREE.Vector3,
     isDriving = true,
-    weather: 'sunny' | 'cloudy' | 'rain' | 'storm' | 'mist' = 'sunny',
+    weather: 'sunny' | 'cloudy' | 'rain' | 'storm' | 'mist' | 'snow' = 'sunny',
     lightningFlash = 0
   ): void {
     // Tight dynamic shadow frustum: crisp close shadows on foot (d=28), wider vista while driving (d=58)!
@@ -315,23 +315,39 @@ export class WorldEnvironment {
       this.cSunTmp.lerp(this.cMoon, 1 - daylight / 0.15);
     }
     const isWetWeather = weather === 'rain' || weather === 'storm';
+    const isSnow = weather === 'snow';
     const weatherDim =
-      weather === 'storm' ? 0.36 : weather === 'rain' ? 0.55 : weather === 'cloudy' ? 0.72 : weather === 'mist' ? 0.82 : 1.0;
+      weather === 'storm'
+        ? 0.36
+        : weather === 'rain'
+        ? 0.55
+        : weather === 'cloudy'
+        ? 0.72
+        : weather === 'snow'
+        ? 0.84
+        : weather === 'mist'
+        ? 0.82
+        : 1.0;
     this.sunLight.color.copy(this.cSunTmp);
+    if (isSnow) {
+      this.sunLight.color.lerp(new THREE.Color(0xdbeafe), 0.45);
+    }
     if (lightningFlash > 0.05) {
       this.sunLight.color.lerp(new THREE.Color(0xdbeafe), lightningFlash * 0.85);
     }
     this.sunLight.intensity =
       (daylight > 0.05 ? 1.1 + daylight * 2.4 : 0.38) * weatherDim + lightningFlash * 4.8;
 
-    this.fillLight.intensity = (0.16 + daylight * 0.56) * (isWetWeather ? 1.1 : 1.0) + lightningFlash * 2.2;
-    this.hemiLight.intensity = (0.28 + daylight * 0.72) * (isWetWeather ? 0.82 : 1.0) + lightningFlash * 1.4;
+    this.fillLight.intensity = (0.16 + daylight * 0.56) * (isWetWeather || isSnow ? 1.15 : 1.0) + lightningFlash * 2.2;
+    this.hemiLight.intensity = (0.28 + daylight * 0.72) * (isWetWeather ? 0.82 : isSnow ? 1.08 : 1.0) + lightningFlash * 1.4;
 
     const weatherFogTint =
       weather === 'storm'
         ? new THREE.Color(0x283440)
         : weather === 'rain'
         ? new THREE.Color(0x52616e)
+        : weather === 'snow'
+        ? new THREE.Color(0xdbe7f2)
         : weather === 'mist'
         ? new THREE.Color(0xdce6eb)
         : weather === 'cloudy'
@@ -342,13 +358,26 @@ export class WorldEnvironment {
       .lerp(this.cGoldenFog, golden * 0.75)
       .lerp(this.cNightFog, 1 - daylight);
     if (weatherFogTint) {
-      this.fog.color.lerp(weatherFogTint, weather === 'mist' ? 0.58 : weather === 'storm' ? 0.65 : 0.45);
+      this.fog.color.lerp(
+        weatherFogTint,
+        weather === 'snow' ? 0.62 : weather === 'mist' ? 0.58 : weather === 'storm' ? 0.65 : 0.45
+      );
     }
     if (lightningFlash > 0.05) {
       this.fog.color.lerp(new THREE.Color(0xd8ecff), lightningFlash * 0.55);
     }
     const extraFog =
-      weather === 'mist' ? 0.0028 : weather === 'storm' ? 0.0024 : weather === 'rain' ? 0.0018 : weather === 'cloudy' ? 0.0005 : 0;
+      weather === 'mist'
+        ? 0.0028
+        : weather === 'snow'
+        ? 0.0022
+        : weather === 'storm'
+        ? 0.0024
+        : weather === 'rain'
+        ? 0.0018
+        : weather === 'cloudy'
+        ? 0.0005
+        : 0;
     this.fog.density = 0.00085 + golden * 0.0003 + (1 - daylight) * 0.0018 + extraFog;
 
     const isNight = timeHours >= 19.3 || timeHours < 5.6;
@@ -434,9 +463,9 @@ export class WorldEnvironment {
     }
     const cloudMat = this.clouds[0]?.mesh.material as THREE.MeshBasicMaterial | undefined;
     if (cloudMat) {
-      cloudMat.opacity = isNight ? 0.12 : weather === 'rain' ? 0.88 : weather === 'cloudy' ? 0.82 : 0.56;
+      cloudMat.opacity = isNight ? 0.14 : weather === 'rain' || weather === 'storm' ? 0.88 : weather === 'snow' || weather === 'cloudy' ? 0.84 : 0.56;
       cloudMat.color.setHex(
-        isNight ? 0x26354d : weather === 'rain' ? 0x5c6875 : isSunset ? 0xffcba0 : 0xffffff
+        isNight ? 0x26354d : weather === 'rain' || weather === 'storm' ? 0x5c6875 : weather === 'snow' ? 0xe6eff8 : isSunset ? 0xffcba0 : 0xffffff
       );
     }
   }

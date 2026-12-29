@@ -384,9 +384,64 @@ export interface GirlfriendRig {
   rightForearm: THREE.Group;
   compactMirror: THREE.Group;
   lipstickProp: THREE.Group;
+  snackBag: THREE.Group;
+  snackChip: THREE.Mesh;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
   hairBack: THREE.Group;
+}
+
+const _ikDown = new THREE.Vector3(0, -1, 0);
+const _ikTo = new THREE.Vector3();
+const _ikU = new THREE.Vector3();
+const _ikN = new THREE.Vector3();
+const _ikElbow = new THREE.Vector3();
+const _ikD1 = new THREE.Vector3();
+const _ikD2 = new THREE.Vector3();
+const _ikQ1 = new THREE.Quaternion();
+const _ikQ1Inv = new THREE.Quaternion();
+const _ikQ2 = new THREE.Quaternion();
+
+/**
+ * Exact 2-Bone Analytical Arm IK in `bodyPivot` local space (upperLen = 0.21, foreLen = 0.21).
+ * Guarantees millimeter-accurate lipstick-to-lips & snack-chip-to-mouth contact every single frame!
+ */
+export function solveGirlfriendArmIK(
+  upper: THREE.Group,
+  fore: THREE.Group,
+  targetLocal: THREE.Vector3,
+  poleHintLocal: THREE.Vector3
+): void {
+  const L1 = 0.21;
+  const L2 = 0.21;
+  const S = upper.position;
+  _ikTo.subVectors(targetLocal, S);
+  const dist = THREE.MathUtils.clamp(_ikTo.length(), 0.04, L1 + L2 - 0.004);
+  _ikU.copy(_ikTo).normalize();
+
+  // Compute bend plane normal toward outward/downward elbow pole hint
+  _ikN.copy(poleHintLocal).sub(S);
+  const proj = _ikN.dot(_ikU);
+  _ikN.addScaledVector(_ikU, -proj);
+  if (_ikN.lengthSq() < 1e-5) _ikN.set(0, -1, 0);
+  else _ikN.normalize();
+
+  const cosA = THREE.MathUtils.clamp((L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist), -1, 1);
+  const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+  _ikElbow
+    .copy(S)
+    .addScaledVector(_ikU, L1 * cosA)
+    .addScaledVector(_ikN, L1 * sinA);
+
+  _ikD1.subVectors(_ikElbow, S).normalize();
+  _ikQ1.setFromUnitVectors(_ikDown, _ikD1);
+  upper.quaternion.copy(_ikQ1);
+
+  _ikD2.subVectors(targetLocal, _ikElbow).normalize();
+  _ikQ1Inv.copy(_ikQ1).invert();
+  _ikD2.applyQuaternion(_ikQ1Inv).normalize();
+  _ikQ2.setFromUnitVectors(_ikDown, _ikD2);
+  fore.quaternion.copy(_ikQ2);
 }
 
 /**
@@ -561,10 +616,10 @@ export function buildGirlfriendRig(seated = false): GirlfriendRig {
   const leftForearm = leftA.fore;
   const rightForearm = rightA.fore;
 
-  // Compact Makeup Mirror held in Left Hand (glossy blush-pink case + open angled silver mirror lid!)
+  // Compact Makeup Mirror held in Left Hand (glossy blush-pink case + open angled silver mirror facing her!)
   const compactMirror = new THREE.Group();
-  compactMirror.position.set(-0.01, -0.23, 0.015);
-  compactMirror.rotation.set(0.35, -0.25, 0.1);
+  compactMirror.position.set(0, -0.215, 0.015);
+  compactMirror.rotation.set(0.45, -0.35, 0.15);
   const mirrorCaseMat = new THREE.MeshStandardMaterial({ color: 0xec8ca4, roughness: 0.25, metalness: 0.25 });
   const mirrorGlassMat = new THREE.MeshStandardMaterial({ color: 0xeef6ff, metalness: 0.96, roughness: 0.06 });
   const mirrorBase = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.01, 16), mirrorCaseMat);
@@ -581,19 +636,57 @@ export function buildGirlfriendRig(seated = false): GirlfriendRig {
   compactMirror.visible = false;
   leftForearm.add(compactMirror);
 
-  // Luxury Gold-Tube Rose-Red Lipstick held cleanly in Right Hand!
+  // Luxury Gold-Tube Rose-Red Lipstick held cleanly in Right Hand (tip at local (0, -0.21, 0) so IK hits EXACT lips!)
   const lipstickProp = new THREE.Group();
-  lipstickProp.position.set(0.015, -0.225, -0.01);
-  lipstickProp.rotation.set(-0.65, 0, -0.22);
+  lipstickProp.position.set(0, -0.21, 0);
+  lipstickProp.rotation.set(0.32, 0, 0.15);
   const goldTubeMat = new THREE.MeshStandardMaterial({ color: 0xe6b84c, metalness: 0.88, roughness: 0.18 });
   const lipBulletMat = new THREE.MeshStandardMaterial({ color: 0xd9384a, roughness: 0.22, metalness: 0.08 });
-  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.0095, 0.052, 10), goldTubeMat);
-  tube.position.y = -0.01;
-  const bullet = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0075, 0.024, 10), lipBulletMat);
-  bullet.position.y = -0.048;
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.009, 0.050, 10), goldTubeMat);
+  tube.position.y = 0.032; // gold tube sits inside fingers
+  const bullet = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.007, 0.022, 10), lipBulletMat);
+  bullet.position.y = -0.004; // red lipstick tip right at the IK hand target -> literally touches her lips!
   lipstickProp.add(tube, bullet);
   lipstickProp.visible = false;
   rightForearm.add(lipstickProp);
+
+  // Cute Thai Crispy Foil Snack Bag ("ขนมกรอบ 104") held in Left Hand on lap!
+  const snackBag = new THREE.Group();
+  snackBag.position.set(-0.015, -0.22, 0.02);
+  const sbC = document.createElement('canvas');
+  sbC.width = 128;
+  sbC.height = 160;
+  const sctx = sbC.getContext('2d')!;
+  sctx.fillStyle = '#d97706';
+  sctx.fillRect(0, 0, 128, 160);
+  sctx.fillStyle = '#fef3c7';
+  sctx.fillRect(10, 42, 108, 66);
+  sctx.fillStyle = '#b45309';
+  sctx.font = '800 22px sans-serif';
+  sctx.textAlign = 'center';
+  sctx.fillText('ขนมกรอบ', 64, 72);
+  sctx.font = '700 16px sans-serif';
+  sctx.fillText('ทล.104', 64, 96);
+  const sbTex = new THREE.CanvasTexture(sbC);
+  sbTex.colorSpace = THREE.SRGBColorSpace;
+  const bagBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.115, 0.145, 0.048),
+    new THREE.MeshStandardMaterial({ map: sbTex, roughness: 0.34, metalness: 0.22 })
+  );
+  bagBody.rotation.x = -0.35;
+  snackBag.add(bagBody);
+  snackBag.visible = false;
+  leftForearm.add(snackBag);
+
+  // Golden Crispy Potato Chip held in Right Hand fingers for eating animation!
+  const snackChip = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.016, 0.014, 0.004, 10),
+    new THREE.MeshStandardMaterial({ color: 0xf4c95d, roughness: 0.72 })
+  );
+  snackChip.position.set(0, -0.215, 0.008);
+  snackChip.rotation.x = 0.6;
+  snackChip.visible = false;
+  rightForearm.add(snackChip);
 
   // 4. Layered Denim Waist/Hips + Articulated Walking OR Properly Seated Legs (RESTING ON TOP OF SEAT CUSHION, ZERO SINKING!)
   const hipY = seated ? 0.055 : 0.84;
@@ -655,6 +748,8 @@ export function buildGirlfriendRig(seated = false): GirlfriendRig {
     rightForearm,
     compactMirror,
     lipstickProp,
+    snackBag,
+    snackChip,
     leftLeg,
     rightLeg,
     hairBack,
@@ -730,6 +825,29 @@ export class GirlfriendCompanion {
 
   public isSeatedInCar(): boolean {
     return this.state === 'in_car';
+  }
+
+  public isAccompanyingOnFoot(playerPos: THREE.Vector3): boolean {
+    if (!this.hasBeenInvited || this.state === 'idle_home' || this.state === 'in_car') return false;
+    return Math.hypot(this.pos.x - playerPos.x, this.pos.z - playerPos.z) < 28;
+  }
+
+  public setCouplePhotoPose(pos: THREE.Vector3, yaw: number, elapsed: number): void {
+    this.pos.copy(pos);
+    this.yaw = yaw;
+    this.worldRig.root.visible = true;
+    this.worldRig.root.position.copy(pos);
+    this.worldRig.root.rotation.y = yaw;
+    this.worldRig.leftLeg.rotation.set(0, 0, 0);
+    this.worldRig.rightLeg.rotation.set(0, 0, 0);
+    // Sweet couple photo pose: leaning head lovingly slightly toward player + cheerful hand wave!
+    this.worldRig.bodyPivot.position.y = Math.sin(elapsed * 2.4) * 0.008;
+    this.worldRig.bodyPivot.rotation.z = -0.06;
+    this.worldRig.headPivot.rotation.set(-0.04, 0.04, -0.10);
+    this.worldRig.leftArm.rotation.set(-0.18, 0, -0.14);
+    this.worldRig.leftForearm.rotation.set(-0.35, 0, 0);
+    this.worldRig.rightArm.rotation.set(-0.25, 0, -2.35 + Math.sin(elapsed * 5.2) * 0.14);
+    this.worldRig.rightForearm.rotation.set(-0.4, 0, 0.2);
   }
 
   public update(

@@ -5,7 +5,7 @@ export type ControlMode = 'foot' | 'driving';
 export type FootCameraMode = 'first' | 'third';
 export type VehicleCameraMode = 'chase' | 'chase_far' | 'hood';
 export type VehicleId = 'pickup' | 'campervan' | 'sedan' | 'van' | 'moto' | 'tuktuk' | 'police_pickup';
-export type WeatherMode = 'sunny' | 'cloudy' | 'rain' | 'storm' | 'mist';
+export type WeatherMode = 'sunny' | 'cloudy' | 'rain' | 'storm' | 'mist' | 'snow';
 export type HornType = 'standard' | 'airhorn' | 'samcha';
 export type TurnSignal = 'off' | 'left' | 'right';
 export type ActiveModal = 'none' | 'shop' | 'market' | 'inventory' | 'phone' | 'settings' | 'garage' | 'cook' | 'fishing' | 'carwash' | 'photostudio';
@@ -119,6 +119,7 @@ export interface GameSettings {
   muted: boolean;
   sandboxFreeVehicles: boolean;
   nightGhosts: boolean;
+  autoWeather: boolean;
   steerSensitivity: number;
   transmission: 'auto' | 'manual';
 }
@@ -547,6 +548,7 @@ function loadSavedSettings(): GameSettings {
     muted: false,
     sandboxFreeVehicles: false,
     nightGhosts: true,
+    autoWeather: true,
     steerSensitivity: 1.0,
     transmission: 'auto',
   };
@@ -1120,9 +1122,10 @@ export const gameStore = createStore<GameState>((set, get) => ({
     const labels: Record<WeatherMode, string> = {
       sunny: 'แดดใสโปร่งสบาย',
       cloudy: 'เมฆครึ้มลมเย็น',
-      rain: 'ฝนตกโปรยปราย (เปิดที่ปัดน้ำฝนอัตโนมัติ!)',
-      storm: 'พายุฝนฟ้าคะนอง!! (ระวังถนนลื่น & ฟ้าผ่า!)',
+      rain: 'ฝนตกโปรยปราย (เปิดที่ปัดน้ำฝนอัตโนมัติ)',
+      storm: 'พายุฝนฟ้าคะนอง (ระวังถนนลื่น & ฟ้าผ่า)',
       mist: 'หมอกยามเช้าบนดอย',
+      snow: 'หิมะตกโปรยปราย (อากาศหนาวโรแมนติก!)',
     };
     get().showToast(`สภาพอากาศ: ${labels[weather]}`);
   },
@@ -1864,7 +1867,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
       const hungerRate = isDriving ? 0.12 : 0.09;
       const thirstRate = isDriving ? 0.17 : 0.13;
       const energyRate = isDriving ? 0.12 : 0.07;
-      const nextTime = (s.timeHours + dt * 0.008) % 24;
+      const nextTime = (s.timeHours + dt * 0.022) % 24;
       return {
         hunger: Math.max(0, s.hunger - hungerRate * dt),
         thirst: Math.max(0, s.thirst - thirstRate * dt),

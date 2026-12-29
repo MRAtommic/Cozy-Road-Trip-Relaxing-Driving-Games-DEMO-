@@ -58,6 +58,19 @@ export class PlayerController {
     }
   }
 
+  public hasNearbyAction(): boolean {
+    return this.nearbyAction !== null;
+  }
+
+  public setPhotoPose(pos: THREE.Vector3, yaw: number, dt: number): void {
+    this.position.copy(pos);
+    this.rig.root.visible = true;
+    this.rig.root.position.copy(pos);
+    this.rig.root.rotation.y = yaw;
+    this.rig.setAction('Idle');
+    this.rig.update(dt);
+  }
+
   public canEnterVehicle(): boolean {
     return this.nearbyEnterVehicle;
   }
@@ -410,7 +423,17 @@ export class PlayerController {
           } else if (h.type === 'property' && h.propertyId) {
             state.buyProperty(h.propertyId);
           } else if (h.type === 'landmark' && h.landmarkId) {
-            state.visitLandmark(h.landmarkId, h.label.replace('เช็กอินแลนด์มาร์ค ', ''));
+            const cleanTitle = h.label.replace('เช็กอินแลนด์มาร์ค ', '').replace('เช็กอิน ', '');
+            state.visitLandmark(h.landmarkId, cleanTitle);
+            window.dispatchEvent(
+              new CustomEvent('roadtrip:landmark-checkin', {
+                detail: {
+                  landmarkId: h.landmarkId,
+                  title: cleanTitle,
+                  pos: { x: h.position.x, y: h.position.y, z: h.position.z },
+                },
+              })
+            );
           }
         };
         state.setInteractionPrompt({

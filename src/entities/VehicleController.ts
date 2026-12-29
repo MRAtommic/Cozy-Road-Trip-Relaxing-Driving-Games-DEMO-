@@ -24,7 +24,7 @@ import { createVolumetricConeMaterial } from '../graphics/VolumetricLight';
 import { drawInstrumentCluster, getInteriorPBRSet } from '../graphics/InteriorPBR';
 import { NPCManager } from './NPCManager';
 import { AudioEngine } from '../core/AudioEngine';
-import { buildGirlfriendRig, GirlfriendRig } from './GirlfriendCompanion';
+import { buildGirlfriendRig, GirlfriendRig, solveGirlfriendArmIK } from './GirlfriendCompanion';
 
 const GEAR_SPEED_THRESHOLDS = [0, 7.2, 13.8, 21.5, 30.5, 50.0]; // m/s per gear 1..5
 const GEAR_TORQUE_MULT = [0, 1.55, 1.18, 0.94, 0.76, 0.62];
@@ -138,9 +138,15 @@ export class VehicleController {
   private exteriorGirlfriend!: GirlfriendRig;
   public girlfriendSeated = false;
   private kissAnimTimer = 0;
-  private makeupCycleTimer = 11.0; // first lipstick touch-up ~11s after she boards so player sees it quickly!
-  private makeupActiveTimer = 0;
-  private makeupBlend = 0;
+  private gfActivity: 'idle' | 'makeup' | 'snack' | 'hair_tuck' = 'idle';
+  private gfActivityTimer = 0;
+  private gfNextActivityTimer = 8.0; // first activity soon after boarding so player enjoys her lively poses!
+  private gfActivityBlend = 0;
+  private gfLastStartedActivity: 'makeup' | 'snack' | null = null;
+  private readonly gfTargetL = new THREE.Vector3();
+  private readonly gfTargetR = new THREE.Vector3();
+  private readonly gfPoleL = new THREE.Vector3(0.32, 0.14, 0.08);
+  private readonly gfPoleR = new THREE.Vector3(-0.32, 0.14, 0.08);
   private dirtOverlayGroup!: THREE.Group;
   private dirtMat!: THREE.MeshStandardMaterial;
   private soapOverlayGroup!: THREE.Group;
@@ -732,12 +738,19 @@ export class VehicleController {
   public triggerGirlfriendKiss(): boolean {
     if (!this.girlfriendSeated || this.kissAnimTimer > 0.1) return false;
     this.kissAnimTimer = 2.6;
-    this.makeupActiveTimer = 0;
+    this.gfActivity = 'idle';
+    this.gfActivityTimer = 0;
     return true;
   }
 
   public isGirlfriendDoingMakeup(): boolean {
-    return this.girlfriendSeated && this.makeupActiveTimer > 0.2;
+    return this.girlfriendSeated && this.gfActivity === 'makeup' && this.gfActivityTimer > 0.2;
+  }
+
+  public consumeGirlfriendActivityTrigger(): 'makeup' | 'snack' | null {
+    const v = this.gfLastStartedActivity;
+    this.gfLastStartedActivity = null;
+    return v;
   }
 
   public updateRadioScreen(
@@ -1725,26 +1738,43 @@ export class VehicleController {
       this.cockpitRig.policeVisorBlueMat.emissiveIntensity = policeActive ? (strobeFlip ? 0.25 : 4.2) : 0.25;
     }
 
-    // Advance Girlfriend Lean-In Kiss & Realistic Lipstick/Compact-Mirror Touch-Up Timers!
+    // Advance Girlfriend Lean-In Kiss & Natural Car-Ride Life Activities (Exact-IK Lipstick, Snacking, Hair Tuck!)
     if (this.kissAnimTimer > 0) {
       this.kissAnimTimer = Math.max(0, this.kissAnimTimer - dt);
     }
     if (this.girlfriendSeated && isDriving) {
       if (this.kissAnimTimer > 0) {
-        this.makeupActiveTimer = 0;
-      } else if (this.makeupActiveTimer > 0) {
-        this.makeupActiveTimer = Math.max(0, this.makeupActiveTimer - dt);
+        this.gfActivity = 'idle';
+        this.gfActivityTimer = 0;
+      } else if (this.gfActivityTimer > 0) {
+        this.gfActivityTimer = Math.max(0, this.gfActivityTimer - dt);
+        if (this.gfActivityTimer <= 0) {
+          this.gfActivity = 'idle';
+        }
       } else {
-        this.makeupCycleTimer -= dt;
-        if (this.makeupCycleTimer <= 0) {
-          this.makeupActiveTimer = 7.2; // 7.2s natural lipstick touch-up in compact mirror!
-          this.makeupCycleTimer = 22 + Math.random() * 14;
+        this.gfNextActivityTimer -= dt;
+        if (this.gfNextActivityTimer <= 0) {
+          const r = Math.random();
+          if (r < 0.42) {
+            this.gfActivity = 'snack';
+            this.gfActivityTimer = 8.4;
+            this.gfLastStartedActivity = 'snack';
+          } else if (r < 0.80) {
+            this.gfActivity = 'makeup';
+            this.gfActivityTimer = 7.6;
+            this.gfLastStartedActivity = 'makeup';
+          } else {
+            this.gfActivity = 'hair_tuck';
+            this.gfActivityTimer = 3.4;
+          }
+          this.gfNextActivityTimer = 14 + Math.random() * 11;
         }
       }
-      const targetMakeup = this.makeupActiveTimer > 0 && this.kissAnimTimer <= 0 ? 1 : 0;
-      this.makeupBlend = THREE.MathUtils.lerp(this.makeupBlend, targetMakeup, Math.min(1, dt * 4.5));
+      const targetAct = this.gfActivity !== 'idle' && this.kissAnimTimer <= 0 ? 1 : 0;
+      this.gfActivityBlend = THREE.MathUtils.lerp(this.gfActivityBlend, targetAct, Math.min(1, dt * 5.0));
     } else {
-      this.makeupBlend = 0;
+      this.gfActivityBlend = 0;
+      this.gfActivity = 'idle';
     }
 
     // Update Cockpit Steering Wheel, Garland, Ornaments, Shifter, 2-Bone IK Hands & Footwell Pedals in EXACT order!
@@ -1797,47 +1827,92 @@ export class VehicleController {
             );
             gf.bodyPivot.position.y = Math.sin(tNow * 2.1) * 0.006 + kissW * 0.012;
 
-            // Realistic Putting-On-Lipstick & Compact Mirror Animation (anatomically verified FK!)
-            const mk = this.makeupBlend * (1 - kissW);
-            const showProps = mk > 0.25;
-            gf.compactMirror.visible = showProps;
-            gf.lipstickProp.visible = showProps;
-            const glide = Math.sin(tNow * 4.6) * 0.065;
-            const dab = Math.sin(tNow * 2.3) * 0.04;
+            // Exact 2-Bone Analytical IK Life Animations:
+            //  - 'makeup': Lipstick tip glides MILLIMETER-EXACT across her lips (0, 0.507, 0.122) while looking into mirror!
+            //  - 'snack': Left hand holds crispy snack bag on lap, Right hand dips in -> lifts chip directly into mouth + chews!
+            //  - 'hair_tuck': Natural gentle hair-behind-ear gesture!
+            //  - 'idle': Relaxed natural hands resting on lap!
+            const actW = this.gfActivityBlend * (1 - kissW);
+            const showMakeup = this.gfActivity === 'makeup' && actW > 0.22;
+            const showSnack = this.gfActivity === 'snack' && actW > 0.22;
+            gf.compactMirror.visible = showMakeup;
+            gf.lipstickProp.visible = showMakeup;
+            gf.snackBag.visible = showSnack;
 
-            // Left arm raises open compact mirror cleanly in front of her eyes (x≈0.06, y≈0.50, z≈0.26)
-            gf.leftArm.rotation.set(
-              THREE.MathUtils.lerp(-0.52, -0.68, mk),
-              0,
-              THREE.MathUtils.lerp(-0.12, -0.26, mk)
-            );
-            gf.leftForearm.rotation.set(
-              THREE.MathUtils.lerp(-0.58, -1.92, mk),
-              0,
-              THREE.MathUtils.lerp(0.18, -0.22, mk)
-            );
-            // Right arm raises gold lipstick right to her lips (x≈0, y≈0.51, z≈0.15) with gentle left-right glide!
-            gf.rightArm.rotation.set(
-              THREE.MathUtils.lerp(-0.52, -0.74 + dab, mk),
-              0,
-              THREE.MathUtils.lerp(0.12, 0.34 + glide * 0.5, mk)
-            );
-            gf.rightForearm.rotation.set(
-              THREE.MathUtils.lerp(-0.58, -2.02 - dab * 0.5, mk),
-              0,
-              THREE.MathUtils.lerp(-0.18, 0.36 + glide, mk)
-            );
+            // Default relaxed lap hand targets in bodyPivot local space
+            let lx = 0.11;
+            let ly = 0.08;
+            let lz = 0.19;
+            let rx = -0.11;
+            let ry = 0.08;
+            let rz = 0.19;
+            let headYawTarget = -0.45 + Math.sin(tNow * 0.55) * 0.34;
+            let headPitchTarget = Math.sin(tNow * 1.7) * 0.035;
+            let chipVisible = false;
 
-            // Head pose: looks gently into mirror during lipstick, glances warmly at driver while idle, leans in for kiss!
-            const glanceDriver = -0.52 + Math.sin(tNow * 0.65) * 0.24;
-            const idlePitch = Math.sin(tNow * 1.9) * 0.035;
-            const mkYaw = 0.14 + Math.sin(tNow * 2.2) * 0.07;
-            const mkPitch = 0.06;
-            const baseYaw = THREE.MathUtils.lerp(glanceDriver, mkYaw, mk);
-            const basePitch = THREE.MathUtils.lerp(idlePitch, mkPitch, mk);
+            if (this.gfActivity === 'makeup') {
+              // Left hand holds open compact mirror cleanly in front of her eyes
+              lx = THREE.MathUtils.lerp(lx, 0.095, actW);
+              ly = THREE.MathUtils.lerp(ly, 0.50, actW);
+              lz = THREE.MathUtils.lerp(lz, 0.255, actW);
+              // Right hand glides lipstick tip EXACTLY across her lips (0.00, 0.507, 0.120)!
+              const lipSweep = Math.sin(tNow * 4.8) * 0.022;
+              const lipDab = Math.abs(Math.sin(tNow * 2.4)) * 0.006;
+              rx = THREE.MathUtils.lerp(rx, lipSweep, actW);
+              ry = THREE.MathUtils.lerp(ry, 0.507 - lipDab, actW);
+              rz = THREE.MathUtils.lerp(rz, 0.124, actW);
+              headYawTarget = THREE.MathUtils.lerp(headYawTarget, 0.18 + Math.sin(tNow * 1.8) * 0.04, actW);
+              headPitchTarget = THREE.MathUtils.lerp(headPitchTarget, 0.04, actW);
+            } else if (this.gfActivity === 'snack') {
+              // Left hand holds Thai snack bag comfortably on lap
+              lx = THREE.MathUtils.lerp(lx, 0.075, actW);
+              ly = THREE.MathUtils.lerp(ly, 0.21, actW);
+              lz = THREE.MathUtils.lerp(lz, 0.215, actW);
+              // Cyclic eating motion (2.8s per bite: dip bag -> lift chip to exact mouth -> chew -> dip!)
+              const bitePhase = (tNow * 0.38) % 1.0;
+              if (bitePhase < 0.28) {
+                // Dip fingers into snack bag
+                const u = bitePhase / 0.28;
+                rx = THREE.MathUtils.lerp(rx, 0.055, actW);
+                ry = THREE.MathUtils.lerp(ry, 0.24 + Math.sin(u * Math.PI) * 0.03, actW);
+                rz = THREE.MathUtils.lerp(rz, 0.215, actW);
+                chipVisible = u > 0.55;
+              } else if (bitePhase < 0.58) {
+                // Lift golden chip smoothly straight to her exact mouth (0, 0.506, 0.128)!
+                const u = (bitePhase - 0.28) / 0.30;
+                const sm = u * u * (3 - 2 * u);
+                rx = THREE.MathUtils.lerp(rx, THREE.MathUtils.lerp(0.055, -0.005, sm), actW);
+                ry = THREE.MathUtils.lerp(ry, THREE.MathUtils.lerp(0.26, 0.506, sm), actW);
+                rz = THREE.MathUtils.lerp(rz, THREE.MathUtils.lerp(0.215, 0.130, sm), actW);
+                chipVisible = sm < 0.92;
+              } else {
+                // Relax hand toward bag while chewing happily with subtle rhythmic head bob!
+                const u = (bitePhase - 0.58) / 0.42;
+                const sm = Math.min(1, u * 1.4);
+                rx = THREE.MathUtils.lerp(rx, THREE.MathUtils.lerp(-0.005, 0.03, sm), actW);
+                ry = THREE.MathUtils.lerp(ry, THREE.MathUtils.lerp(0.506, 0.24, sm), actW);
+                rz = THREE.MathUtils.lerp(rz, THREE.MathUtils.lerp(0.130, 0.21, sm), actW);
+                headPitchTarget = THREE.MathUtils.lerp(headPitchTarget, Math.sin(tNow * 14.0) * 0.032, actW);
+                chipVisible = false;
+              }
+              headYawTarget = THREE.MathUtils.lerp(headYawTarget, -0.28 + Math.sin(tNow * 0.9) * 0.12, actW);
+            } else if (this.gfActivity === 'hair_tuck') {
+              // Gentle natural hand tucking hair behind right ear while looking warmly at driver!
+              rx = THREE.MathUtils.lerp(rx, -0.125, actW);
+              ry = THREE.MathUtils.lerp(ry, 0.545 + Math.sin(tNow * 3.5) * 0.014, actW);
+              rz = THREE.MathUtils.lerp(rz, 0.025, actW);
+              headYawTarget = THREE.MathUtils.lerp(headYawTarget, -0.58, actW);
+            }
+
+            gf.snackChip.visible = showSnack && chipVisible;
+            this.gfTargetL.set(lx, ly, lz);
+            this.gfTargetR.set(rx, ry, rz);
+            solveGirlfriendArmIK(gf.leftArm, gf.leftForearm, this.gfTargetL, this.gfPoleL);
+            solveGirlfriendArmIK(gf.rightArm, gf.rightForearm, this.gfTargetR, this.gfPoleR);
+
             gf.headPivot.rotation.set(
-              THREE.MathUtils.lerp(basePitch, -0.08, kissW),
-              THREE.MathUtils.lerp(baseYaw, -1.08, kissW),
+              THREE.MathUtils.lerp(headPitchTarget, -0.08, kissW),
+              THREE.MathUtils.lerp(headYawTarget, -1.08, kissW),
               THREE.MathUtils.lerp(Math.sin(tNow * 1.2) * 0.055 + swayZ * 0.5, -0.10, kissW)
             );
           }
