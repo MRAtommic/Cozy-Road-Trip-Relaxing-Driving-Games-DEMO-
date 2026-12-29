@@ -546,64 +546,103 @@ export class StoryPortrait3D {
     lowerJawPivot.add(lowerLip, chin);
     head.add(lowerJawPivot);
 
-    // 5. Hairstyles, Caps, Glasses & Mustache per Character!
+    // 5. Properly Positioned Hairstyles, Caps, Glasses & Mustache (tilted BACK so hairline stays strictly ABOVE y=+0.085 -> ZERO hair blocking eyebrows/eyes!)
     if (app.hairStyle === 'tousled') {
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.152, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
-      dome.position.set(0, 0.016, -0.006);
+      // Back-tilted hair cap: exposes entire forehead, eyebrows (+0.058) & eyes (+0.022) cleanly while covering crown & back of head!
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.150, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.45),
+        hairMat
+      );
+      dome.position.set(0, 0.026, -0.018);
+      dome.rotation.x = -0.36;
       head.add(dome);
+      // Soft side temples cleanly behind ears
+      for (const side of [-1, 1]) {
+        const temple = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.065, 4, 8), hairMat);
+        temple.position.set(side * 0.128, 0.068, -0.015);
+        temple.rotation.z = side * -0.18;
+        head.add(temple);
+      }
+      // Subtle swept-up stylish front quiff strictly high on the forehead (y=+0.125..+0.155 -> ZERO eye overlap!)
       for (let i = -2; i <= 2; i++) {
-        const tuft = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.048, 4, 6), hairMat);
-        tuft.position.set(i * 0.036, 0.118 - Math.abs(i) * 0.012, 0.088 - Math.abs(i) * 0.015);
-        tuft.rotation.set(0.55, 0, -i * 0.22);
+        const tuft = new THREE.Mesh(new THREE.CapsuleGeometry(0.020, 0.036, 4, 6), hairMat);
+        tuft.position.set(i * 0.030, 0.136 - Math.abs(i) * 0.008, 0.058 - Math.abs(i) * 0.014);
+        tuft.rotation.set(-0.28, 0, -i * 0.18);
         head.add(tuft);
       }
     } else if (app.hairStyle === 'bun') {
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.152, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
-      dome.position.set(0, 0.014, -0.008);
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.150, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.46),
+        hairMat
+      );
+      dome.position.set(0, 0.028, -0.018);
+      dome.rotation.x = -0.34;
       head.add(dome);
-      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.064, 14, 12), hairMat);
-      bun.position.set(0, 0.145, -0.075);
+      // Neat high hair bun on back-top of head
+      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.062, 14, 12), hairMat);
+      bun.position.set(0, 0.152, -0.088);
       head.add(bun);
+      // Graceful side-parted framing locks strictly along the cheeks/ears (x = ±0.128, never over eyes!)
       for (const side of [-1, 1]) {
-        const strand = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.11, 4, 8), hairMat);
-        strand.position.set(side * 0.115, 0.02, 0.055);
-        strand.rotation.z = side * 0.18;
+        const strand = new THREE.Mesh(new THREE.CapsuleGeometry(0.020, 0.10, 4, 8), hairMat);
+        strand.position.set(side * 0.126, 0.024, 0.015);
+        strand.rotation.z = side * 0.14;
         head.add(strand);
       }
     } else if (app.hairStyle === 'cap') {
       const capMat = new THREE.MeshStandardMaterial({ color: app.hatColor ?? '#23476b', roughness: 0.68 });
-      const hairBase = new THREE.Mesh(new THREE.SphereGeometry(0.148, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), hairMat);
-      hairBase.position.set(0, 0.01, -0.008);
-      head.add(hairBase);
-      const capCrown = new THREE.Mesh(new THREE.SphereGeometry(0.156, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.48), capMat);
-      capCrown.position.set(0, 0.035, 0);
+      const hairBack = new THREE.Mesh(
+        new THREE.SphereGeometry(0.146, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.44),
+        hairMat
+      );
+      hairBack.position.set(0, 0.022, -0.022);
+      hairBack.rotation.x = -0.42;
+      head.add(hairBack);
+      // Casual street cap tilted slightly BACK so brim sits cleanly ABOVE eyebrows (y=+0.098)!
+      const capCrown = new THREE.Mesh(
+        new THREE.SphereGeometry(0.152, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.44),
+        capMat
+      );
+      capCrown.position.set(0, 0.056, -0.012);
+      capCrown.rotation.x = -0.22;
       head.add(capCrown);
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.155, 0.014, 16, 1, false, -0.85, 1.7), capMat);
-      brim.position.set(0, 0.048, 0.072);
-      brim.rotation.x = 0.16;
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.150, 0.012, 16, 1, false, -0.82, 1.64), capMat);
+      brim.position.set(0, 0.098, 0.058);
+      brim.rotation.x = -0.14;
       head.add(brim);
     } else if (app.hairStyle === 'police_cap') {
       const capMat = new THREE.MeshStandardMaterial({ color: app.hatColor ?? '#524739', roughness: 0.55 });
       const visorMat = new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.25 });
       const goldMat = new THREE.MeshStandardMaterial({ color: 0xebb842, metalness: 0.8, roughness: 0.25 });
-      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.158, 0.138, 0.095, 18), capMat);
-      crown.position.set(0, 0.128, -0.005);
+      const hairBack = new THREE.Mesh(
+        new THREE.SphereGeometry(0.145, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.42),
+        hairMat
+      );
+      hairBack.position.set(0, 0.024, -0.020);
+      hairBack.rotation.x = -0.45;
+      head.add(hairBack);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.154, 0.136, 0.088, 18), capMat);
+      crown.position.set(0, 0.142, -0.006);
       head.add(crown);
-      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.012, 0.095), visorMat);
-      visor.position.set(0, 0.078, 0.115);
-      visor.rotation.x = 0.22;
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.168, 0.012, 0.085), visorMat);
+      visor.position.set(0, 0.098, 0.108);
+      visor.rotation.x = 0.08;
       head.add(visor);
-      const emblem = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), goldMat);
-      emblem.position.set(0, 0.122, 0.145);
+      const emblem = new THREE.Mesh(new THREE.SphereGeometry(0.020, 8, 8), goldMat);
+      emblem.position.set(0, 0.138, 0.142);
       head.add(emblem);
     } else if (app.hairStyle === 'bandana') {
       const bandMat = new THREE.MeshStandardMaterial({ color: app.hatColor ?? '#b83c2b', roughness: 0.78 });
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.152, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
-      dome.position.set(0, 0.015, -0.008);
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.149, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.45),
+        hairMat
+      );
+      dome.position.set(0, 0.028, -0.018);
+      dome.rotation.x = -0.36;
       head.add(dome);
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.146, 0.018, 8, 22), bandMat);
-      band.rotation.x = Math.PI / 2 - 0.18;
-      band.position.set(0, 0.068, 0.0);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.138, 0.015, 8, 22), bandMat);
+      band.rotation.x = Math.PI / 2 - 0.34;
+      band.position.set(0, 0.092, -0.008);
       head.add(band);
     }
 

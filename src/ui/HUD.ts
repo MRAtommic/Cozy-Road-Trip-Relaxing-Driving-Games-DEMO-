@@ -282,9 +282,8 @@ export class GameHUD {
   private chipHazard!: HTMLButtonElement;
   private cinematicRestoreBtn!: HTMLButtonElement;
 
-  // Voiced Opening Story + Live 3D Talking Character Portraits (Opening Cutscene & In-Game Dialogue!)
-  private storyPortrait = new StoryPortrait3D(196, 220);
-  private dlgPortrait = new StoryPortrait3D(84, 96);
+  // Lazy-created shared 3D Talking Character Portrait (uses only 1 WebGL context on demand -> zero boot overhead!)
+  private portrait3D: StoryPortrait3D | null = null;
   private storyScrimEl!: HTMLElement;
   private storyPortraitHost!: HTMLElement;
   private storyPhoneBadgeEl!: HTMLElement;
@@ -1210,7 +1209,7 @@ export class GameHUD {
     this.storyNextBtn = document.getElementById('btn-story-next') as HTMLButtonElement;
 
     document.getElementById('btn-story-replay')!.addEventListener('click', () => {
-      this.storyPortrait.replayVoice();
+      this.portrait3D?.replayVoice();
     });
     document.getElementById('btn-story-skip')!.addEventListener('click', () => {
       this.finishOpeningStory();
@@ -1540,17 +1539,9 @@ export class GameHUD {
     });
 
     document.getElementById('btn-start')!.addEventListener('click', () => {
-      let seenStory = false;
-      try {
-        seenStory = localStorage.getItem('roadtrip_story_seen_v1') === '1';
-      } catch {
-        // ignore
-      }
-      if (!seenStory) {
-        this.openOpeningStory(true);
-      } else {
-        this.onStartGame();
-      }
+      // Always launch the voiced 5-scene Opening Road-Trip Story Cutscene (with instant 1-click "ข้ามบทนำ" button!)
+      this.titleEl.classList.add('hidden');
+      this.openOpeningStory(true);
     });
     this.pointerHintEl.addEventListener('click', () => {
       this.onResumePointer();
@@ -2480,20 +2471,23 @@ export class GameHUD {
             : s.activeDialogue.name.includes('เมย์')
             ? 'may'
             : 'vendor');
-        this.dlgPortrait.attachAndPlay(
-          this.dlgPortraitHost,
-          spk,
-          s.activeDialogue.audioUrl ?? null,
-          s.settings.muted,
-          spk === 'police' ? 'serious' : 'warm',
-          false,
-          false
-        );
+        if (!this.storyActive) {
+          const p3d = this.ensurePortrait3D(84, 96);
+          p3d.attachAndPlay(
+            this.dlgPortraitHost,
+            spk,
+            s.activeDialogue.audioUrl ?? null,
+            s.settings.muted,
+            spk === 'police' ? 'serious' : 'warm',
+            false,
+            false
+          );
+        }
       }
     } else {
       if (this.lastDialogueSig) {
         this.lastDialogueSig = '';
-        this.dlgPortrait.stop();
+        if (!this.storyActive) this.portrait3D?.stop();
       }
       this.dialogueEl.classList.add('hidden');
     }
@@ -2652,6 +2646,15 @@ export class GameHUD {
     }
   }
 
+  private ensurePortrait3D(w: number, h: number): StoryPortrait3D {
+    if (!this.portrait3D) {
+      this.portrait3D = new StoryPortrait3D(w, h);
+    } else {
+      this.portrait3D.setSize(w, h);
+    }
+    return this.portrait3D;
+  }
+
   public openOpeningStory(startGameAfter: boolean): void {
     this.storyStepIdx = 0;
     this.storyActive = true;
@@ -2682,7 +2685,8 @@ export class GameHUD {
     ).join('');
 
     const muted = gameStore.getState().settings.muted;
-    this.storyPortrait.attachAndPlay(
+    const p3d = this.ensurePortrait3D(196, 220);
+    p3d.attachAndPlay(
       this.storyPortraitHost,
       sc.speakerId,
       sc.audioUrl,
@@ -2696,16 +2700,13 @@ export class GameHUD {
   private finishOpeningStory(): void {
     if (!this.storyActive) return;
     this.storyActive = false;
-    this.storyPortrait.stop();
+    this.portrait3D?.stop();
     this.storyScrimEl.classList.add('hidden');
-    try {
-      localStorage.setItem('roadtrip_story_seen_v1', '1');
-    } catch {
-      // ignore
-    }
     if (this.storyPendingStart) {
       this.storyPendingStart = false;
       this.onStartGame();
+    } else {
+      this.titleEl.classList.remove('hidden');
     }
   }
 
