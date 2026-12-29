@@ -978,10 +978,15 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   dashBolster.position.set(0.26, -0.295, 0.432);
   group.add(dashBolster);
 
-  // Lower curved dashboard knee bolster & rounded glovebox door on passenger side
-  const dashLower = new THREE.Mesh(createRoundedMirrorHousing(1.68, 0.28, 0.30, 0.04), dashMat);
-  dashLower.position.set(0.26, -0.54, 0.67);
-  group.add(dashLower);
+  // Lower dashboard knee bolster strictly on PASSENGER side (x = +0.34..+1.10) + slim upper under-column shroud
+  // so the DRIVER FOOTWELL (x = -0.52..+0.26, y = -0.44..-0.74) is 100% WIDE OPEN and all 3 pedals are clearly visible!
+  const dashLowerPass = new THREE.Mesh(createRoundedMirrorHousing(0.76, 0.26, 0.30, 0.04), dashMat);
+  dashLowerPass.position.set(0.72, -0.54, 0.67);
+  group.add(dashLowerPass);
+
+  const driverKneeTrim = new THREE.Mesh(createRoundedMirrorHousing(0.74, 0.075, 0.18, 0.025), dashMat);
+  driverKneeTrim.position.set(-0.14, -0.415, 0.56);
+  group.add(driverKneeTrim);
 
   const gloveboxTrim = new THREE.Mesh(createRoundedMirrorHousing(0.48, 0.17, 0.022, 0.028), trimMat);
   gloveboxTrim.position.set(0.76, -0.50, 0.514);
@@ -1509,74 +1514,126 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   group.add(gearStickPivot);
 
   // =========================================================
-  // 2b. REAL 3D FOOTWELL PEDALS (CLUTCH / BRAKE / GAS) + ANIMATED DRIVER FEET PRESSING THEM!
+  // 2b. REAL 3D OPEN-FOOTWELL PEDALS (CLUTCH / BRAKE / GAS) + ANIMATED DRIVER FEET PRESSING THEM!
+  // Positioned cleanly in unobstructed driver sightline beneath the steering wheel (z = 0.49..0.58, y = -0.46..-0.73)!
   // =========================================================
   const pedalBox = new THREE.Group();
-  const metalPedalMat = new THREE.MeshStandardMaterial({ color: 0xbac2ca, metalness: 0.8, roughness: 0.28 });
+  const metalPedalMat = new THREE.MeshStandardMaterial({
+    color: 0xd8dee6,
+    metalness: 0.72,
+    roughness: 0.26,
+    emissive: 0x242a32,
+    emissiveIntensity: 0.35,
+  });
+  const stalkSteelMat = new THREE.MeshStandardMaterial({ color: 0x9aa4b0, metalness: 0.85, roughness: 0.3 });
   const rubberPadMat = new THREE.MeshStandardMaterial({ color: 0x181b20, roughness: 0.92 });
-  const jeansMat = new THREE.MeshStandardMaterial({ color: 0x263445, roughness: 0.86 });
-  const shoeMat = new THREE.MeshStandardMaterial({ color: 0xd9d2c5, roughness: 0.72 });
-  const soleMat = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.9 });
+  const brakeAccentMat = new THREE.MeshStandardMaterial({
+    color: 0xc93b2b,
+    roughness: 0.42,
+    emissive: 0x4a120c,
+    emissiveIntensity: 0.35,
+  });
+  const floorMatTexMat = new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.94 });
+  const jeansMat = new THREE.MeshStandardMaterial({ color: 0x2a3b4e, roughness: 0.86 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0xe8e0d2, roughness: 0.68 });
+  const soleMat = new THREE.MeshStandardMaterial({ color: 0x24282e, roughness: 0.9 });
 
-  const makePedal = (px: number, padW: number, padH: number, isGas = false): THREE.Group => {
+  // Sculpted Driver Floor Mat with Raised Heel Pad & Subtle Warm Amber Footwell Courtesy Light Strip!
+  const driverFloorMat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.012, 0.42), floorMatTexMat);
+  driverFloorMat.position.set(0.0, -0.734, 0.46);
+  pedalBox.add(driverFloorMat);
+
+  const footwellLedStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(0.32, 0.008, 0.014),
+    new THREE.MeshBasicMaterial({ color: 0xffd28a })
+  );
+  footwellLedStrip.position.set(0.0, -0.455, 0.49);
+  pedalBox.add(footwellLedStrip);
+
+  const footwellLight = new THREE.PointLight(0xffdfb0, 1.35, 0.95, 1.8);
+  footwellLight.position.set(0.0, -0.48, 0.46);
+  pedalBox.add(footwellLight);
+
+  const makePedal = (
+    px: number,
+    pz: number,
+    padW: number,
+    padH: number,
+    kind: 'gas' | 'brake' | 'clutch'
+  ): THREE.Group => {
     const piv = new THREE.Group();
-    piv.position.set(px, -0.50, 0.70);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.16, 0.016), metalPedalMat);
-    arm.position.set(0, -0.075, -0.015);
-    arm.rotation.x = 0.25;
-    const plate = new THREE.Mesh(
+    piv.position.set(px, -0.44, pz + 0.045);
+
+    const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.18, 0.016), stalkSteelMat);
+    stalk.position.set(0, -0.09, -0.018);
+    stalk.rotation.x = 0.22;
+    piv.add(stalk);
+
+    // Bright Brushed Alloy Sport Pedal Plate (high-contrast against dark footwell so ALWAYS easy to spot!)
+    const backing = new THREE.Mesh(
       new THREE.BoxGeometry(padW, padH, 0.012),
-      isGas ? metalPedalMat : rubberPadMat
+      metalPedalMat
     );
-    plate.position.set(0, -0.155, -0.045);
-    plate.rotation.x = -0.35;
-    piv.add(arm, plate);
-    // Horizontal rubber grip ribs on sport metal gas pedal!
-    if (isGas) {
-      for (const ry of [-0.035, 0, 0.035]) {
-        const rib = new THREE.Mesh(new THREE.BoxGeometry(padW * 0.8, 0.012, 0.016), rubberPadMat);
-        rib.position.set(0, -0.155 + ry, -0.047);
-        rib.rotation.x = -0.35;
-        piv.add(rib);
-      }
+    backing.position.set(0, -0.175, -0.045);
+    backing.rotation.x = -0.34;
+    piv.add(backing);
+
+    // Subtle colored top lip on Brake (terracotta-red) & rubber anti-slip grip ribs on all 3 pedals!
+    if (kind === 'brake') {
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(padW + 0.004, 0.012, 0.016), brakeAccentMat);
+      topBar.position.set(0, -0.175 + padH * 0.42, -0.048);
+      topBar.rotation.x = -0.34;
+      piv.add(topBar);
+    }
+
+    const ribCount = kind === 'gas' ? 4 : 3;
+    for (let i = 0; i < ribCount; i++) {
+      const frac = i / (ribCount - 1) - 0.5;
+      const rib = new THREE.Mesh(
+        new THREE.BoxGeometry(padW * 0.78, 0.011, 0.015),
+        rubberPadMat
+      );
+      rib.position.set(0, -0.175 + frac * (padH * 0.62), -0.049);
+      rib.rotation.x = -0.34;
+      piv.add(rib);
     }
     return piv;
   };
 
-  // RHD Thai Footwell layout (+X left, -X right): Clutch (+0.115), Brake (0.00), Gas (-0.115)!
-  const clutchPivot = makePedal(0.115, 0.056, 0.072, false);
-  const brakePivot = makePedal(0.0, 0.074, 0.068, false);
-  const gasPivot = makePedal(-0.115, 0.050, 0.115, true);
+  // RHD Thai Footwell Layout (+X left, -X right): Clutch (+0.132), Brake (0.00, wide), Gas (-0.128, tall vertical sport pedal!)
+  const clutchPivot = makePedal(0.132, 0.525, 0.060, 0.080, 'clutch');
+  const brakePivot = makePedal(0.0, 0.515, 0.090, 0.076, 'brake');
+  const gasPivot = makePedal(-0.128, 0.540, 0.054, 0.132, 'gas');
   pedalBox.add(clutchPivot, brakePivot, gasPivot);
 
-  // Subtle footwell floor courtesy glow so pedals & feet are clearly visible!
+  // Subtle footwell floor glow ring beneath pedals
   const footGlow = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.42, 0.22),
-    new THREE.MeshBasicMaterial({ color: 0xffc987, transparent: true, opacity: 0.16, side: THREE.DoubleSide })
+    new THREE.PlaneGeometry(0.42, 0.24),
+    new THREE.MeshBasicMaterial({ color: 0xffd18c, transparent: true, opacity: 0.12, side: THREE.DoubleSide })
   );
   footGlow.rotation.x = -Math.PI / 2;
-  footGlow.position.set(0, -0.71, 0.60);
+  footGlow.position.set(0, -0.724, 0.50);
   pedalBox.add(footGlow);
 
-  // Animated 3D Driver Lower Legs & Sneakers resting on the pedals!
+  // Animated 3D Driver Lower Legs & Sneakers resting cleanly on heel behind the pedals (so you see BOTH shoe & metal pedal!)
   const makeDriverFoot = (x: number): THREE.Group => {
     const fg = new THREE.Group();
-    fg.position.set(x, -0.70, 0.56);
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.056, 0.34, 10), jeansMat);
-    shin.position.set(0, 0.17, -0.14);
+    fg.position.set(x, -0.715, 0.425);
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.050, 0.34, 10), jeansMat);
+    shin.position.set(0, 0.16, -0.13);
     shin.rotation.x = 0.72;
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.052, 0.165), shoeMat);
-    shoe.position.set(0, 0.052, 0.045);
-    shoe.rotation.x = -0.58;
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.016, 0.17), soleMat);
-    sole.position.set(0, 0.036, 0.056);
-    sole.rotation.x = -0.58;
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.044, 0.155), shoeMat);
+    shoe.position.set(0, 0.048, 0.036);
+    shoe.rotation.x = -0.54;
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.014, 0.160), soleMat);
+    sole.position.set(0, 0.034, 0.046);
+    sole.rotation.x = -0.54;
     fg.add(shin, shoe, sole);
     return fg;
   };
 
-  const rightFootPivot = makeDriverFoot(-0.115);
-  const leftFootPivot = makeDriverFoot(0.155);
+  const rightFootPivot = makeDriverFoot(-0.128);
+  const leftFootPivot = makeDriverFoot(0.172);
   pedalBox.add(rightFootPivot, leftFootPivot);
   group.add(pedalBox);
 

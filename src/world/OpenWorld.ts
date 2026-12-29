@@ -168,9 +168,9 @@ function buildCurvedHighwayRibbon(mats: PBRMaterialSet): THREE.Group {
   dashes.instanceMatrix.needsUpdate = true;
   g.add(dashes);
 
-  // Instanced Mountain Guardrail Posts along Zone 3 mountain pass (Z = 600..1130)
+  // Instanced Mountain Guardrail Posts along Zone 3 mountain pass (stops cleanly before Concrete Tunnel Z=1040!)
   const postMatrices: THREE.Matrix4[] = [];
-  for (let z = 600; z <= 1130; z += 10) {
+  for (let z = 600; z <= 1025; z += 10) {
     const cx = getRoadCenterX(z);
     const cy = getRoadElevation(z);
     for (const side of [-1, 1]) {
@@ -848,9 +848,9 @@ export function buildOpenWorld(mats: PBRMaterialSet): OpenWorldResult {
     sublabel: 'ลุ้นเจอหอยสังข์ทอง ขายได้ +฿80–฿420!',
   });
 
-  // 6. FAST INSTANCED PINE FOREST & VALLEY TREES (Zero lag, replaces 913MB pine_tree_01!)
+  // 6. FAST INSTANCED PINE FOREST & VALLEY TREES (Zero lag, strictly clear of Concrete Tunnel Z=1015..1175!)
   const pines: Array<{ x: number; y: number; z: number; s: number }> = [];
-  for (let z = 240; z <= 1140; z += 28) {
+  for (let z = 240; z <= 1015; z += 28) {
     const rx = getRoadCenterX(z);
     for (const side of [-1, 1]) {
       if (z > 375 && z < 485 && side === 1) continue; // keep gas station forecourt clear

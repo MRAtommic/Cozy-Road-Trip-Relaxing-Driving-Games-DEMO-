@@ -508,7 +508,8 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
   const rockCount = isMobile ? 28 : 54;
   const rockInst = new THREE.InstancedMesh(rockGeoA, rockMat, rockCount);
   for (let i = 0; i < rockCount; i++) {
-    const z = 540 + ((i * 21.5) % 1140);
+    let z = 540 + ((i * 21.5) % 1140);
+    if (z >= 1015 && z <= 1175) z += 180; // keep concrete tunnel 100% clear of boulders!
     const side = i % 2 === 0 ? -1 : 1;
     const rx = getRoadCenterX(z);
     const off = 9.4 + ((i * 6.3) % 18);
@@ -568,7 +569,7 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
     emissiveIntensity: 0.35,
     roughness: 0.45,
   });
-  for (let z = 630; z <= 1110; z += 48) {
+  for (let z = 630; z <= 1020; z += 48) {
     const rx = getRoadCenterX(z);
     const ry = getRoadElevation(z);
     const side = z % 96 === 0 ? -1 : 1;
@@ -621,11 +622,11 @@ export function buildFoliageAndProceduralWorld(mats: PBRMaterialSet): WorldEnhan
   group.add(makeDistanceSign(700, ['↑ ดอยหมอกคาเฟ่      0.2 กม.', '↑ ปั๊มน้ำมันชุมชน #2   0.7 กม.', '↑ แหลมประภาคาร      0.9 กม.']));
   group.add(makeDistanceSign(1920, ['↑ หมู่บ้านชาวประมง    0.4 กม.', '↑ ปั๊มชายทะเล #3     0.8 กม.', '↑ แหลมชมตะวัน       1.2 กม.']));
 
-  // Continuous W-Beam Steel Mountain Guardrail Rails along Zone 3 S-Curves (Z = 600..1130)
+  // Continuous W-Beam Steel Mountain Guardrail Rails along Zone 3 S-Curves (stops cleanly before Tunnel Z=1040!)
   const wBeamMat = new THREE.MeshStandardMaterial({ color: 0x9aa2a8, metalness: 0.68, roughness: 0.42 });
   const railPtsL: THREE.Vector3[] = [];
   const railPtsR: THREE.Vector3[] = [];
-  for (let z = 600; z <= 1130; z += 10) {
+  for (let z = 600; z <= 1028; z += 10) {
     const rx = getRoadCenterX(z);
     const ry = getRoadElevation(z) + 0.68;
     railPtsL.push(new THREE.Vector3(rx - (ROAD_HALF_WIDTH + 0.56), ry, z));

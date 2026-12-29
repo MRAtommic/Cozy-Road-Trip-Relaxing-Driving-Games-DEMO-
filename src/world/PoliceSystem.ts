@@ -443,13 +443,13 @@ export class ThaiPoliceSystem {
     this.escapePct = 0;
     this.caughtTimer = 0;
 
-    // Spawn patrol car 42m behind from a realistic pull-out speed (12 m/s) so player always has a fair shot!
-    const spawnZ = Math.max(15, playerPos.z - 42);
+    // Spawn patrol car 52m behind from a relaxed pull-out speed (8 m/s) so player escapes smoothly!
+    const spawnZ = Math.max(15, playerPos.z - 52);
     const sx = getRoadCenterX(spawnZ);
     const sy = Math.max(0, getTerrainHeight(sx, spawnZ));
     this.chasePos.set(sx, sy, spawnZ);
     this.chaseYaw = 0;
-    this.chaseSpeed = 12;
+    this.chaseSpeed = 8;
     this.chaseCar.group.position.copy(this.chasePos);
     this.chaseCar.group.visible = true;
     cb.onChaseStart(reason);
@@ -613,9 +613,9 @@ export class ThaiPoliceSystem {
       const dz = playerPos.z - this.chasePos.z;
       const dist = Math.hypot(dx, dz);
 
-      // Fair, balanced pursuit speed (~77–84 km/h max) so EVERY player vehicle can genuinely outrun & escape!
-      const desiredSpeed = dist > 70 ? 23.5 : dist > 20 ? 21.2 : Math.max(7, (speedKmh / 3.6) * 0.88);
-      this.chaseSpeed = THREE.MathUtils.lerp(this.chaseSpeed, desiredSpeed, Math.min(1, dt * 1.35));
+      // Relaxed, fun chase speed (~55–61 km/h max) so ANY vehicle cruising smoothly escapes with ease!
+      const desiredSpeed = dist > 65 ? 17.0 : dist > 18 ? 15.2 : Math.max(6, (speedKmh / 3.6) * 0.82);
+      this.chaseSpeed = THREE.MathUtils.lerp(this.chaseSpeed, desiredSpeed, Math.min(1, dt * 1.1));
 
       // Steer smoothly toward player (blending slightly with highway centerline so patrol car stays realistic)
       const aimX = dist > 35 ? THREE.MathUtils.lerp(playerPos.x, getRoadCenterX(this.chasePos.z + 18), 0.35) : playerPos.x;
@@ -624,7 +624,7 @@ export class ThaiPoliceSystem {
       let diff = targetYaw - this.chaseYaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      this.chaseYaw += THREE.MathUtils.clamp(diff, -2.1 * dt, 2.1 * dt);
+      this.chaseYaw += THREE.MathUtils.clamp(diff, -2.0 * dt, 2.0 * dt);
 
       if (dist > 7.5) {
         this.chasePos.x += Math.sin(this.chaseYaw) * this.chaseSpeed * dt;
@@ -634,20 +634,20 @@ export class ThaiPoliceSystem {
       this.chaseCar.group.position.copy(this.chasePos);
       this.chaseCar.group.rotation.y = this.chaseYaw;
 
-      // Rewarding & achievable Escape Progress vs. Fair Caught Window!
-      if (dist > 125) {
+      // Fast, satisfying Escape Progress (~7–9s escape; instant escape > 85m!)
+      if (dist > 85) {
         this.escapePct = 100;
-      } else if (dist > 26) {
-        const gain = dist > 90 ? 26 : dist > 52 ? 16 : 9;
+      } else if (dist > 22) {
+        const gain = dist > 50 ? 28 : 16;
         this.escapePct = Math.min(100, this.escapePct + dt * gain);
-      } else if (dist < 18) {
-        this.escapePct = Math.max(0, this.escapePct - dt * 2.5);
+      } else if (dist < 12) {
+        this.escapePct = Math.max(0, this.escapePct - dt * 1.5);
       }
 
-      if (dist < 9.5 && speedKmh < 10) {
+      if (dist < 8.5 && speedKmh < 5) {
         this.caughtTimer += dt;
       } else {
-        this.caughtTimer = Math.max(0, this.caughtTimer - dt * 2.0);
+        this.caughtTimer = Math.max(0, this.caughtTimer - dt * 2.5);
       }
 
       if (this.escapePct >= 100) {
@@ -659,7 +659,7 @@ export class ThaiPoliceSystem {
         return;
       }
 
-      if (this.caughtTimer >= 3.8) {
+      if (this.caughtTimer >= 4.5) {
         const reason = this.chaseReason;
         this.chaseActive = false;
         this.chaseCar.group.visible = false;

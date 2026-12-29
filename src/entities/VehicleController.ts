@@ -69,7 +69,7 @@ export class VehicleController {
   private shiftJustEnded = false;
   private smoothRpm = 820;
 
-  // Scratch vectors for zero-GC 2-bone IK cockpit arm solver
+  // Scratch vectors & matrices for 100% pure cockpit-local, zero-GC 2-bone IK arm solver (ZERO world-space jitter!)
   private readonly ikUp = new THREE.Vector3(0, 1, 0);
   private readonly ikTargetL = new THREE.Vector3();
   private readonly ikTargetR = new THREE.Vector3();
@@ -77,7 +77,11 @@ export class VehicleController {
   private readonly ikDir = new THREE.Vector3();
   private readonly ikElbow = new THREE.Vector3();
   private readonly ikBend = new THREE.Vector3();
-  private readonly ikInvRig = new THREE.Matrix4();
+  private readonly ikHandFwd = new THREE.Vector3();
+  private readonly ikHandUp = new THREE.Vector3();
+  private readonly ikHandRight = new THREE.Vector3();
+  private readonly ikHandMat = new THREE.Matrix4();
+  private smoothSteerVis = 0;
 
   // Road-Trip Fun Extras: Cruise Control [G] & Hazard Lights [X]
   public cruiseActive = false;
@@ -722,6 +726,9 @@ export class VehicleController {
           obj.name === 'Chassis_Greenhouse' ||
           obj.name === 'Chassis_RoofCap' ||
           obj.name === 'Chassis_Roof' ||
+          obj.name === 'Chassis_Body' ||
+          obj.name === 'Chassis_Lower' ||
+          obj.name === 'Body_Lower' ||
           obj.name === 'Chassis_Body_FrontCab' ||
           obj.name === 'Chassis_CabBackLower' ||
           obj.name.startsWith('Trim_WinFrame')
@@ -1580,95 +1587,8 @@ export class VehicleController {
       this.shiftHandAnim = Math.min(1.0, this.shiftHandAnim + dt / 0.64);
     }
 
-    // Animate 3D Cockpit Gear Shifter Stick + FULL 2-BONE IK CONNECTED DRIVER ARMS!
-    if (this.cockpitRig && showCockpit) {
-      if (this.cockpitRig.gearStickPivot) {
-        // Throw the gear stick forward/backward RIGHT while the left hand is gripping the knob (0.24..0.68)!
-        const stickMoveActive = this.shiftHandAnim > 0.22 && this.shiftHandAnim < 0.72;
-        const restAngle = this.currentGear === -1 ? -0.26 : this.currentGear % 2 === 0 ? -0.18 : 0.20;
-        const targetStickX = stickMoveActive
-          ? restAngle + (this.shiftEngageKick >= 0 ? 0.18 : -0.18)
-          : restAngle;
-        this.cockpitRig.gearStickPivot.rotation.x = THREE.MathUtils.lerp(
-          this.cockpitRig.gearStickPivot.rotation.x,
-          targetStickX,
-          Math.min(1, dt * 16)
-        );
-      }
-
-      if (
-        this.cockpitRig.leftArmIK &&
-        this.cockpitRig.rightArmIK &&
-        this.cockpitRig.wheelGripLeft &&
-        this.cockpitRig.wheelGripRight &&
-        this.cockpitRig.gearKnobAnchor
-      ) {
-        this.cockpitRig.group.updateMatrixWorld(true);
-        this.ikInvRig.copy(this.cockpitRig.group.matrixWorld).invert();
-
-        // Exact cockpit-local positions of steering wheel 9-o'clock & 3-o'clock grips + gear knob!
-        this.cockpitRig.wheelGripRight.getWorldPosition(this.ikTargetR).applyMatrix4(this.ikInvRig);
-        this.cockpitRig.wheelGripLeft.getWorldPosition(this.ikTargetL).applyMatrix4(this.ikInvRig);
-        this.cockpitRig.gearKnobAnchor.getWorldPosition(this.ikKnobTmp).applyMatrix4(this.ikInvRig);
-
-        // Smooth 3-Phase Left-Hand Blend: Reach Down (0..0.28) -> Hold & Throw Stick (0.28..0.68) -> Return to Wheel (0.68..1.0)
-        let shiftBlend = 0;
-        if (this.shiftHandAnim < 0.28) {
-          shiftBlend = THREE.MathUtils.smoothstep(this.shiftHandAnim, 0.0, 0.28);
-        } else if (this.shiftHandAnim < 0.68) {
-          shiftBlend = 1.0;
-        } else if (this.shiftHandAnim < 1.0) {
-          shiftBlend = 1.0 - THREE.MathUtils.smoothstep(this.shiftHandAnim, 0.68, 1.0);
-        }
-
-        if (shiftBlend > 0.001) {
-          this.ikTargetL.lerp(this.ikKnobTmp, shiftBlend);
-          // Slight natural upward wrist arc while traveling between wheel and shifter!
-          this.ikTargetL.y += Math.sin(shiftBlend * Math.PI) * 0.032;
-        }
-
-        // Solve true continuous 2-Bone Analytical IK for BOTH Arms (zero disconnected stubs!)
-        this.solveAndApplyArmIK(this.cockpitRig.rightArmIK, this.ikTargetR, false, 0);
-        this.solveAndApplyArmIK(this.cockpitRig.leftArmIK, this.ikTargetL, true, shiftBlend);
-      }
-
-      // Live 3D Footwell Pedals & Animated Driver Feet pressing Gas / Brake / Clutch in Real Time!
-      if (this.cockpitRig.pedals) {
-        const pd = this.cockpitRig.pedals;
-        const targetGas = throttle > 0 ? throttle : this.cruiseActive ? 0.45 : 0;
-        const targetBrake = brakeInput > 0 ? brakeInput : 0;
-        const targetClutch = this.shiftTimer > 0 ? 1.0 : 0.0;
-
-        this.smoothGasPedal = THREE.MathUtils.lerp(this.smoothGasPedal, targetGas, Math.min(1, dt * 16));
-        this.smoothBrakePedal = THREE.MathUtils.lerp(this.smoothBrakePedal, targetBrake, Math.min(1, dt * 18));
-        this.smoothClutchPedal = THREE.MathUtils.lerp(this.smoothClutchPedal, targetClutch, Math.min(1, dt * 16));
-
-        // Physically swing hinged pedal arms forward (+X rotation pushes bottom pad away toward firewall!)
-        pd.gasPivot.rotation.x = this.smoothGasPedal * 0.42;
-        pd.brakePivot.rotation.x = this.smoothBrakePedal * 0.36;
-        pd.clutchPivot.rotation.x = this.smoothClutchPedal * 0.40;
-
-        // Right Driver Foot pivots cleanly between Gas (-0.115) and Brake (0.00) and presses ankle down!
-        const wantBrakePos = this.smoothBrakePedal > 0.08;
-        const targetFootX = wantBrakePos ? 0.0 : -0.115;
-        pd.rightFootPivot.position.x = THREE.MathUtils.lerp(
-          pd.rightFootPivot.position.x,
-          targetFootX,
-          Math.min(1, dt * 18)
-        );
-        const pressAmt = wantBrakePos ? this.smoothBrakePedal : this.smoothGasPedal;
-        pd.rightFootPivot.rotation.x = pressAmt * 0.34;
-
-        // Left Driver Foot moves from dead-pedal (+0.16) onto Clutch (+0.115) & depresses on gear shift!
-        const targetLeftX = this.smoothClutchPedal > 0.08 ? 0.115 : 0.165;
-        pd.leftFootPivot.position.x = THREE.MathUtils.lerp(
-          pd.leftFootPivot.position.x,
-          targetLeftX,
-          Math.min(1, dt * 16)
-        );
-        pd.leftFootPivot.rotation.x = this.smoothClutchPedal * 0.35;
-      }
-    }
+    // Update Cockpit Steering Wheel, Garland, Ornaments, Shifter, 2-Bone IK Hands & Footwell Pedals in EXACT order!
+    // CRITICAL: Steering wheel & shifter rotate FIRST, then 100% pure cockpit-local IK solves on the EXACT same frame (ZERO lag, ZERO shake!)
     if (this.cockpitRig) {
       this.cockpitRig.group.visible = showCockpit;
       if (showCockpit) {
@@ -1680,11 +1600,22 @@ export class VehicleController {
           const isDark = state.timeHours >= 18.2 || state.timeHours <= 6.0;
           this.cockpitRig.ambientStripMat.opacity = isDark ? 0.65 : 0.0;
         }
+
+        // Smooth visual steering wheel angle (eliminates micro-jitter from keyboard/touch steering taps!)
+        this.smoothSteerVis = THREE.MathUtils.lerp(
+          this.smoothSteerVis,
+          this.steerAngle,
+          Math.min(1, dt * 16)
+        );
+
         if (this.cockpitRig.isMoto) {
-          this.cockpitRig.steeringPivot.rotation.y = this.steerAngle * 0.65;
+          this.cockpitRig.steeringPivot.rotation.y = this.smoothSteerVis * 0.65;
         } else {
           // Looking along +Z: negative Z rotation turns top of wheel to +X (LEFT)!
-          this.cockpitRig.steeringPivot.rotation.z = -this.steerAngle * 2.85;
+          // Clamp ergonomic visual rim rotation to ±1.28 rad (~±73°) so wrists & elbows never over-twist!
+          const wheelRotZ = THREE.MathUtils.clamp(-this.smoothSteerVis * 2.45, -1.28, 1.28);
+          this.cockpitRig.steeringPivot.rotation.z = wheelRotZ;
+
           if (this.cockpitRig.garlandPivot) {
             const targetZ = THREE.MathUtils.clamp(-lateralG * 0.055, -0.72, 0.72);
             const targetX = THREE.MathUtils.clamp((longAccel / 16) * 0.36, -0.45, 0.45);
@@ -1695,6 +1626,88 @@ export class VehicleController {
             this.cockpitRig.garlandPivot.rotation.z = this.garlandSwingZ;
             this.cockpitRig.garlandPivot.rotation.x = this.garlandSwingX;
           }
+        }
+
+        // 1) Update Gear Shifter Pivot BEFORE IK so left hand locks onto the exact live knob position!
+        if (this.cockpitRig.gearStickPivot) {
+          const stickMoveActive = this.shiftHandAnim > 0.22 && this.shiftHandAnim < 0.72;
+          const restAngle = this.currentGear === -1 ? -0.26 : this.currentGear % 2 === 0 ? -0.18 : 0.20;
+          const targetStickX = stickMoveActive
+            ? restAngle + (this.shiftEngageKick >= 0 ? 0.18 : -0.18)
+            : restAngle;
+          this.cockpitRig.gearStickPivot.rotation.x = THREE.MathUtils.lerp(
+            this.cockpitRig.gearStickPivot.rotation.x,
+            targetStickX,
+            Math.min(1, dt * 16)
+          );
+        }
+
+        // 2) Solve 100% PURE COCKPIT-LOCAL 2-BONE IK (ZERO world-matrix roundtrip -> ZERO float32 shake at Z = 3400m!)
+        if (
+          this.cockpitRig.leftArmIK &&
+          this.cockpitRig.rightArmIK &&
+          this.cockpitRig.wheelGripLeft &&
+          this.cockpitRig.wheelGripRight &&
+          this.cockpitRig.gearKnobAnchor
+        ) {
+          this.getLocalPosInRig(this.cockpitRig.wheelGripRight, this.cockpitRig.group, this.ikTargetR);
+          this.getLocalPosInRig(this.cockpitRig.wheelGripLeft, this.cockpitRig.group, this.ikTargetL);
+          this.getLocalPosInRig(this.cockpitRig.gearKnobAnchor, this.cockpitRig.group, this.ikKnobTmp);
+
+          // Smooth 3-Phase Left-Hand Blend: Reach Down (0..0.28) -> Hold & Throw Stick (0.28..0.68) -> Return to Wheel (0.68..1.0)
+          let shiftBlend = 0;
+          if (this.shiftHandAnim < 0.28) {
+            shiftBlend = THREE.MathUtils.smoothstep(this.shiftHandAnim, 0.0, 0.28);
+          } else if (this.shiftHandAnim < 0.68) {
+            shiftBlend = 1.0;
+          } else if (this.shiftHandAnim < 1.0) {
+            shiftBlend = 1.0 - THREE.MathUtils.smoothstep(this.shiftHandAnim, 0.68, 1.0);
+          }
+
+          if (shiftBlend > 0.001) {
+            this.ikTargetL.lerp(this.ikKnobTmp, shiftBlend);
+            this.ikTargetL.y += Math.sin(shiftBlend * Math.PI) * 0.032;
+          }
+
+          this.solveAndApplyArmIK(this.cockpitRig.rightArmIK, this.ikTargetR, false, 0);
+          this.solveAndApplyArmIK(this.cockpitRig.leftArmIK, this.ikTargetL, true, shiftBlend);
+        }
+
+        // 3) Live 3D Footwell Pedals & Animated Driver Feet pressing Gas / Brake / Clutch in Real Time!
+        if (this.cockpitRig.pedals) {
+          const pd = this.cockpitRig.pedals;
+          const targetGas = throttle > 0 ? throttle : this.cruiseActive ? 0.45 : 0;
+          const targetBrake = brakeInput > 0 ? brakeInput : 0;
+          const targetClutch = this.shiftTimer > 0 ? 1.0 : 0.0;
+
+          this.smoothGasPedal = THREE.MathUtils.lerp(this.smoothGasPedal, targetGas, Math.min(1, dt * 16));
+          this.smoothBrakePedal = THREE.MathUtils.lerp(this.smoothBrakePedal, targetBrake, Math.min(1, dt * 18));
+          this.smoothClutchPedal = THREE.MathUtils.lerp(this.smoothClutchPedal, targetClutch, Math.min(1, dt * 16));
+
+          // Physically swing hinged pedal arms forward (+X rotation pushes bottom pad away toward firewall!)
+          pd.gasPivot.rotation.x = this.smoothGasPedal * 0.44;
+          pd.brakePivot.rotation.x = this.smoothBrakePedal * 0.38;
+          pd.clutchPivot.rotation.x = this.smoothClutchPedal * 0.42;
+
+          // Right Driver Foot pivots cleanly between Gas (-0.128) and Brake (0.00) and presses ankle down!
+          const wantBrakePos = this.smoothBrakePedal > 0.08;
+          const targetFootX = wantBrakePos ? 0.0 : -0.128;
+          pd.rightFootPivot.position.x = THREE.MathUtils.lerp(
+            pd.rightFootPivot.position.x,
+            targetFootX,
+            Math.min(1, dt * 18)
+          );
+          const pressAmt = wantBrakePos ? this.smoothBrakePedal : this.smoothGasPedal;
+          pd.rightFootPivot.rotation.x = pressAmt * 0.38;
+
+          // Left Driver Foot moves from dead-pedal (+0.172) onto Clutch (+0.132) & depresses on gear shift!
+          const targetLeftX = this.smoothClutchPedal > 0.08 ? 0.132 : 0.172;
+          pd.leftFootPivot.position.x = THREE.MathUtils.lerp(
+            pd.leftFootPivot.position.x,
+            targetLeftX,
+            Math.min(1, dt * 16)
+          );
+          pd.leftFootPivot.rotation.x = this.smoothClutchPedal * 0.38;
         }
       }
     }
@@ -1813,8 +1826,24 @@ export class VehicleController {
   }
 
   /**
-   * Zero-GC Analytical 2-Bone Arm Inverse Kinematics Solver:
-   * Connects Shoulder -> Upper Arm Sleeve -> Elbow Joint -> Forearm -> Wrist -> Articulated Hand seamlessly!
+   * Computes an object's exact position directly in `rig` local space by walking ONLY local parent matrices.
+   * Completely avoids world-space roundtrips -> ZERO float32 precision jitter even at Z = 3400m!
+   */
+  private getLocalPosInRig(obj: THREE.Object3D, rig: THREE.Object3D, out: THREE.Vector3): THREE.Vector3 {
+    out.copy(obj.position);
+    let cur = obj.parent;
+    while (cur && cur !== rig) {
+      cur.updateMatrix();
+      out.applyMatrix4(cur.matrix);
+      cur = cur.parent;
+    }
+    return out;
+  }
+
+  /**
+   * Zero-GC, 100% Pure Cockpit-Local Analytical 2-Bone Arm Inverse Kinematics Solver:
+   * Connects Shoulder -> Upper Arm Sleeve -> Elbow Joint -> Forearm -> Wrist -> Articulated Hand seamlessly
+   * with pure local-space orthonormal hand basis (NEVER calls world-space Object3D.lookAt -> ZERO hand twisting/shaking!).
    */
   private solveAndApplyArmIK(
     arm: DriverArmIK,
@@ -1828,7 +1857,7 @@ export class VehicleController {
 
     this.ikDir.copy(target).sub(s);
     const rawDist = this.ikDir.length();
-    const d = THREE.MathUtils.clamp(rawDist, 0.08, L1 + L2 - 0.006);
+    const d = THREE.MathUtils.clamp(rawDist, 0.08, L1 + L2 - 0.008);
     this.ikDir.normalize();
 
     // Law of cosines for exact elbow bend angle
@@ -1842,7 +1871,7 @@ export class VehicleController {
     if (this.ikBend.lengthSq() < 1e-5) this.ikBend.set(isLeft ? 1 : -1, -1, 0);
     this.ikBend.normalize();
 
-    // Exact 3D Elbow position
+    // Exact 3D Elbow position in cockpit-local space
     this.ikElbow.copy(s).addScaledVector(this.ikDir, a).addScaledVector(this.ikBend, h);
 
     // 1. Place & orient Upper Arm (Shoulder -> Elbow)
@@ -1858,15 +1887,28 @@ export class VehicleController {
     this.ikDir.copy(target).sub(this.ikElbow).normalize();
     arm.forearm.quaternion.setFromUnitVectors(this.ikUp, this.ikDir);
 
-    // 4. Place & orient Articulated Hand cleanly onto Wheel Rim OR Gear Knob!
+    // 4. Place & orient Articulated Hand with 100% PURE LOCAL-SPACE ORTHONORMAL BASIS (ZERO world-space lookAt!)
+    // In handGroup local space: +Z points from wrist to fingers, +Y points out the back of the hand.
     arm.handGroup.position.copy(target);
-    arm.handGroup.lookAt(
-      target.x + this.ikDir.x * 0.25,
-      target.y + this.ikDir.y * 0.25 - shiftBlend * 0.08,
-      target.z + this.ikDir.z * 0.25
-    );
-    // Natural palm roll: vertical grip on steering wheel, palm-down wrap on gear shifter knob!
-    arm.handGroup.rotateZ((isLeft ? -1 : 1) * THREE.MathUtils.lerp(0.62, 0.08, shiftBlend));
+    this.ikHandFwd.copy(this.ikDir);
+    this.ikHandFwd.y -= shiftBlend * 0.28; // slightly curl wrist down over gear shifter knob!
+    this.ikHandFwd.normalize();
+
+    // Back-of-hand reference vector: outward-and-up on steering rim, straight-up palm-down on gear knob!
+    const sideRoll = (isLeft ? 1 : -1) * THREE.MathUtils.lerp(0.68, 0.08, shiftBlend);
+    this.ikHandUp.set(sideRoll, 0.85, 0).normalize();
+
+    // Orthonormal right-handed basis: Right = Up x Fwd, OrthoUp = Fwd x Right
+    this.ikHandRight.crossVectors(this.ikHandUp, this.ikHandFwd);
+    if (this.ikHandRight.lengthSq() < 1e-5) {
+      this.ikHandRight.set(1, 0, 0);
+    } else {
+      this.ikHandRight.normalize();
+    }
+    this.ikHandUp.crossVectors(this.ikHandFwd, this.ikHandRight).normalize();
+
+    this.ikHandMat.makeBasis(this.ikHandRight, this.ikHandUp, this.ikHandFwd);
+    arm.handGroup.quaternion.setFromRotationMatrix(this.ikHandMat);
   }
 
   private updateCamera(
@@ -1882,8 +1924,8 @@ export class VehicleController {
     if (Math.abs(mouse.x) > 0.01 || Math.abs(mouse.y) > 0.01) {
       const sens = 0.0028;
       this.lookYaw -= mouse.x * sens;
-      // Allow glancing smoothly all the way down into the footwell (-0.82 rad) to watch your feet press Gas & Brake!
-      this.lookPitch = THREE.MathUtils.clamp(this.lookPitch - mouse.y * sens, -0.82, 0.58);
+      // Allow glancing smoothly all the way down into the open footwell (-1.18 rad / -68°) to clearly watch feet press Gas/Brake/Clutch!
+      this.lookPitch = THREE.MathUtils.clamp(this.lookPitch - mouse.y * sens, -1.18, 0.58);
       if (mode === 'hood') {
         // Inside cockpit: look left/right up to ±125° to check side mirrors & side windows!
         this.lookYaw = THREE.MathUtils.clamp(this.lookYaw, -2.18, 2.18);
