@@ -5027,3 +5027,49 @@ body,
 .life-overlay-sub {
   padding-bottom: max(18px, env(safe-area-inset-bottom)) !important;
 }
+
+/* ===== v92 Incoming Call Banner (Properly Hidden + Caller Identity + Top-Center Unblocked!) ===== */
+.rand-event-card {
+  position: fixed;
+  top: max(54px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 120;
+  width: min(390px, 94vw);
+  background: #f2ece0;
+  color: #1b1e22;
+  border: 2px solid #1e563b;
+  border-radius: 3px;
+  padding: 10px 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+  pointer-events: auto;
+}
+.rand-event-card.hidden {
+  display: none !important;
+}
+.rand-call-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rand-caller-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #1e563b;
+  color: #fff;
+  font-weight: 700;
+  font-size: 16px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.rand-call-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: #1e563b;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}

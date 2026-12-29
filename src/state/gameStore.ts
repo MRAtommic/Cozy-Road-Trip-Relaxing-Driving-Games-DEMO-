@@ -1383,7 +1383,7 @@ export interface GameState {
   windowOpen: boolean;
   engineOn: boolean;
   selfieMode: boolean;
-  randomEvent: { id: string; title: string; desc: string; reward: number } | null;
+  randomEvent: { id: string; caller: string; role: string; color: string; title: string; desc: string; reward: number } | null;
   festivalMode: FestivalMode;
   taxiRating: number;
   towMission: TowMissionState | null;
@@ -2696,13 +2696,13 @@ export const gameStore = createStore<GameState>((set, get) => ({
   },
   triggerRandomEvent: () => {
     const pool = [
-      { id: 'bas_tow', title: 'ไอ้บาสโทรมาด่วน!', desc: 'รถกระบะเสียอยู่ตีนดอยผาสน ช่วยขับมารับหน่อยได้ไหมเพื่อน (+฿650)', reward: 650 },
-      { id: 'may_market', title: 'พี่เมย์ชวนเดินงานวัด!', desc: 'ไปปาลูกโป่งหาของอร่อยกินกัน เดี๋ยวพี่เลี้ยงน้ำชา (+฿400)', reward: 400 },
-      { id: 'min_tea', title: 'น้องมินซื้อชาไทยมาฝาก!', desc: 'บอกว่าคิดถึงนะ ขับรถเหนื่อยไหม แวะมารับหน่อยสิ ♥', reward: 220 },
-      { id: 'durian_sale', title: 'โปรเด็ดทุเรียนหมอนทอง กม.0.4!', desc: 'ชาวสวนลดราคาสุดพิเศษ เหมาไปฝากแก๊งที่บ้าน (+฿320)', reward: 320 },
-      { id: 'lost_tourist', title: 'นักท่องเที่ยวขอให้ช่วยนำทาง!', desc: 'พาฝรั่งหลงทางไปสกายวอล์กกระจกใสผาเหนือ (+฿780)', reward: 780 },
-      { id: 'touge_challenge', title: 'นักซิ่งท้าประลองขึ้นเขายายเที่ยง!', desc: 'กดรับคำท้าซิ่งผ่านทุ่งกังหันลมชิงรางวัล (+฿1,200)', reward: 1200 },
-      { id: 'onsen_voucher', title: 'แจกคูปองแช่บ่อน้ำพุร้อนฟรี!', desc: 'แวะแช่ออนเซ็นธรรมชาติที่ กม.4.2 ฟื้นพลังงาน 100% (+฿250)', reward: 250 },
+      { id: 'bas_tow', caller: 'ไอ้บาส', role: 'เพื่อนซี้', color: '#2a6f97', title: 'รถกระบะเสียอยู่ตีนดอย!', desc: 'ช่วยขับมารับหน่อยได้ไหมเพื่อน (+฿650)', reward: 650 },
+      { id: 'may_market', caller: 'พี่เมย์', role: 'สายชิลล์', color: '#d97706', title: 'ชวนเดินงานวัดคืนนี้!', desc: 'ไปปาลูกโป่งหาของอร่อยกินกัน (+฿400)', reward: 400 },
+      { id: 'min_tea', caller: 'น้องมิน', role: 'แฟนสาว ♥', color: '#e11d74', title: 'ซื้อชาไทยเย็นมาฝาก!', desc: 'คิดถึงนะ ขับรถเหนื่อยไหม แวะมารับหน่อยสิ (+฿220)', reward: 220 },
+      { id: 'durian_sale', caller: 'ลุงสมหมาย', role: 'ชาวสวน กม.0.4', color: '#ca8a04', title: 'โปรเด็ดทุเรียนหมอนทอง!', desc: 'ลดราคาสุดพิเศษ เหมาไปฝากแก๊งที่บ้าน (+฿320)', reward: 320 },
+      { id: 'lost_tourist', caller: 'Alex', role: 'นักท่องเที่ยว', color: '#0284c7', title: 'ขอให้ช่วยนำทาง!', desc: 'พาไปสกายวอล์กกระจกใสผาเหนือหน่อย (+฿780)', reward: 780 },
+      { id: 'touge_challenge', caller: 'ก๊อด ดอยผาสน', role: 'นักซิ่งเจ้าถิ่น', color: '#dc2626', title: 'ท้าประลองขึ้นเขายายเที่ยง!', desc: 'ซิ่งผ่านทุ่งกังหันลมชิงรางวัล (+฿1,200)', reward: 1200 },
+      { id: 'onsen_voucher', caller: 'ออนเซ็นผาเหนือ', role: 'กม.4.2', color: '#0891b2', title: 'แจกคูปองแช่บ่อน้ำพุร้อน!', desc: 'แวะแช่น้ำพุร้อนธรรมชาติฟรี (+฿250)', reward: 250 },
     ];
     const pick = pool[Math.floor(Math.random() * pool.length)];
     set({ randomEvent: pick });

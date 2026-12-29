@@ -1263,13 +1263,19 @@ export class GameHUD {
           </div>
         </div>
 
-        <!-- Non-blocking Random Living-World Incoming Call Card (v88) -->
-        <div id="rand-event-card" class="hidden" style="position:fixed; left:50%; bottom:16px; transform:translateX(-50%); z-index:65; width:min(380px,92vw); background:#f2ece0; color:#1b1e22; border:2px solid #1e563b; border-radius:2px; padding:10px 12px; box-shadow:0 10px 28px rgba(0,0,0,0.45); pointer-events:auto;">
-          <div id="rand-ev-title" style="font-weight:700; font-size:13.5px; color:#1e563b;"></div>
-          <div id="rand-ev-desc" style="font-size:12px; color:#444b52; margin:3px 0 8px;"></div>
-          <div style="display:flex; gap:6px; justify-content:flex-end;">
-            <button class="home-up-btn secondary" id="btn-rand-no">ไว้คราวหน้า</button>
-            <button class="home-up-btn" id="btn-rand-yes">รับสาย &amp; ไปเลย!</button>
+        <!-- Non-blocking Random Living-World Incoming Call Card (v92 Fixed: hidden properly + caller avatar + top-center!) -->
+        <div id="rand-event-card" class="rand-event-card hidden">
+          <div class="rand-call-head">
+            <span class="rand-caller-avatar" id="rand-ev-avatar">?</span>
+            <div style="flex:1; min-width:0;">
+              <div class="rand-call-badge"><span class="story-live-dot"></span> สายเรียกเข้า · <span id="rand-ev-caller">เพื่อน</span> <small id="rand-ev-role" style="opacity:0.75;"></small></div>
+              <div id="rand-ev-title" style="font-weight:700; font-size:13.5px; color:#1b1e22;"></div>
+            </div>
+          </div>
+          <div id="rand-ev-desc" style="font-size:12px; color:#444b52; margin:4px 0 8px;"></div>
+          <div style="display:flex; gap:8px; justify-content:flex-end;">
+            <button class="home-up-btn secondary" id="btn-rand-no" style="touch-action:manipulation; padding:7px 14px;">วางสาย</button>
+            <button class="home-up-btn" id="btn-rand-yes" style="touch-action:manipulation; padding:7px 14px; background:#1e563b;">รับสายเลย!</button>
           </div>
         </div>
 
@@ -1782,10 +1788,12 @@ export class GameHUD {
     document.getElementById('wedding-close')?.addEventListener('click', () => {
       gameStore.getState().closeModal();
     });
-    document.getElementById('btn-rand-yes')?.addEventListener('click', () => {
+    document.getElementById('btn-rand-yes')?.addEventListener('click', (e) => {
+      e.stopPropagation();
       gameStore.getState().acceptRandomEvent();
     });
-    document.getElementById('btn-rand-no')?.addEventListener('click', () => {
+    document.getElementById('btn-rand-no')?.addEventListener('click', (e) => {
+      e.stopPropagation();
       gameStore.getState().dismissRandomEvent();
     });
     document.getElementById('btn-export-save')?.addEventListener('click', () => {
@@ -3713,6 +3721,11 @@ export class GameHUD {
     this.socialScrim.classList.toggle('hidden', s.activeModal !== 'social_os');
     this.weddingScrim.classList.toggle('hidden', s.activeModal !== 'wedding');
     if (s.randomEvent && s.activeModal === 'none') {
+      const av = document.getElementById('rand-ev-avatar')!;
+      av.textContent = s.randomEvent.caller.slice(0, 1);
+      av.style.background = s.randomEvent.color;
+      document.getElementById('rand-ev-caller')!.textContent = s.randomEvent.caller;
+      document.getElementById('rand-ev-role')!.textContent = s.randomEvent.role;
       document.getElementById('rand-ev-title')!.textContent = s.randomEvent.title;
       document.getElementById('rand-ev-desc')!.textContent = s.randomEvent.desc;
       this.randEvEl.classList.remove('hidden');
