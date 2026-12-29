@@ -86,6 +86,11 @@ export class TouchControls {
           <button class="t-pill t-menu-btn" id="t-menu" aria-label="เมนู">เมนู ▾</button>
         </div>
         <div class="touch-menu-drawer hidden" id="t-drawer">
+          <button class="t-pill" id="t-social-os">ธนาคาร &amp; โซเชียล</button>
+          <button class="t-pill" id="t-carnival">งานวัด &amp; หวย</button>
+          <button class="t-pill" id="t-pitstop">ซ่อมรถ Pit Stop</button>
+          <button class="t-pill" id="t-mookratha">ปาร์ตี้หมูกระทะ</button>
+          <button class="t-pill" id="t-fridge">ตู้เย็นบ้าน</button>
           <button class="t-pill" id="t-cooler">กระติกน้ำแข็ง</button>
           <button class="t-pill" id="t-life-hub">ชีวิต &amp; ธุรกิจ</button>
           <button class="t-pill" id="t-home-upgrade">แต่งบ้าน 2 ชั้น</button>
@@ -285,6 +290,11 @@ export class TouchControls {
       this.btnMenu.textContent = this.menuOpen ? 'ปิด ▴' : 'เมนู ▾';
     });
 
+    tap('#t-social-os', () => gameStore.getState().openModal('social_os'), true);
+    tap('#t-carnival', () => gameStore.getState().openModal('carnival'), true);
+    tap('#t-pitstop', () => gameStore.getState().openModal('pitstop'), true);
+    tap('#t-mookratha', () => gameStore.getState().openModal('mookratha_party'), true);
+    tap('#t-fridge', () => gameStore.getState().openModal('fridge'), true);
     tap('#t-cooler', () => gameStore.getState().openModal('cooler'), true);
     tap('#t-life-hub', () => gameStore.getState().openModal('life_hub'), true);
     tap('#t-window', () => gameStore.getState().toggleCarWindow(), true);

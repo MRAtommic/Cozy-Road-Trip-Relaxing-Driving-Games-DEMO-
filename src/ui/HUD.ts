@@ -218,6 +218,30 @@ export class GameHUD {
   private coolerSelectedUid: number | null = null;
   private coolerCleanup: (() => void) | null = null;
   private lastCoolerSig = '';
+  private drunkEl!: HTMLElement;
+  private fridgeScrim!: HTMLElement;
+  private fridgeHostEl!: HTMLElement;
+  private fridgeToolbarEl!: HTMLElement;
+  private fridgeSelectedUid: number | null = null;
+  private fridgeCleanup: (() => void) | null = null;
+  private lastFridgeSig = '';
+  private breathScrim!: HTMLElement;
+  private breathBodyEl!: HTMLElement;
+  private breathRaf: number | null = null;
+  private partyScrim!: HTMLElement;
+  private partyBodyEl!: HTMLElement;
+  private pitScrim!: HTMLElement;
+  private pitBodyEl!: HTMLElement;
+  private pitState = { lug: 0, tire: 0, oil: 0 };
+  private carnivalScrim!: HTMLElement;
+  private carnivalBodyEl!: HTMLElement;
+  private carnivalDarts = 3;
+  private carnivalHits = 0;
+  private carnivalPopped: boolean[] = Array(8).fill(false);
+  private socialScrim!: HTMLElement;
+  private socialBodyEl!: HTMLElement;
+  private socialTab: 'bank' | 'gram' | 'radar' = 'bank';
+  private lastSocialSig = '';
 
   private dashCluster!: HTMLElement;
   private speedNeedle!: SVGElement;
@@ -869,6 +893,7 @@ export class GameHUD {
       <!-- 2. Quiet, Breathable In-Game HUD -->
       <div class="hud-layer hidden" id="hud-layer">
         <div class="drowsy-vignette" id="drowsy-vignette"></div>
+        <div class="drunk-vignette" id="drunk-vignette"></div>
         <div class="camera-flash" id="camera-flash"></div>
         <div class="rain-glass" id="rain-glass"></div>
         <div class="police-strobe" id="police-strobe"></div>
@@ -1129,6 +1154,74 @@ export class GameHUD {
           </div>
         </div>
 
+        <!-- Home Fridge Organizer Modal (v75) -->
+        <div class="modal-scrim hidden" id="fridge-scrim">
+          <div class="bag-layout" style="max-width:620px;">
+            <div class="modal-top">
+              <div class="modal-title">ตู้เย็นบ้าน · จัดเรียง &amp; โอนสลับกระติกท้ายรถ</div>
+              <button class="modal-close-btn" id="fridge-close">[Esc] ปิดตู้</button>
+            </div>
+            <div id="fridge-meta" style="font-size:12px; color:#4f5459; margin-bottom:8px;"></div>
+            <div class="cooler-stage-wrap" id="fridge-host"></div>
+            <div id="fridge-toolbar" style="margin-top:10px;"></div>
+          </div>
+        </div>
+
+        <!-- Police Breathalyzer Mini-Game Modal (v75) -->
+        <div class="modal-scrim hidden" id="breath-scrim">
+          <div class="bag-layout" style="max-width:480px;">
+            <div class="modal-top">
+              <div class="modal-title">ด่านตรวจแอลกอฮอล์ · เป่าเครื่องวัด</div>
+              <button class="modal-close-btn" id="breath-close">[Esc] ปฏิเสธ</button>
+            </div>
+            <div id="breath-body"></div>
+          </div>
+        </div>
+
+        <!-- Gang Mookratha Party Modal (v75) -->
+        <div class="modal-scrim hidden" id="party-scrim">
+          <div class="bag-layout" style="max-width:560px;">
+            <div class="modal-top">
+              <div class="modal-title">ปาร์ตี้หมูกระทะกับแก๊ง · บ้านพัก ทล.104</div>
+              <button class="modal-close-btn" id="party-close">[Esc] ปิด</button>
+            </div>
+            <div id="party-body"></div>
+          </div>
+        </div>
+
+        <!-- Pit Stop Mechanic Mini-Game Modal (v75) -->
+        <div class="modal-scrim hidden" id="pit-scrim">
+          <div class="bag-layout" style="max-width:560px;">
+            <div class="modal-top">
+              <div class="modal-title">ซ่อมรถเอง Pit Stop · ประหยัดค่าช่าง (฿90)</div>
+              <button class="modal-close-btn" id="pit-close">[Esc] ปิด</button>
+            </div>
+            <div id="pit-body"></div>
+          </div>
+        </div>
+
+        <!-- Night Market Carnival & Daily Lottery Modal (v75) -->
+        <div class="modal-scrim hidden" id="carnival-scrim">
+          <div class="bag-layout" style="max-width:620px;">
+            <div class="modal-top">
+              <div class="modal-title">งานวัดกลางคืน · ปาลูกโป่ง &amp; สลากเลขเด็ด 2 ตัว</div>
+              <button class="modal-close-btn" id="carnival-close">[Esc] ปิด</button>
+            </div>
+            <div id="carnival-body"></div>
+          </div>
+        </div>
+
+        <!-- Smartphone OS Apps Hub Modal (v75: Bank / Social Feed / Weather & Ghost Radar) -->
+        <div class="modal-scrim hidden" id="social-scrim">
+          <div class="bag-layout" style="max-width:680px;">
+            <div class="modal-top">
+              <div class="modal-title">มือถือ OS · ธนาคาร · ทางไกลแกรม · เรดาร์ผี</div>
+              <button class="modal-close-btn" id="social-close">[Esc] ปิด</button>
+            </div>
+            <div id="social-body"></div>
+          </div>
+        </div>
+
         <!-- Unified Life-Sim Hub Modal (Pet / Business & Garden / Date & Outfits / Festivals & Achievements) -->
         <div class="modal-scrim hidden" id="life-hub-scrim">
           <div class="bag-layout" style="max-width:740px;">
@@ -1296,6 +1389,41 @@ export class GameHUD {
                         <span class="atlas-row-sub">ขับไปเกี่ยวรถเสียแล้วลากกลับปั๊ม/อู่ซ่อม</span>
                       </span>
                       <span class="atlas-row-tag">+฿1,450–1,750</span>
+                    </button>
+                    <button class="atlas-row" id="phone-bank-social">
+                      <span class="atlas-row-copy">
+                        <span class="atlas-row-title">ธนาคาร &amp; ทางไกลแกรม &amp; เรดาร์ผี</span>
+                        <span class="atlas-row-sub">ฝากรับดอกเบี้ย +5% · โพสต์รูปจาก [I] · เช็กผีคืนนี้</span>
+                      </span>
+                      <span class="atlas-row-tag">มือถือ OS</span>
+                    </button>
+                    <button class="atlas-row" id="phone-carnival">
+                      <span class="atlas-row-copy">
+                        <span class="atlas-row-title">งานวัดกลางคืน · ปาลูกโป่ง &amp; ซื้อหวย 2 ตัว</span>
+                        <span class="atlas-row-sub">ปาลูกโป่งลุ้นตุ๊กตา &amp; รางวัลเงินสด · หวยออก 06:30 น.</span>
+                      </span>
+                      <span class="atlas-row-tag">ลุ้นโชค</span>
+                    </button>
+                    <button class="atlas-row" id="phone-pitstop">
+                      <span class="atlas-row-copy">
+                        <span class="atlas-row-title">ซ่อมรถเอง Pit Stop (มินิเกมช่าง)</span>
+                        <span class="atlas-row-sub">ขันน็อตล้อ · เติมลมยาง · เปลี่ยนน้ำมันเครื่อง</span>
+                      </span>
+                      <span class="atlas-row-tag">฿90</span>
+                    </button>
+                    <button class="atlas-row" id="phone-party">
+                      <span class="atlas-row-copy">
+                        <span class="atlas-row-title">ปาร์ตี้หมูกระทะกับแก๊งที่บ้าน</span>
+                        <span class="atlas-row-sub">ดึงหมู/เนื้อจากกระติกหรือตู้เย็น ชนแก้วกับมิน·บาส·เมย์</span>
+                      </span>
+                      <span class="atlas-row-tag">ปาร์ตี้</span>
+                    </button>
+                    <button class="atlas-row" id="phone-fridge">
+                      <span class="atlas-row-copy">
+                        <span class="atlas-row-title">ตู้เย็นบ้าน (โอนของสลับกระติก)</span>
+                        <span class="atlas-row-sub">จัดเรียงเสบียง &amp; ย้ายของสดไปกระติกท้ายรถ</span>
+                      </span>
+                      <span class="atlas-row-tag">จัดของ</span>
                     </button>
                     <button class="atlas-row" id="phone-life-btn">
                       <span class="atlas-row-copy">
@@ -1529,6 +1657,7 @@ export class GameHUD {
     this.heldBanner = document.getElementById('held-banner')!;
     this.heldText = document.getElementById('held-text')!;
     this.drowsyEl = document.getElementById('drowsy-vignette')!;
+    this.drunkEl = document.getElementById('drunk-vignette')!;
     this.flashEl = document.getElementById('camera-flash')!;
 
     this.hungerFill = document.getElementById('bar-hunger')!;
@@ -1556,6 +1685,53 @@ export class GameHUD {
     });
     document.getElementById('btn-hud-cooler')!.addEventListener('click', () => {
       gameStore.getState().openModal('cooler');
+    });
+    this.fridgeScrim = document.getElementById('fridge-scrim')!;
+    this.fridgeHostEl = document.getElementById('fridge-host')!;
+    this.fridgeToolbarEl = document.getElementById('fridge-toolbar')!;
+    document.getElementById('fridge-close')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+    });
+    this.breathScrim = document.getElementById('breath-scrim')!;
+    this.breathBodyEl = document.getElementById('breath-body')!;
+    document.getElementById('breath-close')!.addEventListener('click', () => {
+      this.stopBreathLoop();
+      gameStore.getState().resolveBreathalyzer(false);
+    });
+    this.partyScrim = document.getElementById('party-scrim')!;
+    this.partyBodyEl = document.getElementById('party-body')!;
+    document.getElementById('party-close')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+    });
+    this.pitScrim = document.getElementById('pit-scrim')!;
+    this.pitBodyEl = document.getElementById('pit-body')!;
+    document.getElementById('pit-close')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+    });
+    this.carnivalScrim = document.getElementById('carnival-scrim')!;
+    this.carnivalBodyEl = document.getElementById('carnival-body')!;
+    document.getElementById('carnival-close')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+    });
+    this.socialScrim = document.getElementById('social-scrim')!;
+    this.socialBodyEl = document.getElementById('social-body')!;
+    document.getElementById('social-close')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+    });
+    document.getElementById('phone-bank-social')?.addEventListener('click', () => {
+      gameStore.getState().openModal('social_os');
+    });
+    document.getElementById('phone-carnival')?.addEventListener('click', () => {
+      gameStore.getState().openModal('carnival');
+    });
+    document.getElementById('phone-pitstop')?.addEventListener('click', () => {
+      gameStore.getState().openModal('pitstop');
+    });
+    document.getElementById('phone-party')?.addEventListener('click', () => {
+      gameStore.getState().openModal('mookratha_party');
+    });
+    document.getElementById('phone-fridge')?.addEventListener('click', () => {
+      gameStore.getState().openModal('fridge');
     });
     document.getElementById('phone-life-btn')!.addEventListener('click', () => {
       gameStore.getState().openModal('life_hub');
@@ -2462,7 +2638,16 @@ export class GameHUD {
           ].join('');
     }
 
-    this.garageBodyEl.innerHTML = tabBarHtml + tabBody;
+    this.garageBodyEl.innerHTML =
+      tabBarHtml +
+      tabBody +
+      `<div style="margin-top:12px; padding-top:10px; border-top:1px solid rgba(27,30,34,0.14); display:flex; justify-content:flex-end;">
+         <button class="home-up-btn" id="btn-garage-pitstop">ซ่อมบำรุงเอง Pit Stop (มินิเกม · ฿90)</button>
+       </div>`;
+
+    document.getElementById('btn-garage-pitstop')?.addEventListener('click', () => {
+      gameStore.getState().openModal('pitstop');
+    });
 
     this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-gtab]').forEach((b) => {
       b.addEventListener('click', () => {
@@ -3067,6 +3252,7 @@ export class GameHUD {
 
     // Drowsy vignette effect when energy < 28%
     this.drowsyEl.classList.toggle('active', s.energy < 28 && s.activeModal === 'none');
+    this.drunkEl.classList.toggle('active', s.alcoholLevel >= 25 && s.activeModal === 'none');
 
     // 1-line compact goal pill + expandable [Tab] memo
     // 1-line compact mission pill showing next uncompleted reward + expandable [Tab] full 7-Mission Passport!
@@ -3249,6 +3435,12 @@ export class GameHUD {
     this.homeCookScrim.classList.toggle('hidden', s.activeModal !== 'home_cook');
     this.lifeHubScrim.classList.toggle('hidden', s.activeModal !== 'life_hub');
     this.coolerScrim.classList.toggle('hidden', s.activeModal !== 'cooler');
+    this.fridgeScrim.classList.toggle('hidden', s.activeModal !== 'fridge');
+    this.breathScrim.classList.toggle('hidden', s.activeModal !== 'breathalyzer');
+    this.partyScrim.classList.toggle('hidden', s.activeModal !== 'mookratha_party');
+    this.pitScrim.classList.toggle('hidden', s.activeModal !== 'pitstop');
+    this.carnivalScrim.classList.toggle('hidden', s.activeModal !== 'carnival');
+    this.socialScrim.classList.toggle('hidden', s.activeModal !== 'social_os');
 
     // Show sleek bottom driving control strip whenever driving (always shows [Q]/[E] gear buttons on PC!)
     this.radioPillEl.classList.toggle('hidden', !driving || modalOpen);
@@ -3421,6 +3613,56 @@ export class GameHUD {
       this.coolerCleanup = null;
     }
     this.lastCoolerSig = coolerSig;
+
+    const fridgeSig = s.money + '|' + this.fridgeSelectedUid + '|' + JSON.stringify(s.fridgeItems);
+    if (s.activeModal === 'fridge' && (this.lastModalState !== 'fridge' || fridgeSig !== this.lastFridgeSig)) {
+      this.renderFridgeModal(s);
+    } else if (s.activeModal !== 'fridge' && this.lastModalState === 'fridge') {
+      this.fridgeCleanup?.();
+      this.fridgeCleanup = null;
+    }
+    this.lastFridgeSig = fridgeSig;
+
+    if (s.activeModal === 'breathalyzer' && this.lastModalState !== 'breathalyzer') {
+      this.renderBreathalyzerModal(s);
+    } else if (s.activeModal !== 'breathalyzer' && this.lastModalState === 'breathalyzer') {
+      this.stopBreathLoop();
+    }
+
+    if (s.activeModal === 'mookratha_party' && this.lastModalState !== 'mookratha_party') {
+      this.renderMookrathaPartyModal(s);
+    }
+    if (s.activeModal === 'pitstop' && this.lastModalState !== 'pitstop') {
+      this.pitState = { lug: 0, tire: 0, oil: 0 };
+      this.renderPitStopModal();
+    }
+    if (s.activeModal === 'carnival' && (this.lastModalState !== 'carnival' || s.money + '|' + s.lotteryTickets.join(',') + '|' + s.prizePlushies.join(',') !== this.lastSocialSig)) {
+      this.renderCarnivalModal(s);
+    }
+    const socialSig =
+      this.socialTab +
+      '|' +
+      s.money +
+      '|' +
+      s.bankBalance +
+      '|' +
+      s.bankDebt +
+      '|' +
+      s.socialPosts.length +
+      '|' +
+      s.photos.length +
+      '|' +
+      s.weather +
+      '|' +
+      Math.round(s.alcoholLevel) +
+      '|' +
+      s.lotteryTickets.join(',') +
+      '|' +
+      s.prizePlushies.join(',');
+    if (s.activeModal === 'social_os' && (this.lastModalState !== 'social_os' || socialSig !== this.lastSocialSig)) {
+      this.renderSocialOsModal(s);
+    }
+    this.lastSocialSig = socialSig;
     this.lastLifeSig = lifeSig;
     this.lastHomeSig = homeSig;
     this.lastModalState = s.activeModal;
@@ -3529,6 +3771,7 @@ export class GameHUD {
            <div style="display:flex; gap:6px; flex-wrap:wrap;">
              <button class="home-up-btn secondary" id="btn-cl-rot">หมุน 90°</button>
              <button class="home-up-btn" id="btn-cl-use">${selDef.kind === 'ice' ? 'รักษาความเย็น' : 'หยิบกิน/ดื่ม'}</button>
+             <button class="home-up-btn secondary" id="btn-cl-to-fridge">ย้ายเข้าตู้เย็นบ้าน</button>
              <button class="home-up-btn secondary" id="btn-cl-del">เอาออก</button>
            </div>
          </div>`
@@ -3552,6 +3795,13 @@ export class GameHUD {
         const id = this.coolerSelectedUid;
         this.coolerSelectedUid = null;
         gameStore.getState().consumeCoolerItem(id);
+      }
+    });
+    document.getElementById('btn-cl-to-fridge')?.addEventListener('click', () => {
+      if (this.coolerSelectedUid !== null) {
+        const id = this.coolerSelectedUid;
+        this.coolerSelectedUid = null;
+        gameStore.getState().transferCoolerToFridge(id);
       }
     });
     document.getElementById('btn-cl-del')?.addEventListener('click', () => {
@@ -3829,5 +4079,408 @@ export class GameHUD {
     const v = Math.round(Math.max(0, Math.min(100, value)));
     fillEl.style.width = `${v}%`;
     fillEl.classList.toggle('low', v < 30);
+  }
+
+  // ===== v75 Mega Life-Sim Modal Renderers =====
+
+  private renderFridgeModal(s: GameState): void {
+    this.fridgeCleanup?.();
+    const metaEl = document.getElementById('fridge-meta');
+    if (metaEl) {
+      metaEl.innerHTML = `ของในตู้เย็นบ้าน <b>${s.fridgeItems.length}/28 ชิ้น</b> · กระติกท้ายรถ <b>${s.coolerItems.length}/24 ชิ้น</b> · ลากจัดเรียงอิสระและโอนสลับได้`;
+    }
+    this.fridgeCleanup = mountCoolerOrganizer(this.fridgeHostEl, s.fridgeItems, this.fridgeSelectedUid, {
+      onSelect: (uid) => {
+        this.fridgeSelectedUid = uid;
+        this.renderFridgeModal(gameStore.getState());
+      },
+      onMove: (uid, x, y) => {
+        gameStore.getState().moveFridgeItem(uid, x, y);
+      },
+    });
+    const sel = s.fridgeItems.find((i) => i.uid === this.fridgeSelectedUid) ?? null;
+    const selDef = sel ? getCoolerDef(sel.kind) : null;
+    this.fridgeToolbarEl.innerHTML = sel && selDef
+      ? `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 10px; background:#eff6ff; border:1px solid #93c5fd;">
+           <span style="font-size:13px; font-weight:700; color:#1e3a8a;">เลือกอยู่: ${selDef.label}</span>
+           <div style="display:flex; gap:6px; flex-wrap:wrap;">
+             <button class="home-up-btn secondary" id="btn-fr-rot">หมุน 90°</button>
+             <button class="home-up-btn" id="btn-fr-use">หยิบกิน/ดื่ม</button>
+             <button class="home-up-btn secondary" id="btn-fr-to-cooler">ย้ายไปกระติกท้ายรถ</button>
+           </div>
+         </div>`
+      : `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+           <span style="font-size:12px; color:#4f5459;">แตะเลือกของในตู้เย็นเพื่อกิน หมุน หรือย้ายเข้ากระติกท้ายรถ</span>
+           <button class="home-up-btn secondary" id="btn-fr-open-cooler">เปิดกระติกท้ายรถ</button>
+         </div>`;
+
+    document.getElementById('btn-fr-rot')?.addEventListener('click', () => {
+      if (this.fridgeSelectedUid !== null) gameStore.getState().rotateFridgeItem(this.fridgeSelectedUid);
+    });
+    document.getElementById('btn-fr-use')?.addEventListener('click', () => {
+      if (this.fridgeSelectedUid !== null) {
+        const id = this.fridgeSelectedUid;
+        this.fridgeSelectedUid = null;
+        gameStore.getState().consumeFridgeItem(id);
+      }
+    });
+    document.getElementById('btn-fr-to-cooler')?.addEventListener('click', () => {
+      if (this.fridgeSelectedUid !== null) {
+        const id = this.fridgeSelectedUid;
+        this.fridgeSelectedUid = null;
+        gameStore.getState().transferFridgeToCooler(id);
+      }
+    });
+    document.getElementById('btn-fr-open-cooler')?.addEventListener('click', () => {
+      gameStore.getState().openModal('cooler');
+    });
+  }
+
+  private stopBreathLoop(): void {
+    if (this.breathRaf !== null) {
+      cancelAnimationFrame(this.breathRaf);
+      this.breathRaf = null;
+    }
+  }
+
+  private renderBreathalyzerModal(s: GameState): void {
+    this.stopBreathLoop();
+    const targetLeft = 56;
+    const targetWidth = 22;
+    this.breathBodyEl.innerHTML = `
+      <div class="v75-card" style="margin-bottom:10px;">
+        <div class="v75-card-title">ระดับแอลกอฮอล์ในเลือด: <span style="color:#c85a32;">${Math.round(s.alcoholLevel)}%</span></div>
+        <div class="v75-card-sub">กดปุ่ม <b>เป่าค้างไว้</b> เพื่อเลี้ยงเข็มให้หยุดอยู่ใน <b>โซนสีเขียว</b> แล้วปล่อยมือเพื่อส่งผลตรวจ!</div>
+      </div>
+      <div class="breath-meter-wrap">
+        <div class="breath-zone" style="left:${targetLeft}%; width:${targetWidth}%;"></div>
+        <div class="breath-needle" id="breath-needle" style="left:8%;"></div>
+      </div>
+      <div style="font-family:var(--font-mono); font-size:12px; color:#4f5459; margin-bottom:8px; text-align:center;" id="breath-status">
+        พร้อมเป่าแล้ว · เป้าหมาย ${targetLeft}%–${targetLeft + targetWidth}%
+      </div>
+      <button class="breath-hold-btn" id="btn-breath-hold">กดค้างเพื่อเป่าเครื่องวัด</button>
+    `;
+    const needle = document.getElementById('breath-needle')!;
+    const status = document.getElementById('breath-status')!;
+    const btn = document.getElementById('btn-breath-hold')!;
+    let pos = 8;
+    let holding = false;
+    let resolved = false;
+    let lastTs = performance.now();
+
+    const step = (ts: number) => {
+      if (resolved) return;
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+      const jitter = Math.sin(ts * 0.014) * (s.alcoholLevel * 0.28);
+      if (holding) {
+        pos = Math.min(98, pos + dt * 58 + jitter * dt * 2.2);
+      } else {
+        pos = Math.max(4, pos - dt * 36);
+      }
+      needle.style.left = `${pos}%`;
+      const inZone = pos >= targetLeft && pos <= targetLeft + targetWidth;
+      status.textContent = inZone ? `นิ่งไว้! อยู่ในโซนปลอดภัย (${Math.round(pos)}%)` : `แรงเป่าปัจจุบัน: ${Math.round(pos)}%`;
+      this.breathRaf = requestAnimationFrame(step);
+    };
+    this.breathRaf = requestAnimationFrame(step);
+
+    const onDown = (e: PointerEvent) => {
+      e.preventDefault();
+      holding = true;
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!holding || resolved) return;
+      e.preventDefault();
+      holding = false;
+      resolved = true;
+      this.stopBreathLoop();
+      const passed = pos >= targetLeft && pos <= targetLeft + targetWidth;
+      gameStore.getState().resolveBreathalyzer(passed);
+    };
+    btn.addEventListener('pointerdown', onDown);
+    btn.addEventListener('pointerup', onUp);
+    btn.addEventListener('pointercancel', onUp);
+  }
+
+  private renderMookrathaPartyModal(s: GameState): void {
+    const isMeat = (k: string) => k === 'pork' || k === 'beef' || k === 'shrimp';
+    const coolerMeat = s.coolerItems.filter((i) => isMeat(i.kind)).length;
+    const fridgeMeat = s.fridgeItems.filter((i) => isMeat(i.kind)).length;
+    const drinks = s.coolerItems.filter((i) => i.kind === 'beer' || i.kind === 'liquor' || i.kind === 'tea' || i.kind === 'water').length;
+    const hasMeat = coolerMeat + fridgeMeat > 0;
+    this.partyBodyEl.innerHTML = `
+      <div class="v75-panel-grid" style="margin-bottom:10px;">
+        <div class="v75-card">
+          <div class="v75-card-title">วัตถุดิบหมู/เนื้อ/กุ้ง</div>
+          <div class="v75-kpi ${hasMeat ? '' : 'warn'}">${coolerMeat + fridgeMeat} ชุด</div>
+          <div class="v75-card-sub">ในกระติก ${coolerMeat} · ในตู้เย็น ${fridgeMeat}</div>
+        </div>
+        <div class="v75-card">
+          <div class="v75-card-title">เครื่องดื่มแช่เย็น</div>
+          <div class="v75-kpi">${drinks} ขวด</div>
+          <div class="v75-card-sub">ความสัมพันธ์: มิน ${s.relationships.min ?? 60} · บาส ${s.relationships.bas ?? 55} · เมย์ ${s.relationships.may ?? 50}</div>
+        </div>
+      </div>
+      <div class="v75-card" style="margin-bottom:10px;">
+        <div class="v75-card-sub">
+          ${hasMeat
+            ? 'ระบบจะดึงหมู/เนื้อ/กุ้ง 1 ชุดจากกระติกหรือตู้เย็นมาตั้งเตาฟรี!'
+            : 'ยังไม่มีวัตถุดิบในกระติกหรือตู้เย็น · ใช้เงินเหมาชุดหมูกระทะ <b>฿180</b>'}
+          <br />ผลลัพธ์: อิ่ม 100% · น้ำ 100% · อารมณ์ 100% · พลังงาน +35% · ความสัมพันธ์แก๊งทุกคน +14–16!
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button class="home-up-btn secondary" id="btn-party-fridge">เปิดตู้เย็นบ้าน</button>
+        <button class="home-up-btn" id="btn-party-start">${hasMeat ? 'จุดเตาปาร์ตี้เลย (ฟรี)' : 'สั่งชุดหมูกระทะ (฿180)'}</button>
+      </div>
+    `;
+    document.getElementById('btn-party-fridge')?.addEventListener('click', () => {
+      gameStore.getState().openModal('fridge');
+    });
+    document.getElementById('btn-party-start')?.addEventListener('click', () => {
+      gameStore.getState().hostMookrathaParty();
+    });
+  }
+
+  private renderPitStopModal(): void {
+    const { lug, tire, oil } = this.pitState;
+    const allDone = lug >= 4 && tire >= 32 && oil >= 100;
+    const s = gameStore.getState();
+    this.pitBodyEl.innerHTML = `
+      <div style="font-size:12px; color:#4f5459; margin-bottom:10px;">
+        สภาพรถปัจจุบัน: <b>${Math.round(s.vehicleHealth)}%</b> · ลงมือซ่อมเอง 3 ขั้นตอน จ่ายเพียง <b>฿90</b> (ได้ +80 XP!)
+      </div>
+      <div class="pit-step ${lug >= 4 ? 'done' : ''}">
+        <div style="flex:1;">
+          <div class="v75-card-title">1. ขันน็อตล้อ (${lug}/4 ตัว)</div>
+          <div class="pit-bar"><div class="pit-bar-fill" style="width:${(lug / 4) * 100}%"></div></div>
+        </div>
+        <button class="home-up-btn ${lug >= 4 ? 'secondary' : ''}" id="btn-pit-lug" ${lug >= 4 ? 'disabled' : ''}>${lug >= 4 ? 'เสร็จแล้ว' : 'ขันน็อต +1'}</button>
+      </div>
+      <div class="pit-step ${tire >= 32 ? 'done' : ''}">
+        <div style="flex:1;">
+          <div class="v75-card-title">2. เติมลมยาง (${tire}/32 PSI)</div>
+          <div class="pit-bar"><div class="pit-bar-fill" style="width:${(tire / 32) * 100}%"></div></div>
+        </div>
+        <button class="home-up-btn ${tire >= 32 ? 'secondary' : ''}" id="btn-pit-tire" ${tire >= 32 ? 'disabled' : ''}>${tire >= 32 ? 'เสร็จแล้ว' : 'อัดลม +8'}</button>
+      </div>
+      <div class="pit-step ${oil >= 100 ? 'done' : ''}">
+        <div style="flex:1;">
+          <div class="v75-card-title">3. ถ่ายน้ำมันเครื่อง (${oil}%)</div>
+          <div class="pit-bar"><div class="pit-bar-fill" style="width:${oil}%"></div></div>
+        </div>
+        <button class="home-up-btn ${oil >= 100 ? 'secondary' : ''}" id="btn-pit-oil" ${oil >= 100 ? 'disabled' : ''}>${oil >= 100 ? 'เสร็จแล้ว' : 'เติมน้ำมัน +25%'}</button>
+      </div>
+      <div style="margin-top:12px; display:flex; justify-content:flex-end;">
+        <button class="home-up-btn" id="btn-pit-finish" ${allDone ? '' : 'disabled'}>ปิดฝากระโปรง &amp; ซ่อมเสร็จ 100% (฿90)</button>
+      </div>
+    `;
+    document.getElementById('btn-pit-lug')?.addEventListener('click', () => {
+      this.pitState.lug = Math.min(4, this.pitState.lug + 1);
+      this.renderPitStopModal();
+    });
+    document.getElementById('btn-pit-tire')?.addEventListener('click', () => {
+      this.pitState.tire = Math.min(32, this.pitState.tire + 8);
+      this.renderPitStopModal();
+    });
+    document.getElementById('btn-pit-oil')?.addEventListener('click', () => {
+      this.pitState.oil = Math.min(100, this.pitState.oil + 25);
+      this.renderPitStopModal();
+    });
+    document.getElementById('btn-pit-finish')?.addEventListener('click', () => {
+      if (allDone) gameStore.getState().completePitStopMiniGame();
+    });
+  }
+
+  private renderCarnivalModal(s: GameState): void {
+    const colors = ['#c85a32', '#1e563b', '#2b6cb0', '#b7791f', '#9b2c2c', '#2c7a7b', '#6b46c1', '#c05621'];
+    const prizeText = s.prizePlushies.length > 0 ? s.prizePlushies.join(' · ') : 'ยังไม่มีตุ๊กตารางวัล';
+    const lastDraw = s.lastLotteryDraw
+      ? `งวดล่าสุด (วันที่ ${s.lastLotteryDraw.day}): เลขที่ออก <b>${s.lastLotteryDraw.winningNumber}</b> ${s.lastLotteryDraw.wonAmount > 0 ? `<span style="color:#1e563b; font-weight:700;">ถูกรางวัล +฿${s.lastLotteryDraw.wonAmount.toLocaleString()}!</span>` : '(ยังไม่ถูก)'}`
+      : 'ยังไม่มีผลออกรางวัล (ออกทุกเช้าตอนตื่นนอน 06:30 น.)';
+    this.carnivalBodyEl.innerHTML = `
+      <div class="v75-card" style="margin-bottom:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+          <div class="v75-card-title">ซุ้มปาลูกโป่งงานวัด · ลูกดอกเหลือ ${this.carnivalDarts} · แตก ${this.carnivalHits}</div>
+          <button class="home-up-btn secondary" id="btn-carnival-reset">เริ่มรอบใหม่ (ฟรี)</button>
+        </div>
+        <div class="balloon-board">
+          ${this.carnivalPopped
+            .map(
+              (pop, i) => `<button class="balloon-btn ${pop ? 'popped' : ''}" data-balloon="${i}" style="background:${colors[i % colors.length]};" ${pop || this.carnivalDarts <= 0 ? 'disabled' : ''}>${pop ? 'แตก' : `B${i + 1}`}</button>`
+            )
+            .join('')}
+        </div>
+        <div class="v75-card-sub">ตุ๊กตาสะสม: ${prizeText}</div>
+      </div>
+      <div class="v75-card">
+        <div class="v75-card-title">แผงสลากกินแบ่งเลขท้าย 2 ตัว (ใบละ ฿80)</div>
+        <div class="v75-card-sub" style="margin-bottom:8px;">${lastDraw}</div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <input class="v75-input" id="lotto-num-input" maxlength="2" placeholder="00-99" inputmode="numeric" />
+          <button class="home-up-btn" id="btn-lotto-buy">ซื้อเลขนี้ (฿80)</button>
+          <button class="home-up-btn secondary" id="btn-lotto-rand">สุ่มเลขเด็ด</button>
+        </div>
+        <div class="v75-card-sub" style="margin-top:8px;">
+          สลากที่ถืออยู่: <b>${s.lotteryTickets.length > 0 ? s.lotteryTickets.join(', ') : 'ยังไม่ได้ซื้อ'}</b>
+        </div>
+      </div>
+    `;
+    this.carnivalBodyEl.querySelectorAll<HTMLButtonElement>('[data-balloon]').forEach((b) => {
+      b.addEventListener('click', () => {
+        if (this.carnivalDarts <= 0) return;
+        const idx = Number(b.dataset.balloon);
+        if (this.carnivalPopped[idx]) return;
+        this.carnivalDarts -= 1;
+        this.carnivalPopped[idx] = true;
+        this.carnivalHits += 1;
+        if (this.carnivalDarts === 0) {
+          if (this.carnivalHits >= 3) {
+            gameStore.getState().claimCarnivalPrize('ตุ๊กตาหมีงานวัดจัมโบ้', 260);
+          } else {
+            gameStore.getState().claimCarnivalPrize('พวงกุญแจปลาทอง', 90);
+          }
+        }
+        this.renderCarnivalModal(gameStore.getState());
+      });
+    });
+    document.getElementById('btn-carnival-reset')?.addEventListener('click', () => {
+      this.carnivalDarts = 3;
+      this.carnivalHits = 0;
+      this.carnivalPopped = Array(8).fill(false);
+      this.renderCarnivalModal(gameStore.getState());
+    });
+    document.getElementById('btn-lotto-rand')?.addEventListener('click', () => {
+      const inp = document.getElementById('lotto-num-input') as HTMLInputElement | null;
+      if (inp) inp.value = String(Math.floor(Math.random() * 100)).padStart(2, '0');
+    });
+    document.getElementById('btn-lotto-buy')?.addEventListener('click', () => {
+      const inp = document.getElementById('lotto-num-input') as HTMLInputElement | null;
+      const val = (inp?.value || '').trim();
+      if (!val) return;
+      gameStore.getState().buyLotteryTicket(val);
+    });
+  }
+
+  private renderSocialOsModal(s: GameState): void {
+    const tabs = `
+      <div class="g-chips" style="margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid rgba(27,30,34,0.16);">
+        <button class="home-up-btn ${this.socialTab === 'bank' ? '' : 'secondary'}" data-stab="bank">ธนาคาร (+5%/วัน)</button>
+        <button class="home-up-btn ${this.socialTab === 'gram' ? '' : 'secondary'}" data-stab="gram">ทางไกลแกรม (${s.socialPosts.length})</button>
+        <button class="home-up-btn ${this.socialTab === 'radar' ? '' : 'secondary'}" data-stab="radar">พยากรณ์ &amp; เรดาร์ผี</button>
+      </div>
+    `;
+    let body = '';
+    if (this.socialTab === 'bank') {
+      body = `
+        <div class="v75-panel-grid" style="margin-bottom:10px;">
+          <div class="v75-card">
+            <div class="v75-card-title">เงินสดติดตัว</div>
+            <div class="v75-kpi">฿${s.money.toLocaleString()}</div>
+          </div>
+          <div class="v75-card">
+            <div class="v75-card-title">เงินฝากธนาคาร (+5%/เช้า)</div>
+            <div class="v75-kpi">฿${s.bankBalance.toLocaleString()}</div>
+          </div>
+          <div class="v75-card">
+            <div class="v75-card-title">หนี้สินเชื่อด่วน</div>
+            <div class="v75-kpi ${s.bankDebt > 0 ? 'warn' : ''}">฿${s.bankDebt.toLocaleString()}</div>
+          </div>
+        </div>
+        <div class="v75-card" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+          <button class="home-up-btn" id="btn-bk-dep-500">ฝาก ฿500</button>
+          <button class="home-up-btn" id="btn-bk-dep-1000">ฝาก ฿1,000</button>
+          <button class="home-up-btn secondary" id="btn-bk-wd-500">ถอน ฿500</button>
+          <button class="home-up-btn secondary" id="btn-bk-wd-1000">ถอน ฿1,000</button>
+        </div>
+        <div class="v75-card" style="display:flex; flex-wrap:wrap; gap:6px;">
+          <button class="home-up-btn secondary" id="btn-bk-loan-2000">กู้ด่วน +฿2,000</button>
+          <button class="home-up-btn" id="btn-bk-repay-1000">ชำระหนี้ ฿1,000</button>
+          <button class="home-up-btn" id="btn-bk-repay-all">ปิดหนี้ทั้งหมด</button>
+        </div>
+      `;
+    } else if (this.socialTab === 'gram') {
+      const latestPhotos = s.photos.slice(0, 6);
+      const pickerHtml = latestPhotos.length
+        ? `<div class="v75-card" style="margin-bottom:10px;">
+             <div class="v75-card-title" style="margin-bottom:6px;">เลือกรูปจากอัลบั้ม [I] โพสต์ลงทางไกลแกรม:</div>
+             <div style="display:flex; gap:6px; overflow-x:auto; padding-bottom:4px;">
+               ${latestPhotos
+                 .map(
+                   (p) => `<button class="home-up-btn secondary" style="padding:4px 7px; font-size:11px; white-space:nowrap;" data-post-photo="${p.id}">โพสต์: ${p.zone}</button>`
+                 )
+                 .join('')}
+             </div>
+           </div>`
+        : `<div class="v75-card" style="margin-bottom:10px;"><div class="v75-card-sub">ยังไม่มีรูปถ่าย · กดถ่ายรูปแลนด์มาร์กหรือสตูดิโอภาพก่อนนะ!</div></div>`;
+      const feedHtml = s.socialPosts.length
+        ? s.socialPosts
+            .map(
+              (post) => `<div class="sg-post">
+                  <img src="${post.photoDataUrl}" alt="${post.caption}" />
+                  <div class="sg-post-body">
+                    <div style="display:flex; justify-content:space-between; font-weight:700; margin-bottom:4px;">
+                      <span>${post.caption} · ${post.timeText}</span>
+                      <span style="color:#c85a32;">♥ ${post.likes}</span>
+                    </div>
+                    ${post.comments.map((c) => `<div class="sg-comment"><b>${c.author}:</b> ${c.text}</div>`).join('')}
+                  </div>
+                </div>`
+            )
+            .join('')
+        : `<div class="v75-card"><div class="v75-card-sub">ยังไม่มีโพสต์ในฟีด · ลองโพสต์รูปแรกให้น้องมินกับเพื่อนๆ กดใจได้เลย!</div></div>`;
+      body = pickerHtml + `<div style="max-height:360px; overflow-y:auto;">${feedHtml}</div>`;
+    } else {
+      const h = s.timeHours % 24;
+      const isGhostHour = h >= 20 || h < 4.5;
+      const weatherMap: Record<string, string> = {
+        sunny: 'แจ่มใสแดดอ่อน',
+        cloudy: 'เมฆมากลมเย็น',
+        rain: 'ฝนตกถนนลื่น',
+        storm: 'พายุฝนฟ้าคะนอง',
+        mist: 'หมอกลงจัด',
+        snow: 'หิมะโปรยบนดอย',
+      };
+      body = `
+        <div class="v75-panel-grid">
+          <div class="v75-card">
+            <div class="v75-card-title">สภาพอากาศปัจจุบัน</div>
+            <div class="v75-kpi" style="font-size:17px;">${weatherMap[s.weather] ?? s.weather}</div>
+            <div class="v75-card-sub">เทศกาล: ${FESTIVAL_INFO[s.festivalMode]?.name ?? 'ปกติ'}</div>
+          </div>
+          <div class="v75-card">
+            <div class="v75-card-title">เรดาร์ผีไทย (20:00–04:30 น.)</div>
+            <div class="v75-kpi ${isGhostHour ? 'warn' : ''}" style="font-size:17px;">${isGhostHour ? 'เสี่ยงสูงมาก!' : 'ปลอดภัย (กลางวัน)'}</div>
+            <div class="v75-card-sub">${isGhostHour ? 'ตรวจพบพลังงานผีตานี · เปรต · กระสือ ตามข้างทางและสวนกล้วย!' : 'ยังไม่พบสิ่งลี้ลับในเวลากลางวัน'}</div>
+          </div>
+          <div class="v75-card">
+            <div class="v75-card-title">ระดับแอลกอฮอล์ในเลือด</div>
+            <div class="v75-kpi ${s.alcoholLevel >= 25 ? 'warn' : ''}">${Math.round(s.alcoholLevel)}%</div>
+            <div class="v75-card-sub">${s.alcoholLevel >= 25 ? 'ห้ามเข้าด่าน! ดื่มน้ำ/ชาไทยหรือนอนพักก่อนขับ' : 'ปกติ พร้อมผ่านด่านตำรวจ'}</div>
+          </div>
+        </div>
+      `;
+    }
+    this.socialBodyEl.innerHTML = tabs + body;
+    this.socialBodyEl.querySelectorAll<HTMLButtonElement>('[data-stab]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.socialTab = b.dataset.stab as 'bank' | 'gram' | 'radar';
+        this.renderSocialOsModal(gameStore.getState());
+      });
+    });
+    document.getElementById('btn-bk-dep-500')?.addEventListener('click', () => gameStore.getState().bankDeposit(500));
+    document.getElementById('btn-bk-dep-1000')?.addEventListener('click', () => gameStore.getState().bankDeposit(1000));
+    document.getElementById('btn-bk-wd-500')?.addEventListener('click', () => gameStore.getState().bankWithdraw(500));
+    document.getElementById('btn-bk-wd-1000')?.addEventListener('click', () => gameStore.getState().bankWithdraw(1000));
+    document.getElementById('btn-bk-loan-2000')?.addEventListener('click', () => gameStore.getState().bankTakeLoan(2000));
+    document.getElementById('btn-bk-repay-1000')?.addEventListener('click', () => gameStore.getState().bankRepayLoan(1000));
+    document.getElementById('btn-bk-repay-all')?.addEventListener('click', () => gameStore.getState().bankRepayLoan(gameStore.getState().bankDebt));
+    this.socialBodyEl.querySelectorAll<HTMLButtonElement>('[data-post-photo]').forEach((b) => {
+      b.addEventListener('click', () => {
+        gameStore.getState().publishSocialPost(Number(b.dataset.postPhoto));
+      });
+    });
   }
 }

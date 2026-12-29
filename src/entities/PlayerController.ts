@@ -458,6 +458,14 @@ export class PlayerController {
             window.dispatchEvent(new CustomEvent('roadtrip:home-bed'));
           } else if (h.type === 'harvest_veggies') {
             state.harvestGardenVeggies();
+          } else if (h.type === 'home_fridge') {
+            input.exitPointerLock();
+            state.openModal('fridge');
+          } else if (h.type === 'home_laundry') {
+            state.doHomeLaundry();
+          } else if (h.type === 'mookratha_party') {
+            input.exitPointerLock();
+            state.openModal('mookratha_party');
           } else if (h.type === 'fuel') {
             state.refuelVehicle();
           } else if (h.type === 'job') {

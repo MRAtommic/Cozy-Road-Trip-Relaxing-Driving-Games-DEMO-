@@ -907,6 +907,30 @@ export function buildStarterHome(mats: PBRMaterialSet): StarterHomeResult {
       label: 'นอนพักผ่อนบนชั้น 2 (ข้ามคืน)',
       sublabel: 'พักผ่อนเต็มอิ่มหรือนอนกอดกับน้องมิน · ขึ้นวันใหม่',
     },
+    {
+      id: 'home_fridge_open',
+      type: 'home_fridge',
+      position: new THREE.Vector3(23.3, 0.2, 1.45),
+      radius: 2.1,
+      label: 'เปิดตู้เย็นบ้าน (ลากจัดเรียงของ)',
+      sublabel: 'เก็บหมู เนื้อ น้ำดื่ม · โอนสลับกับกระติกท้ายรถได้',
+    },
+    {
+      id: 'home_laundry_wash',
+      type: 'home_laundry',
+      position: new THREE.Vector3(16.2, 0.2, -5.0),
+      radius: 2.1,
+      label: 'ซักผ้า & ตากผ้าบ้านพัก',
+      sublabel: 'เติมความสะอาด +55% และอารมณ์ดีหอมสดชื่น +18%',
+    },
+    {
+      id: 'home_mookratha_party',
+      type: 'mookratha_party',
+      position: new THREE.Vector3(20.1, 0.2, 8.8),
+      radius: 2.8,
+      label: 'ปาร์ตี้หมูกระทะกับแก๊ง',
+      sublabel: 'ชวนน้องมิน ไอ้บาส พี่เมย์ ปิ้งหมูชนแก้วสุดมันส์!',
+    },
   ];
 
   const applyHomeUpgrades = (u: HomeUpgrades) => {

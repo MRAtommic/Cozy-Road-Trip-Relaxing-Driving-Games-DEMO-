@@ -51,7 +51,10 @@ export interface WorldHotspot {
     | 'home_sofa'
     | 'home_bed'
     | 'home_upgrade'
-    | 'harvest_veggies';
+    | 'harvest_veggies'
+    | 'home_fridge'
+    | 'home_laundry'
+    | 'mookratha_party';
   position: THREE.Vector3;
   radius: number;
   label: string;

@@ -24,7 +24,28 @@ export type ActiveModal =
   | 'home_upgrade'
   | 'home_cook'
   | 'life_hub'
-  | 'cooler';
+  | 'cooler'
+  | 'fridge'
+  | 'breathalyzer'
+  | 'mookratha_party'
+  | 'pitstop'
+  | 'carnival'
+  | 'social_os';
+
+export interface SocialPost {
+  id: number;
+  photoDataUrl: string;
+  caption: string;
+  timeText: string;
+  likes: number;
+  comments: Array<{ author: string; text: string }>;
+}
+
+export interface LotteryDrawInfo {
+  winningNumber: string;
+  wonAmount: number;
+  day: number;
+}
 
 export type PetType = 'none' | 'dog' | 'cat';
 export type FestivalMode = 'normal' | 'songkran' | 'loykrathong' | 'nightmarket';
@@ -920,7 +941,54 @@ export interface DialogueNotice {
 const SAVE_KEY = 'roadtrip_save_v2';
 const PHOTOS_KEY = 'roadtrip_photos_v1';
 const COOLER_KEY = 'roadtrip_cooler_v1';
+const FRIDGE_KEY = 'roadtrip_fridge_v1';
+const SOCIAL_KEY = 'roadtrip_social_v1';
 const SETTINGS_KEY = 'roadtrip_settings_v1';
+
+const DEFAULT_FRIDGE_ITEMS: CoolerPlacedItem[] = [
+  { uid: 101, kind: 'beef', x: 20, y: 20, rot: 0 },
+  { uid: 102, kind: 'shrimp', x: 130, y: 22, rot: 0 },
+  { uid: 103, kind: 'pork', x: 238, y: 20, rot: 0 },
+  { uid: 104, kind: 'water', x: 356, y: 16, rot: 0 },
+];
+
+function loadSavedFridge(): CoolerPlacedItem[] {
+  try {
+    const raw = localStorage.getItem(FRIDGE_KEY);
+    if (!raw) return DEFAULT_FRIDGE_ITEMS.map((x) => ({ ...x }));
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(0, 28) : DEFAULT_FRIDGE_ITEMS.map((x) => ({ ...x }));
+  } catch {
+    return DEFAULT_FRIDGE_ITEMS.map((x) => ({ ...x }));
+  }
+}
+
+function persistFridge(items: CoolerPlacedItem[]): void {
+  try {
+    localStorage.setItem(FRIDGE_KEY, JSON.stringify(items.slice(0, 28)));
+  } catch {
+    // ignore
+  }
+}
+
+function loadSavedSocial(): SocialPost[] {
+  try {
+    const raw = localStorage.getItem(SOCIAL_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(0, 12) : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistSocial(posts: SocialPost[]): void {
+  try {
+    localStorage.setItem(SOCIAL_KEY, JSON.stringify(posts.slice(0, 8)));
+  } catch {
+    // ignore
+  }
+}
 
 const DEFAULT_COOLER_ITEMS: CoolerPlacedItem[] = [
   { uid: 1, kind: 'ice', x: 16, y: 18, rot: 0 },
@@ -1056,6 +1124,10 @@ function loadSavedProgress(): Partial<GameState> {
       dateImpression: typeof parsed.dateImpression === 'number' ? parsed.dateImpression : 0,
       hasWeddingRing: !!parsed.hasWeddingRing,
       veggiesCount: typeof parsed.veggiesCount === 'number' ? parsed.veggiesCount : 0,
+      bankBalance: typeof parsed.bankBalance === 'number' ? parsed.bankBalance : 1200,
+      bankDebt: typeof parsed.bankDebt === 'number' ? parsed.bankDebt : 0,
+      lotteryTickets: Array.isArray(parsed.lotteryTickets) ? parsed.lotteryTickets : [],
+      prizePlushies: Array.isArray(parsed.prizePlushies) ? parsed.prizePlushies : [],
       relationships:
         parsed.relationships && typeof parsed.relationships === 'object'
           ? { min: 60, bas: 55, may: 50, ...parsed.relationships }
@@ -1089,6 +1161,14 @@ export interface GameState {
   money: number;
   inventory: InventoryEntry[];
   coolerItems: CoolerPlacedItem[];
+  fridgeItems: CoolerPlacedItem[];
+  alcoholLevel: number;
+  bankBalance: number;
+  bankDebt: number;
+  lotteryTickets: string[];
+  lastLotteryDraw: LotteryDrawInfo | null;
+  prizePlushies: string[];
+  socialPosts: SocialPost[];
   photos: PolaroidPhoto[];
 
   hunger: number;
@@ -1230,6 +1310,23 @@ export interface GameState {
   rotateCoolerItem: (uid: number) => void;
   consumeCoolerItem: (uid: number) => void;
   removeCoolerItem: (uid: number) => void;
+  moveFridgeItem: (uid: number, x: number, y: number) => void;
+  rotateFridgeItem: (uid: number) => void;
+  consumeFridgeItem: (uid: number) => void;
+  transferCoolerToFridge: (uid: number) => void;
+  transferFridgeToCooler: (uid: number) => void;
+  doHomeLaundry: () => void;
+  adjustAlcohol: (delta: number) => void;
+  resolveBreathalyzer: (passed: boolean) => void;
+  hostMookrathaParty: () => boolean;
+  completePitStopMiniGame: () => void;
+  buyLotteryTicket: (numStr: string) => boolean;
+  claimCarnivalPrize: (prizeName: string, cashBonus: number) => void;
+  bankDeposit: (amount: number) => void;
+  bankWithdraw: (amount: number) => void;
+  bankTakeLoan: (amount: number) => void;
+  bankRepayLoan: (amount: number) => void;
+  publishSocialPost: (photoId: number) => void;
   setFestivalMode: (f: FestivalMode) => void;
   toggleCarWindow: () => void;
   startTowMission: () => void;
@@ -1335,7 +1432,13 @@ let toastCounter = 1;
 const savedPhotos = loadSavedPhotos();
 let photoCounter = savedPhotos.reduce((mx, p) => Math.max(mx, p.id || 0), 1);
 const savedCooler = loadSavedCooler();
-let coolerUidCounter = savedCooler.reduce((mx, c) => Math.max(mx, c.uid || 0), 10);
+const savedFridge = loadSavedFridge();
+const savedSocial = loadSavedSocial();
+let coolerUidCounter = Math.max(
+  savedCooler.reduce((mx, c) => Math.max(mx, c.uid || 0), 10),
+  savedFridge.reduce((mx, c) => Math.max(mx, c.uid || 0), 110)
+);
+let socialPostCounter = savedSocial.reduce((mx, p) => Math.max(mx, p.id || 0), 1);
 const saved = loadSavedProgress();
 
 function persistProgress(s: GameState): void {
@@ -1376,6 +1479,10 @@ function persistProgress(s: GameState): void {
         dateImpression: s.dateImpression,
         hasWeddingRing: s.hasWeddingRing,
         veggiesCount: s.veggiesCount,
+        bankBalance: Math.round(s.bankBalance),
+        bankDebt: Math.round(s.bankDebt),
+        lotteryTickets: s.lotteryTickets,
+        prizePlushies: s.prizePlushies,
         relationships: s.relationships,
         dayCount: s.dayCount,
         hygiene: Math.round(s.hygiene),
@@ -1411,6 +1518,14 @@ export const gameStore = createStore<GameState>((set, get) => ({
     { itemId: 'bbq_set', qty: 1 },
   ],
   coolerItems: savedCooler,
+  fridgeItems: savedFridge,
+  alcoholLevel: 0,
+  bankBalance: saved.bankBalance ?? 1200,
+  bankDebt: saved.bankDebt ?? 0,
+  lotteryTickets: saved.lotteryTickets ?? [],
+  lastLotteryDraw: null,
+  prizePlushies: saved.prizePlushies ?? [],
+  socialPosts: savedSocial,
   photos: savedPhotos,
 
   hunger: 88,
@@ -2023,6 +2138,8 @@ export const gameStore = createStore<GameState>((set, get) => ({
       s.showToast('ถุงน้ำแข็งช่วยรักษาความเย็นให้ของในกระติก!');
       return;
     }
+    const alcDelta = target.kind === 'liquor' ? 38 : target.kind === 'beer' ? 22 : target.kind === 'water' ? -25 : target.kind === 'tea' ? -18 : 0;
+    const nextAlc = Math.max(0, Math.min(100, s.alcoholLevel + alcDelta));
     const next = s.coolerItems.filter((it) => it.uid !== uid);
     set({
       coolerItems: next,
@@ -2030,15 +2147,242 @@ export const gameStore = createStore<GameState>((set, get) => ({
       thirst: Math.min(100, s.thirst + (def.thirst ?? 0)),
       energy: Math.min(100, s.energy + (def.energy ?? 0)),
       mood: Math.min(100, s.mood + (def.mood ?? 0)),
+      alcoholLevel: nextAlc,
     });
     persistCooler(next);
-    s.showToast(`หยิบ "${def.label}" จากกระติกมากิน/ดื่มแล้ว!`, 'เย็นชื่นใจสุดๆ!');
+    s.showToast(
+      `หยิบ "${def.label}" จากกระติกมากิน/ดื่มแล้ว!`,
+      alcDelta > 0
+        ? `เริ่มมึน (${nextAlc}%)! ระวังด่านตรวจเป่าแอลกอฮอล์!`
+        : alcDelta < 0 && s.alcoholLevel > 0
+          ? `ช่วยสร่างเมา (เหลือ ${nextAlc}%)`
+          : 'เย็นชื่นใจสุดๆ!'
+    );
   },
   removeCoolerItem: (uid) => {
     const next = get().coolerItems.filter((it) => it.uid !== uid);
     set({ coolerItems: next });
     persistCooler(next);
     get().showToast('เอาของออกจากกระติกแล้ว');
+  },
+  moveFridgeItem: (uid, x, y) => {
+    const next = get().fridgeItems.map((it) => (it.uid === uid ? { ...it, x, y } : it));
+    set({ fridgeItems: next });
+    persistFridge(next);
+  },
+  rotateFridgeItem: (uid) => {
+    const next = get().fridgeItems.map((it) =>
+      it.uid === uid ? { ...it, rot: (it.rot === 0 ? 90 : 0) as 0 | 90 } : it
+    );
+    set({ fridgeItems: next });
+    persistFridge(next);
+  },
+  consumeFridgeItem: (uid) => {
+    const s = get();
+    const target = s.fridgeItems.find((it) => it.uid === uid);
+    if (!target) return;
+    const def = getCoolerDef(target.kind);
+    const alcDelta = target.kind === 'liquor' ? 38 : target.kind === 'beer' ? 22 : target.kind === 'water' ? -25 : target.kind === 'tea' ? -18 : 0;
+    const nextAlc = Math.max(0, Math.min(100, s.alcoholLevel + alcDelta));
+    const next = s.fridgeItems.filter((it) => it.uid !== uid);
+    set({
+      fridgeItems: next,
+      hunger: Math.min(100, s.hunger + (def.hunger ?? 0)),
+      thirst: Math.min(100, s.thirst + (def.thirst ?? 0)),
+      energy: Math.min(100, s.energy + (def.energy ?? 0)),
+      mood: Math.min(100, s.mood + (def.mood ?? 0)),
+      alcoholLevel: nextAlc,
+    });
+    persistFridge(next);
+    s.showToast(`หยิบ "${def.label}" จากตู้เย็นบ้านมากินแล้ว!`);
+  },
+  transferCoolerToFridge: (uid) => {
+    const s = get();
+    const target = s.coolerItems.find((it) => it.uid === uid);
+    if (!target) return;
+    const nextCooler = s.coolerItems.filter((it) => it.uid !== uid);
+    const nextFridge = [...s.fridgeItems, { ...target, uid: ++coolerUidCounter, x: 20 + ((s.fridgeItems.length * 42) % 340), y: 20 + ((s.fridgeItems.length * 36) % 150) }];
+    set({ coolerItems: nextCooler, fridgeItems: nextFridge });
+    persistCooler(nextCooler);
+    persistFridge(nextFridge);
+    s.showToast('ย้ายของจากกระติกรถเข้าตู้เย็นบ้านแล้ว!');
+  },
+  transferFridgeToCooler: (uid) => {
+    const s = get();
+    const target = s.fridgeItems.find((it) => it.uid === uid);
+    if (!target) return;
+    const nextFridge = s.fridgeItems.filter((it) => it.uid !== uid);
+    const nextCooler = [...s.coolerItems, { ...target, uid: ++coolerUidCounter, x: 20 + ((s.coolerItems.length * 42) % 340), y: 20 + ((s.coolerItems.length * 36) % 150) }];
+    set({ fridgeItems: nextFridge, coolerItems: nextCooler });
+    persistFridge(nextFridge);
+    persistCooler(nextCooler);
+    s.showToast('ย้ายของจากตู้เย็นบ้านลงกระติกน้ำแข็งท้ายรถแล้ว!');
+  },
+  doHomeLaundry: () => {
+    set((s) => ({
+      hygiene: 100,
+      mood: Math.min(100, s.mood + 14),
+      energy: Math.max(0, s.energy - 4),
+    }));
+    get().showToast('ซักผ้าหอมสะอาดเรียบร้อย!', 'ความสะอาด 100% · พร้อมขับรถรับลูกค้าแท็กซี่ 5 ดาว!');
+  },
+  adjustAlcohol: (delta) =>
+    set((s) => ({ alcoholLevel: Math.max(0, Math.min(100, s.alcoholLevel + delta)) })),
+  resolveBreathalyzer: (passed) => {
+    const s = get();
+    if (passed) {
+      set({ activeModal: 'none', alcoholLevel: Math.max(0, s.alcoholLevel - 20) });
+      s.grantBonus(120, 'เป่าแอลกอฮอล์ผ่าน!', 'ร.ต.อ. สมชาย: "ขับขี่ปลอดภัยนะครับ เชิญผ่านได้ครับ!" (+฿120)');
+    } else {
+      const fine = Math.min(s.money, 800);
+      set({
+        activeModal: 'none',
+        money: s.money - fine,
+        alcoholLevel: 0,
+        mood: Math.max(0, s.mood - 20),
+      });
+      persistProgress(get());
+      s.showBanner('เมาแล้วขับ! โดนค่าปรับ', `-฿${fine}`, 'ตำรวจช่วยส่งกลับสร่างเมา · คราวหน้าดื่มน้ำหรือกาแฟก่อนขับ!');
+    }
+  },
+  hostMookrathaParty: () => {
+    const s = get();
+    const meatInCooler = s.coolerItems.find((i) => i.kind === 'pork' || i.kind === 'beef' || i.kind === 'shrimp');
+    const meatInFridge = s.fridgeItems.find((i) => i.kind === 'pork' || i.kind === 'beef' || i.kind === 'shrimp');
+    if (!meatInCooler && !meatInFridge && s.money < 180) {
+      s.showToast('ไม่มีหมู/เนื้อในกระติกหรือตู้เย็น!', 'ซื้อที่มินิมาร์ท หรือพกเงิน ฿180 เพื่อจัดปาร์ตี้หมูกระทะ');
+      return false;
+    }
+    let nextCooler = s.coolerItems;
+    let nextFridge = s.fridgeItems;
+    let cost = 0;
+    if (meatInCooler) {
+      nextCooler = s.coolerItems.filter((i) => i.uid !== meatInCooler.uid);
+      persistCooler(nextCooler);
+    } else if (meatInFridge) {
+      nextFridge = s.fridgeItems.filter((i) => i.uid !== meatInFridge.uid);
+      persistFridge(nextFridge);
+    } else {
+      cost = 180;
+    }
+    const nextRel = {
+      ...s.relationships,
+      min: Math.min(100, (s.relationships.min ?? 60) + 14),
+      bas: Math.min(100, (s.relationships.bas ?? 55) + 16),
+      may: Math.min(100, (s.relationships.may ?? 50) + 16),
+    };
+    set({
+      money: s.money - cost,
+      coolerItems: nextCooler,
+      fridgeItems: nextFridge,
+      hunger: 100,
+      thirst: 100,
+      energy: Math.min(100, s.energy + 35),
+      mood: 100,
+      relationships: nextRel,
+      activeModal: 'none',
+    });
+    get().unlockAchievement('iron_chef');
+    get().addXp(110);
+    persistProgress(get());
+    get().showBanner('ปาร์ตี้หมูกระทะยกแก๊ง!', 'น้องมิน · ไอ้บาส · พี่เมย์', 'ชนแก้วอิ่มอร่อยกันถ้วนหน้า · ความสัมพันธ์ทุกคน +14–16!');
+    return true;
+  },
+  completePitStopMiniGame: () => {
+    const s = get();
+    const cost = 90;
+    const paid = Math.min(s.money, cost);
+    set({
+      money: s.money - paid,
+      vehicleHealth: 100,
+      activeModal: 'none',
+    });
+    get().addXp(80);
+    persistProgress(get());
+    get().showBanner('ซ่อมบำรุงเองสำเร็จ 100%!', `ประหยัดค่าช่าง (จ่ายเพียง ฿${paid})`, 'ขันน็อต · เติมลมยาง · เปลี่ยนน้ำมันเครื่องเรียบร้อย (+80 XP)');
+  },
+  buyLotteryTicket: (numStr) => {
+    const s = get();
+    const clean = numStr.replace(/\D/g, '').slice(0, 2).padStart(2, '0');
+    if (s.money < 80) {
+      s.showToast('เงินไม่พอซื้อสลากกินแบ่ง', 'ใบละ ฿80');
+      return false;
+    }
+    if (s.lotteryTickets.includes(clean)) {
+      s.showToast(`คุณมีเลข ${clean} อยู่แล้ว`);
+      return false;
+    }
+    set({ money: s.money - 80, lotteryTickets: [...s.lotteryTickets, clean] });
+    persistProgress(get());
+    s.showToast(`ซื้อหวยเลขเด็ด "${clean}" แล้ว (฿80)!`, 'ประกาศผลอัตโนมัติทุกเช้าตอนตื่นนอน 06:30 น.');
+    return true;
+  },
+  claimCarnivalPrize: (prizeName, cashBonus) => {
+    const s = get();
+    const has = s.prizePlushies.includes(prizeName);
+    set({
+      money: s.money + cashBonus,
+      prizePlushies: has ? s.prizePlushies : [...s.prizePlushies, prizeName],
+      mood: Math.min(100, s.mood + 18),
+    });
+    persistProgress(get());
+    s.showToast(`ชนะซุ้มปาลูกโป่ง! ได้รับ ${prizeName}`, `รับรางวัลเงินสด +฿${cashBonus} · อารมณ์ดี +18%`);
+  },
+  bankDeposit: (amount) => {
+    const s = get();
+    const amt = Math.min(s.money, Math.max(0, Math.round(amount)));
+    if (amt <= 0) return;
+    set({ money: s.money - amt, bankBalance: s.bankBalance + amt });
+    persistProgress(get());
+    s.showToast(`ฝากเงิน ฿${amt.toLocaleString()} เข้าธนาคารแล้ว`, 'รับดอกเบี้ย +5% ทุกเช้าตอนตื่นนอน!');
+  },
+  bankWithdraw: (amount) => {
+    const s = get();
+    const amt = Math.min(s.bankBalance, Math.max(0, Math.round(amount)));
+    if (amt <= 0) return;
+    set({ money: s.money + amt, bankBalance: s.bankBalance - amt });
+    persistProgress(get());
+    s.showToast(`ถอนเงิน ฿${amt.toLocaleString()} ออกมาใช้แล้ว`);
+  },
+  bankTakeLoan: (amount) => {
+    const s = get();
+    if (s.bankDebt + amount > 20000) {
+      s.showToast('วงเงินกู้เต็มเพดานแล้ว (สูงสุด ฿20,000)');
+      return;
+    }
+    set({ money: s.money + amount, bankDebt: s.bankDebt + amount });
+    persistProgress(get());
+    s.showToast(`กู้สินเชื่อด่วน ฿${amount.toLocaleString()} สำเร็จ`, 'สามารถกดชำระคืนได้ทุกเมื่อในแอปธนาคาร');
+  },
+  bankRepayLoan: (amount) => {
+    const s = get();
+    const amt = Math.min(s.money, Math.min(s.bankDebt, amount));
+    if (amt <= 0) return;
+    set({ money: s.money - amt, bankDebt: s.bankDebt - amt });
+    persistProgress(get());
+    s.showToast(`ชำระหนี้ธนาคาร ฿${amt.toLocaleString()} แล้ว`, `ยอดหนี้คงเหลือ ฿${(s.bankDebt - amt).toLocaleString()}`);
+  },
+  publishSocialPost: (photoId) => {
+    const s = get();
+    const photo = s.photos.find((p) => p.id === photoId);
+    if (!photo) return;
+    const likes = 18 + Math.floor(Math.random() * 44);
+    const post: SocialPost = {
+      id: ++socialPostCounter,
+      photoDataUrl: photo.dataUrl,
+      caption: photo.zone,
+      timeText: photo.timeText,
+      likes,
+      comments: [
+        { author: 'น้องมิน', text: 'รูปนี้สวยมากเลยเธอ! ชอบแสงมากกก ♥' },
+        { author: 'ไอ้บาส', text: 'อย่างเท่อะเพื่อน! รอบหน้าชวนไปอีกนะ 555' },
+        { author: 'พี่เมย์', text: 'มุมกล้องดีมากเลยต้น บรรยากาศน่าไปสุดๆ!' },
+      ],
+    };
+    const next = [post, ...s.socialPosts].slice(0, 10);
+    set({ socialPosts: next, mood: Math.min(100, s.mood + 15) });
+    persistSocial(next);
+    s.showToast('โพสต์รูปลง "ทางไกลแกรม" แล้ว!', `น้องมินและเพื่อนๆ กดใจให้ ${likes} ดวง · อารมณ์ +15%`);
   },
   setFestivalMode: (festivalMode) => {
     set({ festivalMode });
@@ -2549,8 +2893,16 @@ export const gameStore = createStore<GameState>((set, get) => ({
       const b = BUSINESS_CATALOG.find((x) => x.id === bid);
       return sum + (b ? b.dailyIncome : 0);
     }, 0);
+    // Daily Bank Savings Interest (+5%!) + Auto Daily Thai Lottery Draw!
+    const bankInterest = Math.round(s.bankBalance * 0.05);
+    const winningNum = String(Math.floor(Math.random() * 100)).padStart(2, '0');
+    let lotteryWin = 0;
+    for (const tk of s.lotteryTickets) {
+      if (tk === winningNum) lotteryWin += 10000;
+      else if (tk.endsWith(winningNum[1])) lotteryWin += 250;
+    }
     const utilityBill = 120;
-    const netDaily = morningBonus + passiveGain - utilityBill;
+    const netDaily = morningBonus + passiveGain + lotteryWin - utilityBill;
     const autoFest: FestivalMode =
       nextDay % 7 === 0
         ? 'songkran'
@@ -2567,8 +2919,12 @@ export const gameStore = createStore<GameState>((set, get) => ({
       dayCount: nextDay,
       timeHours: 6.5,
       energy: 100,
+      alcoholLevel: 0,
       mood: Math.min(100, s.mood + mGain),
       money: Math.max(0, s.money + netDaily),
+      bankBalance: s.bankBalance + bankInterest,
+      lotteryTickets: [],
+      lastLotteryDraw: s.lotteryTickets.length > 0 ? { winningNumber: winningNum, wonAmount: lotteryWin, day: nextDay } : s.lastLotteryDraw,
       festivalMode: autoFest,
       relationships: nextRel,
       activeModal: 'none',
@@ -2581,7 +2937,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
           : hasDouble
             ? 'หลับสบายเต็มตื่นบนเตียงคู่คิงไซส์...'
             : 'เข้านอนพักผ่อนบนชั้น 2...',
-        sub: `วันที่ ${nextDay} (${FESTIVAL_INFO[autoFest].name}) · กำไรธุรกิจ +฿${passiveGain} · ค่าน้ำไฟ -฿${utilityBill}`,
+        sub: `วันที่ ${nextDay} (${FESTIVAL_INFO[autoFest].name}) · หวยออก ${winningNum}${lotteryWin > 0 ? ` ถูกรางวัล +฿${lotteryWin.toLocaleString()}!!` : ''} · ดอกเบี้ย +฿${bankInterest}`,
         withPartner,
       },
     });
@@ -3117,6 +3473,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
         energy: Math.max(0, s.energy - energyRate * dt),
         hygiene: Math.max(0, s.hygiene - hygieneRate * dt),
         mood: Math.max(0, s.mood - moodRate * dt),
+        alcoholLevel: Math.max(0, s.alcoholLevel - 0.55 * dt),
         timeHours: nextTime,
       };
     }),

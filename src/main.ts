@@ -412,6 +412,17 @@ const policeCallbacks: PoliceCallbacks = {
       );
       return;
     }
+    if (st.alcoholLevel >= 25) {
+      // Police smell alcohol -> trigger Breathalyzer Mini-Game!
+      st.setDialogue({
+        name: 'ร.ต.อ. สมชาย · ตำรวจทางหลวง',
+        role: `${label} · ตรวจวัดแอลกอฮอล์`,
+        speakerId: 'police',
+        text: `เดี๋ยวก่อนครับ! กลิ่นแอลกอฮอล์แรงมาก (${Math.round(st.alcoholLevel)}%) ขอให้เป่าเครื่องวัดแอลกอฮอล์เดี๋ยวนี้ครับ!`,
+      });
+      st.openModal('breathalyzer');
+      return;
+    }
     audio.playReward();
     st.setDialogue({
       name: 'ร.ต.อ. สมชาย · ตำรวจทางหลวง',
@@ -903,7 +914,7 @@ hud.setGrand2Callbacks(
       const st = gameStore.getState();
       ctx.fillStyle = '#1e563b';
       ctx.font = '700 28px "IBM Plex Sans Thai", sans-serif';
-      ctx.fillText(`ทางไกล 2.0 · ${st.zoneName}`, 34, 586);
+      ctx.fillText(`ชีวิตทางไกล · ${st.zoneName}`, 34, 586);
       ctx.fillStyle = '#6c7278';
       ctx.font = '600 18px "JetBrains Mono", monospace';
       ctx.fillText(`HIGHWAY 104 · PLATE ${st.licensePlate.text} ${st.licensePlate.province}`, 34, 616);

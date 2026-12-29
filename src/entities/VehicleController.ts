@@ -2387,6 +2387,13 @@ export class VehicleController {
         .applyMatrix4(this.chassisGroup.matrixWorld);
       camera.position.copy(hoodPos);
       camera.lookAt(hoodLook);
+      // Drunk driving gentle camera sway when alcohol >= 25%
+      const alcHood = gameStore.getState().alcoholLevel ?? 0;
+      if (alcHood >= 25) {
+        const amt = Math.min(1, (alcHood - 25) / 65);
+        const t = performance.now() * 0.0018;
+        camera.rotation.z += Math.sin(t) * 0.045 * amt + Math.sin(t * 2.1) * 0.018 * amt;
+      }
       // Adjustable Cockpit FOV from Settings [O] (55°–95°) + exhilarating subtle speed warp (+7° at top speed)!
       const speedWarp = Math.min(7, (Math.abs(this.speed) / 36) * 7);
       const targetCockpitFov = THREE.MathUtils.clamp(
@@ -2437,6 +2444,12 @@ export class VehicleController {
       camera.position.y += (Math.random() - 0.5) * 0.25 * this.crashShake;
     }
     camera.lookAt(this.camLookSmooth);
+    const alcChase = gameStore.getState().alcoholLevel ?? 0;
+    if (alcChase >= 25) {
+      const amt = Math.min(1, (alcChase - 25) / 65);
+      const t = performance.now() * 0.0017;
+      camera.rotation.z += Math.sin(t) * 0.036 * amt;
+    }
 
     const targetFov = 56 + speedNorm * 13;
     camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 4.5));
