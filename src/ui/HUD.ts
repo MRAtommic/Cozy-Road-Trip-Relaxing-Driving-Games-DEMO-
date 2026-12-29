@@ -2201,11 +2201,11 @@ export class GameHUD {
       this.policeBannerEl.classList.add('hidden');
     }
 
-    // Vehicle Dirt Reminder Pill when muddy (>= 35%)
+    // Vehicle Dirt Reminder Pill when muddy (>= 35%) — subtle, clean minimal wording
     const showDirt = s.controlMode === 'driving' && !modalOpenEarly && s.dirtLevel >= 35;
     this.dirtPillEl.classList.toggle('hidden', !showDirt);
     if (showDirt) {
-      this.dirtPillEl.textContent = `รถเปื้อน ${Math.round(s.dirtLevel)}% · แวะล้างได้ที่ทุกปั๊ม`;
+      this.dirtPillEl.textContent = `คราบฝุ่น ${Math.round(s.dirtLevel)}%`;
     }
 
     // Live Mountain Touge Street Race Banner!

@@ -2379,13 +2379,44 @@ body,
     display: none;
   }
 
+  /* Hide duplicate desktop interact-prompt on mobile (TouchControls already shows crisp action buttons!) */
   .interact-prompt {
-    bottom: 165px;
+    display: none;
   }
 
   .dialogue-card {
-    bottom: 155px;
-    padding: 12px 14px;
+    bottom: 12px;
+    width: min(360px, 56vw);
+    padding: 8px 12px;
+    background: rgba(16, 20, 25, 0.66);
+    backdrop-filter: blur(4px);
+    color: rgba(246, 243, 236, 0.94);
+    border-left-width: 3px;
+    border-radius: 6px;
+  }
+
+  .dialogue-card.crash-card {
+    bottom: 12px;
+  }
+
+  .dialogue-speaker {
+    font-size: 11.5px;
+    color: #93e6b2;
+  }
+
+  .dialogue-role {
+    font-size: 9.5px;
+    color: rgba(242, 236, 224, 0.65);
+  }
+
+  .dialogue-body {
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: rgba(246, 243, 236, 0.92);
+  }
+
+  .dialogue-close {
+    color: rgba(242, 236, 224, 0.78);
   }
 
   /* Single-column scrollable modals on narrow/landscape phones */
@@ -2669,13 +2700,16 @@ body,
 
 .dirt-pill {
   margin-top: 4px;
-  padding: 3px 10px;
-  background: rgba(94, 62, 32, 0.86);
-  border: 1px solid rgba(244, 211, 126, 0.4);
+  padding: 2px 10px;
+  background: rgba(16, 20, 24, 0.36);
+  backdrop-filter: blur(3px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #fde68a;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: rgba(242, 238, 230, 0.84);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 
 .dirt-pill.hidden {
@@ -2824,38 +2858,48 @@ body,
 
 @media (max-width: 900px) {
   .celebration-banner {
-    top: calc(max(8px, env(safe-area-inset-top)) + 42px);
-    min-width: 150px;
-    max-width: 60vw;
-    padding: 5px 11px;
-    background: rgba(18, 22, 27, 0.62);
+    top: auto;
+    bottom: 66px;
+    min-width: 120px;
+    max-width: 48vw;
+    padding: 4px 10px;
+    background: rgba(14, 18, 22, 0.42);
+    backdrop-filter: blur(3px);
+    border-top: 1.5px solid rgba(110, 231, 183, 0.65);
+    border-bottom: none;
+    box-shadow: none;
   }
 
   .cel-tag {
-    font-size: 8.5px;
+    font-size: 8px;
+    color: rgba(244, 211, 126, 0.9);
   }
 
   .cel-title {
-    font-size: 12.5px;
+    font-size: 11.5px;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
   }
 
   .cel-sub {
-    font-size: 9.5px;
+    font-size: 9px;
+    color: rgba(242, 236, 224, 0.8);
   }
 
   .toast-slip {
     top: auto;
-    bottom: 126px;
+    bottom: 32px;
     right: auto;
     left: 50%;
     transform: translateX(-50%);
-    min-width: 140px;
-    max-width: 66vw;
-    padding: 5px 10px;
-    background: rgba(18, 22, 27, 0.62);
+    min-width: 120px;
+    max-width: 48vw;
+    padding: 3px 9px;
+    background: rgba(14, 18, 22, 0.38);
+    backdrop-filter: blur(3px);
     text-align: center;
     border-left: none;
-    border-bottom: 2px solid #4ade80;
+    border-bottom: 1.5px solid rgba(255, 255, 255, 0.22);
+    box-shadow: none;
   }
 
   .toast-slip.hidden {
@@ -2863,29 +2907,73 @@ body,
   }
 
   .toast-title {
-    font-size: 11px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: rgba(248, 245, 238, 0.92);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
   }
 
   .toast-sub {
-    font-size: 9.5px;
+    font-size: 9px;
+    color: rgba(235, 230, 220, 0.78);
   }
 
   .police-banner {
     position: fixed;
-    top: calc(max(10px, env(safe-area-inset-top)) + 48px);
+    top: calc(max(8px, env(safe-area-inset-top)) + 34px);
     left: 50%;
     transform: translateX(-50%);
-    min-width: 210px;
-    max-width: 72vw;
+    min-width: 170px;
+    max-width: 56vw;
+    padding: 3px 10px;
+    background: rgba(16, 20, 24, 0.48);
+    backdrop-filter: blur(3px);
+    border-width: 1px;
+    box-shadow: none;
     z-index: 36;
+  }
+
+  .police-banner.chase {
+    background: rgba(105, 18, 22, 0.52);
+  }
+
+  .police-banner-text {
+    font-size: 10px;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  }
+
+  .race-banner {
+    position: fixed;
+    top: calc(max(8px, env(safe-area-inset-top)) + 34px);
+    left: 50%;
+    transform: translateX(-50%);
+    margin-top: 0;
+    padding: 3px 10px;
+    font-size: 10px;
+    background: rgba(92, 18, 22, 0.5);
+    backdrop-filter: blur(3px);
+    z-index: 35;
+  }
+
+  .drift-pill {
+    top: calc(max(8px, env(safe-area-inset-top)) + 36px);
+    padding: 3px 10px;
+    font-size: 10.5px;
+    background: rgba(14, 18, 22, 0.42);
+    border-width: 1px;
   }
 
   .dirt-pill {
     position: fixed;
-    bottom: 102px;
+    bottom: 8px;
     left: 50%;
     transform: translateX(-50%);
-    font-size: 10px;
+    margin-top: 0;
+    padding: 2px 9px;
+    font-size: 9.5px;
+    background: rgba(14, 18, 22, 0.34);
+    border-color: rgba(255, 255, 255, 0.14);
+    color: rgba(242, 238, 230, 0.82);
     z-index: 16;
   }
 
