@@ -59,6 +59,7 @@ import { mountCooler3DStage } from './Cooler3DStage';
 import { GrillCook3DHandle, mountGrillCook3DStage } from './GrillCook3DStage';
 import { LifeActivity3DHandle, LifeCutsceneKind, mountLifeActivity3D } from './LifeActivity3DScene';
 import { CarnivalDart3DHandle, mountCarnivalDart3D } from './CarnivalDart3DStage';
+import { MookrathaParty3DHandle, mountMookrathaParty3D } from './MookrathaParty3DScene';
 import { OPENING_STORY_SCENES, StoryPortrait3D, StorySpeakerId } from './StoryPortrait3D';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -244,6 +245,7 @@ export class GameHUD {
   private breathRaf: number | null = null;
   private partyScrim!: HTMLElement;
   private partyBodyEl!: HTMLElement;
+  private party3D: MookrathaParty3DHandle | null = null;
   private pitScrim!: HTMLElement;
   private pitBodyEl!: HTMLElement;
   private pitState = { lug: 0, tire: 0, oil: 0 };
@@ -1789,6 +1791,10 @@ export class GameHUD {
           gameStore.getState().closeModal();
         }
       });
+    });
+    const pvScrim = document.getElementById('photo-viewer-scrim');
+    pvScrim?.addEventListener('click', (e) => {
+      if (e.target === pvScrim) pvScrim.classList.add('hidden');
     });
     document.getElementById('phone-life-btn')!.addEventListener('click', () => {
       gameStore.getState().openModal('life_hub');
@@ -3839,6 +3845,9 @@ export class GameHUD {
 
     if (s.activeModal === 'mookratha_party' && this.lastModalState !== 'mookratha_party') {
       this.renderMookrathaPartyModal(s);
+    } else if (s.activeModal !== 'mookratha_party' && this.lastModalState === 'mookratha_party') {
+      this.party3D?.dispose();
+      this.party3D = null;
     }
     if (s.activeModal === 'pitstop' && this.lastModalState !== 'pitstop') {
       this.pitState = { lug: 0, tire: 0, oil: 0 };
@@ -4608,35 +4617,39 @@ export class GameHUD {
     const drinks = s.coolerItems.filter((i) => i.kind === 'beer' || i.kind === 'liquor' || i.kind === 'tea' || i.kind === 'water').length;
     const hasMeat = coolerMeat + fridgeMeat > 0;
     this.partyBodyEl.innerHTML = `
-      <div class="v75-panel-grid" style="margin-bottom:10px;">
-        <div class="v75-card">
-          <div class="v75-card-title">วัตถุดิบหมู/เนื้อ/กุ้ง</div>
-          <div class="v75-kpi ${hasMeat ? '' : 'warn'}">${coolerMeat + fridgeMeat} ชุด</div>
-          <div class="v75-card-sub">ในกระติก ${coolerMeat} · ในตู้เย็น ${fridgeMeat}</div>
+      <div id="party-3d-host" style="width:100%; margin-bottom:8px; border:1px solid rgba(27,30,34,0.28); border-radius:2px; overflow:hidden;"></div>
+      <div class="v75-panel-grid" style="margin-bottom:8px;">
+        <div class="v75-card" style="padding:7px 10px;">
+          <div class="v75-card-title">หมู/เนื้อ/กุ้ง: <b style="color:${hasMeat ? '#1e563b' : '#c85a32'};">${coolerMeat + fridgeMeat} ชุด</b></div>
+          <div class="v75-card-sub">กระติก ${coolerMeat} · ตู้เย็น ${fridgeMeat} · น้ำ/เบียร์ ${drinks}</div>
         </div>
-        <div class="v75-card">
-          <div class="v75-card-title">เครื่องดื่มแช่เย็น</div>
-          <div class="v75-kpi">${drinks} ขวด</div>
-          <div class="v75-card-sub">ความสัมพันธ์: มิน ${s.relationships.min ?? 60} · บาส ${s.relationships.bas ?? 55} · เมย์ ${s.relationships.may ?? 50}</div>
-        </div>
-      </div>
-      <div class="v75-card" style="margin-bottom:10px;">
-        <div class="v75-card-sub">
-          ${hasMeat
-            ? 'ระบบจะดึงหมู/เนื้อ/กุ้ง 1 ชุดจากกระติกหรือตู้เย็นมาตั้งเตาฟรี!'
-            : 'ยังไม่มีวัตถุดิบในกระติกหรือตู้เย็น · ใช้เงินเหมาชุดหมูกระทะ <b>฿180</b>'}
-          <br />ผลลัพธ์: อิ่ม 100% · น้ำ 100% · อารมณ์ 100% · พลังงาน +35% · ความสัมพันธ์แก๊งทุกคน +14–16!
+        <div class="v75-card" style="padding:7px 10px;">
+          <div class="v75-card-title">ความสัมพันธ์ยกแก๊ง</div>
+          <div class="v75-card-sub">มิน ${s.relationships.min ?? 60} · บาส ${s.relationships.bas ?? 55} · เมย์ ${s.relationships.may ?? 50}</div>
         </div>
       </div>
-      <div style="display:flex; gap:8px; justify-content:flex-end;">
-        <button class="home-up-btn secondary" id="btn-party-fridge">เปิดตู้เย็นบ้าน</button>
-        <button class="home-up-btn" id="btn-party-start">${hasMeat ? 'จุดเตาปาร์ตี้เลย (ฟรี)' : 'สั่งชุดหมูกระทะ (฿180)'}</button>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:space-between; align-items:center;">
+        <button class="home-up-btn secondary" id="btn-party-cheers">ชนแก้ว!</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="home-up-btn secondary" id="btn-party-fridge">เปิดตู้เย็น</button>
+          <button class="home-up-btn" id="btn-party-start">${hasMeat ? 'กินปาร์ตี้เลย (ฟรี)' : 'สั่งชุดหมูกระทะ (฿180)'}</button>
+        </div>
       </div>
     `;
+    const host = document.getElementById('party-3d-host');
+    if (host) {
+      this.party3D?.dispose();
+      this.party3D = mountMookrathaParty3D(host);
+    }
+    document.getElementById('btn-party-cheers')?.addEventListener('click', () => {
+      this.party3D?.triggerCheers();
+      gameStore.getState().showToast('ชนแก้ว! เฮ้!!', 'น้องมิน ไอ้บาส พี่เมย์ หัวเราะกันลั่นวงหมูกระทะ!');
+    });
     document.getElementById('btn-party-fridge')?.addEventListener('click', () => {
       gameStore.getState().openModal('fridge');
     });
     document.getElementById('btn-party-start')?.addEventListener('click', () => {
+      this.party3D?.triggerCheers();
       gameStore.getState().hostMookrathaParty();
     });
   }

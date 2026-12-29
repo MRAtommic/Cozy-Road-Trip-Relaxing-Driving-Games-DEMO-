@@ -24,6 +24,13 @@
   user-select: none;
 }
 
+input,
+select,
+textarea {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}
+
 html,
 body,
 #app {
@@ -245,7 +252,7 @@ body,
   display: flex;
   justify-content: flex-end;
   padding: 20px;
-  z-index: 30;
+  z-index: 70;
 }
 
 .garage-scrim.hidden {
@@ -1553,7 +1560,7 @@ body,
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   pointer-events: auto;
-  z-index: 30;
+  z-index: 70;
 }
 
 .modal-scrim.hidden {
@@ -2367,7 +2374,7 @@ body,
   align-items: flex-end;
   gap: 6px;
   pointer-events: auto;
-  z-index: 45;
+  z-index: 25;
 }
 
 .touch-top-actions {
@@ -2382,8 +2389,11 @@ body,
   grid-template-columns: repeat(2, minmax(96px, 1fr));
   gap: 5px;
   padding: 7px;
-  max-height: calc(100vh - 62px);
+  max-height: calc(100dvh - 68px);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   background: rgba(22, 25, 29, 0.95);
   border: 1px solid rgba(242, 236, 224, 0.24);
   border-top: 3px solid var(--highway);
@@ -4303,8 +4313,11 @@ body,
 
 .photo-viewer-card {
   width: min(760px, 94vw);
-  max-height: 92vh;
+  max-height: calc(100dvh - 20px);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   background: var(--paper);
   color: var(--ink);
   border: 2px solid var(--highway);
@@ -4684,12 +4697,13 @@ body,
 
 .modal-top {
   position: sticky !important;
-  top: -12px;
-  z-index: 10;
+  top: 0;
+  z-index: 12;
   padding-top: 8px;
   padding-bottom: 10px;
   margin-bottom: 10px;
   background: inherit;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
 }
 
 .bag-layout .modal-top,
