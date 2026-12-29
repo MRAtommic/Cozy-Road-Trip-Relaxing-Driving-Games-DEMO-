@@ -58,6 +58,7 @@ import { COOLER_CATALOG, CoolerItemDef, CoolerPlacedItem, getCoolerDef } from '.
 import { mountCooler3DStage } from './Cooler3DStage';
 import { GrillCook3DHandle, mountGrillCook3DStage } from './GrillCook3DStage';
 import { LifeActivity3DHandle, LifeCutsceneKind, mountLifeActivity3D } from './LifeActivity3DScene';
+import { CarnivalDart3DHandle, mountCarnivalDart3D } from './CarnivalDart3DStage';
 import { OPENING_STORY_SCENES, StoryPortrait3D, StorySpeakerId } from './StoryPortrait3D';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -250,7 +251,7 @@ export class GameHUD {
   private carnivalBodyEl!: HTMLElement;
   private carnivalDarts = 3;
   private carnivalHits = 0;
-  private carnivalPopped: boolean[] = Array(8).fill(false);
+  private carnival3D: CarnivalDart3DHandle | null = null;
   private socialScrim!: HTMLElement;
   private socialBodyEl!: HTMLElement;
   private socialTab: 'bank' | 'gram' | 'radar' = 'bank';
@@ -3820,6 +3821,9 @@ export class GameHUD {
     }
     if (s.activeModal === 'carnival' && (this.lastModalState !== 'carnival' || s.money + '|' + s.lotteryTickets.join(',') + '|' + s.prizePlushies.join(',') !== this.lastSocialSig)) {
       this.renderCarnivalModal(s);
+    } else if (s.activeModal !== 'carnival' && this.lastModalState === 'carnival') {
+      this.carnival3D?.dispose();
+      this.carnival3D = null;
     }
     const socialSig =
       this.socialTab +
@@ -4663,24 +4667,18 @@ export class GameHUD {
   }
 
   private renderCarnivalModal(s: GameState): void {
-    const colors = ['#c85a32', '#1e563b', '#2b6cb0', '#b7791f', '#9b2c2c', '#2c7a7b', '#6b46c1', '#c05621'];
     const prizeText = s.prizePlushies.length > 0 ? s.prizePlushies.join(' · ') : 'ยังไม่มีตุ๊กตารางวัล';
     const lastDraw = s.lastLotteryDraw
       ? `งวดล่าสุด (วันที่ ${s.lastLotteryDraw.day}): เลขที่ออก <b>${s.lastLotteryDraw.winningNumber}</b> ${s.lastLotteryDraw.wonAmount > 0 ? `<span style="color:#1e563b; font-weight:700;">ถูกรางวัล +฿${s.lastLotteryDraw.wonAmount.toLocaleString()}!</span>` : '(ยังไม่ถูก)'}`
       : 'ยังไม่มีผลออกรางวัล (ออกทุกเช้าตอนตื่นนอน 06:30 น.)';
     this.carnivalBodyEl.innerHTML = `
       <div class="v75-card" style="margin-bottom:10px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-          <div class="v75-card-title">ซุ้มปาลูกโป่งงานวัด · ลูกดอกเหลือ ${this.carnivalDarts} · แตก ${this.carnivalHits}</div>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+          <div class="v75-card-title" id="carnival-stats">ซุ้มปาลูกโป่ง 3D · ลูกดอกเหลือ ${this.carnivalDarts} · แตก ${this.carnivalHits}</div>
           <button class="home-up-btn secondary" id="btn-carnival-reset">เริ่มรอบใหม่ (ฟรี)</button>
         </div>
-        <div class="balloon-board">
-          ${this.carnivalPopped
-            .map(
-              (pop, i) => `<button class="balloon-btn ${pop ? 'popped' : ''}" data-balloon="${i}" style="background:${colors[i % colors.length]};" ${pop || this.carnivalDarts <= 0 ? 'disabled' : ''}>${pop ? 'แตก' : `B${i + 1}`}</button>`
-            )
-            .join('')}
-        </div>
+        <div style="font-size:11.5px; color:#555b62; margin-bottom:6px;">เลื่อนเมาส์หรือลากนิ้วเล็งเป้าสีเหลือง แล้วปล่อยมือ/คลิกเพื่อ <b>ปาลูกดอกจริง!</b></div>
+        <div id="carnival-3d-host" style="width:100%; border:1px solid rgba(27,30,34,0.28); border-radius:2px; overflow:hidden; margin-bottom:6px;"></div>
         <div class="v75-card-sub">ตุ๊กตาสะสม: ${prizeText}</div>
       </div>
       <div class="v75-card">
@@ -4696,29 +4694,35 @@ export class GameHUD {
         </div>
       </div>
     `;
-    this.carnivalBodyEl.querySelectorAll<HTMLButtonElement>('[data-balloon]').forEach((b) => {
-      b.addEventListener('click', () => {
-        if (this.carnivalDarts <= 0) return;
-        const idx = Number(b.dataset.balloon);
-        if (this.carnivalPopped[idx]) return;
-        this.carnivalDarts -= 1;
-        this.carnivalPopped[idx] = true;
-        this.carnivalHits += 1;
-        if (this.carnivalDarts === 0) {
-          if (this.carnivalHits >= 3) {
-            gameStore.getState().claimCarnivalPrize('ตุ๊กตาหมีงานวัดจัมโบ้', 260);
-          } else {
-            gameStore.getState().claimCarnivalPrize('พวงกุญแจปลาทอง', 90);
+    const dartHost = document.getElementById('carnival-3d-host');
+    if (dartHost) {
+      this.carnival3D?.dispose();
+      this.carnival3D = mountCarnivalDart3D(dartHost, {
+        onPlayPop: () => window.dispatchEvent(new CustomEvent('roadtrip:carnival-sfx', { detail: 'pop' })),
+        onPlayThunk: () => window.dispatchEvent(new CustomEvent('roadtrip:carnival-sfx', { detail: 'thunk' })),
+        onThrowResult: (_hit, rem, hits) => {
+          this.carnivalDarts = rem;
+          this.carnivalHits = hits;
+          const stEl = document.getElementById('carnival-stats');
+          if (stEl) stEl.textContent = `ซุ้มปาลูกโป่ง 3D · ลูกดอกเหลือ ${rem} · แตก ${hits}`;
+          if (rem === 0) {
+            if (hits >= 3) {
+              gameStore.getState().claimCarnivalPrize('ตุ๊กตาหมีงานวัดจัมโบ้', 260);
+            } else if (hits >= 1) {
+              gameStore.getState().claimCarnivalPrize('พวงกุญแจปลาทอง', 90);
+            } else {
+              gameStore.getState().showToast('พลาดเป้าหมดเลย!', 'กด "เริ่มรอบใหม่ (ฟรี)" เพื่อปาใหม่อีกรอบ!');
+            }
           }
-        }
-        this.renderCarnivalModal(gameStore.getState());
+        },
       });
-    });
+    }
     document.getElementById('btn-carnival-reset')?.addEventListener('click', () => {
       this.carnivalDarts = 3;
       this.carnivalHits = 0;
-      this.carnivalPopped = Array(8).fill(false);
-      this.renderCarnivalModal(gameStore.getState());
+      this.carnival3D?.reset();
+      const stEl = document.getElementById('carnival-stats');
+      if (stEl) stEl.textContent = `ซุ้มปาลูกโป่ง 3D · ลูกดอกเหลือ 3 · แตก 0`;
     });
     document.getElementById('btn-lotto-rand')?.addEventListener('click', () => {
       const inp = document.getElementById('lotto-num-input') as HTMLInputElement | null;

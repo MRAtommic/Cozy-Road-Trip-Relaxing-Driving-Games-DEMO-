@@ -111,6 +111,11 @@ window.addEventListener('roadtrip:home-shower', () => {
   audio.playCarWashSpray();
   gameStore.getState().takeHomeShower();
 });
+window.addEventListener('roadtrip:carnival-sfx', (e: Event) => {
+  const kind = (e as CustomEvent<string>).detail;
+  if (kind === 'pop') audio.playBalloonPop();
+  else audio.playDartThunk();
+});
 window.addEventListener('roadtrip:home-sofa', () => {
   const withMin =
     girlfriend.state === 'following' ||

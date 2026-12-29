@@ -1106,6 +1106,49 @@ export class AudioEngine {
   }
 
   /**
+   * Crisp latex balloon POP SFX for the 3D Thai Temple Fair Dart Booth!
+   */
+  public playBalloonPop(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * 0.08);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.16));
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.32 * this.masterVol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    src.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+  }
+
+  /**
+   * Woody THUNK when a dart misses & embeds into the carnival board!
+   */
+  public playDartThunk(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(165, now);
+    osc.frequency.exponentialRampToValueAtTime(68, now + 0.08);
+    g.gain.setValueAtTime(0.18 * this.masterVol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.1);
+  }
+
+  /**
    * Happy friendly Thai Soi Dog double bark!
    */
   public playDogBark(): void {
