@@ -1,4 +1,4 @@
-const CACHE_NAME = 'roadtrip3d-v46';
+const CACHE_NAME = 'roadtrip3d-v47';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

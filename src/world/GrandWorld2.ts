@@ -123,7 +123,11 @@ export class GrandWorld2 {
     const z = 475;
     const cx = getRoadCenterX(z);
     const cy = getRoadElevation(z);
+    const dx = getRoadCenterX(z + 2) - getRoadCenterX(z - 2);
+    const yaw = Math.atan2(dx, 4);
     const g = new THREE.Group();
+    g.position.set(cx, cy, z);
+    g.rotation.y = yaw;
 
     const roofMat = new THREE.MeshStandardMaterial({ color: 0x1e563b, roughness: 0.42 });
     const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf1ece2, roughness: 0.55 });
@@ -131,29 +135,29 @@ export class GrandWorld2 {
 
     // Wide overhead Highway Toll Canopy
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(17.5, 1.4, 7.2), roofMat);
-    canopy.position.set(cx, cy + 5.6, z);
+    canopy.position.set(0, 5.6, 0);
     canopy.castShadow = true;
     g.add(canopy);
 
     // Sign facing incoming traffic
     const sign = makeNeonSign('ด่านเก็บเงินทางหลวง 104', 'EASY PASS / เงินสด ฿30', '#163d2b', '#4ade80');
-    sign.position.set(cx, cy + 5.6, z - 3.65);
+    sign.position.set(0, 5.6, -3.65);
     sign.rotation.y = Math.PI;
     g.add(sign);
 
     // Side pillars & Toll Booth on East shoulder
     for (const sx of [-7.8, 7.8]) {
       const col = new THREE.Mesh(new THREE.BoxGeometry(0.9, 5.4, 1.6), whiteMat);
-      col.position.set(cx + sx, cy + 2.7, z);
+      col.position.set(sx, 2.7, 0);
       g.add(col);
     }
     const booth = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.8, 3.2), whiteMat);
-    booth.position.set(cx + 6.4, cy + 1.4, z);
+    booth.position.set(6.4, 1.4, 0);
     g.add(booth);
 
     // Animated 3D Red-White Striped Boom Gate Barrier!
     const pivot = new THREE.Group();
-    pivot.position.set(cx + 5.2, cy + 1.15, z);
+    pivot.position.set(5.2, 1.15, 0);
     const arm = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.14, 0.14), redMat);
     arm.position.set(-5.1, 0, 0);
     for (let i = 0; i < 6; i++) {
@@ -223,19 +227,25 @@ export class GrandWorld2 {
       g.add(seg);
     }
 
-    // Concrete Entrance & Exit Portals with glowing signboards!
+    // Concrete Entrance & Exit Portals aligned perpendicular to highway tangent!
     for (const pz of [zStart, zEnd]) {
       const rx = getRoadCenterX(pz);
       const ry = getRoadElevation(pz);
+      const dx = getRoadCenterX(pz + 2) - getRoadCenterX(pz - 2);
+      const yaw = Math.atan2(dx, 4);
+      const pGroup = new THREE.Group();
+      pGroup.position.set(rx, ry, pz);
+      pGroup.rotation.y = yaw;
       const facade = new THREE.Mesh(new THREE.BoxGeometry(19, 3.2, 1.4), portalMat);
-      facade.position.set(rx, ry + 8.4, pz);
-      g.add(facade);
+      facade.position.set(0, 8.4, 0);
+      pGroup.add(facade);
       if (pz === zStart) {
         const tSign = makeNeonSign('อุโมงค์ลอดภูเขาผาสน', 'เปิดไฟหน้ารถ [L] · ยาว 115 ม.', '#1e293b', '#f59e0b');
-        tSign.position.set(rx, ry + 8.4, pz - 0.85);
+        tSign.position.set(0, 8.4, -0.85);
         tSign.rotation.y = Math.PI;
-        g.add(tSign);
+        pGroup.add(tSign);
       }
+      g.add(pGroup);
     }
 
     // Warm interior PointLights (3 sparse lights -> zero FPS cost!)
@@ -253,74 +263,163 @@ export class GrandWorld2 {
     const zEnd = 2580;
     const g = new THREE.Group();
 
-    const pylonMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.4 });
-    const cableMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, metalness: 0.65, roughness: 0.3 });
+    const pylonMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.38 });
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xbfc6cc, roughness: 0.78 });
+    const railSteelMat = new THREE.MeshStandardMaterial({ color: 0xd8dee4, metalness: 0.65, roughness: 0.32 });
+    const cableMat = new THREE.MeshStandardMaterial({ color: 0xe6eef6, metalness: 0.72, roughness: 0.25 });
     const ledMat = new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
       emissive: 0x0ea5e9,
       emissiveIntensity: 0.4,
     });
-    this.bridgeNightMats.push(ledMat);
+    const lampGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xffedd5,
+      emissive: 0xffb74d,
+      emissiveIntensity: 2.2,
+    });
+    this.bridgeNightMats.push(ledMat, lampGlowMat);
 
-    // Two Iconic 44m Tall White A-Frame Pylons (at Z = 2445 and Z = 2535)
-    for (const pz of [2445, 2535]) {
-      const rx = getRoadCenterX(pz);
-      const ry = getRoadElevation(pz);
+    // Helper: exact curve-aligned road frame at any Z (tangent yaw + true perpendicular normal!)
+    const getFrame = (z: number) => {
+      const cx = getRoadCenterX(z);
+      const cy = getRoadElevation(z);
+      const dx = getRoadCenterX(z + 2) - getRoadCenterX(z - 2);
+      const dy = getRoadElevation(z + 2) - getRoadElevation(z - 2);
+      const dz = 4;
+      const horizLen = Math.hypot(dx, dz);
+      const yaw = Math.atan2(dx, dz);
+      const pitch = -Math.atan2(dy, horizLen);
+      // Right-hand perpendicular vector on XZ plane (unit length!)
+      const perpX = dz / horizLen;
+      const perpZ = -dx / horizLen;
+      return { cx, cy, yaw, pitch, perpX, perpZ };
+    };
 
-      for (const sx of [-7.4, 7.4]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(1.4, 44, 2.2), pylonMat);
-        leg.position.set(rx + sx, ry + 20, pz);
-        leg.rotation.z = sx > 0 ? 0.08 : -0.08;
-        leg.castShadow = true;
-        g.add(leg);
+    // 1. Continuous Curve-Aligned Concrete Bridge Girder Deck + Raised Curbs + Double Steel Railings + Streetlamps!
+    const segStep = 6;
+    for (let z = zStart; z < zEnd; z += segStep) {
+      const zMid = z + segStep * 0.5;
+      const f = getFrame(zMid);
+      const x0 = getRoadCenterX(z);
+      const x1 = getRoadCenterX(z + segStep);
+      const segLen = Math.hypot(x1 - x0, segStep) + 0.35;
 
-        // Glowing Night LED Strip running up the pylon!
-        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.22, 42, 0.22), ledMat);
-        strip.position.set(rx + sx * 0.92, ry + 20, pz - 1.15);
-        strip.rotation.z = sx > 0 ? 0.08 : -0.08;
-        g.add(strip);
+      const seg = new THREE.Group();
+      seg.position.set(f.cx, f.cy, zMid);
+      seg.rotation.order = 'YXZ';
+      seg.rotation.y = f.yaw;
+      seg.rotation.x = f.pitch;
+
+      // Solid concrete box-girder underside & outer structural parapet fascia
+      const deckGirder = new THREE.Mesh(new THREE.BoxGeometry(14.4, 0.9, segLen), concreteMat);
+      deckGirder.position.y = -0.48;
+      seg.add(deckGirder);
+
+      for (const side of [-1, 1]) {
+        const edgeX = side * 6.55;
+        // Concrete curb wall along outer edge
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, segLen), pylonMat);
+        curb.position.set(edgeX, 0.25, 0);
+        // Double sleek stainless guardrails on top of curb
+        const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, segLen), railSteelMat);
+        topRail.position.set(edgeX, 1.12, 0);
+        const midRail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, segLen), railSteelMat);
+        midRail.position.set(edgeX, 0.82, 0);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.72, 0.14), railSteelMat);
+        post.position.set(edgeX, 0.82, 0);
+        seg.add(curb, topRail, midRail, post);
       }
 
-      // Upper & Lower Crossbeams
-      const topBeam = new THREE.Mesh(new THREE.BoxGeometry(12.2, 2.0, 2.0), pylonMat);
-      topBeam.position.set(rx, ry + 39, pz);
-      const midBeam = new THREE.Mesh(new THREE.BoxGeometry(15.2, 1.4, 1.8), pylonMat);
-      midBeam.position.set(rx, ry + 11.5, pz);
-      g.add(topBeam, midBeam);
+      // Bridge architectural lamp posts every 24m
+      if (((z - zStart) / segStep) % 4 === 0) {
+        for (const side of [-1, 1]) {
+          const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 4.6, 6), railSteelMat);
+          lp.position.set(side * 6.8, 2.5, 0);
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.1), railSteelMat);
+          arm.position.set(side * 6.25, 4.75, 0);
+          const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.09, 0.22), lampGlowMat);
+          bulb.position.set(side * 5.85, 4.68, 0);
+          seg.add(lp, arm, bulb);
+        }
+      }
 
-      // Fanned Diagonal Stay-Cables anchoring pylon top down to bridge deck!
-      const anchorY = ry + 38.5;
+      g.add(seg);
+    }
+
+    // 2. Two Towering Curve-Aligned White A-Frame Pylons (at Z = 2445 and Z = 2535) + Tiered Stay-Cables!
+    for (const pz of [2445, 2535]) {
+      const f = getFrame(pz);
+      const pylonGroup = new THREE.Group();
+      pylonGroup.position.set(f.cx, f.cy, pz);
+      pylonGroup.rotation.y = f.yaw;
+
+      // Grounded concrete foundation piers extending down into terrain/bay
       for (const side of [-1, 1]) {
-        for (const offsetZ of [-42, -30, -18, 18, 30, 42]) {
-          const tz = pz + offsetZ;
-          const tx = getRoadCenterX(tz) + side * 6.5;
-          const ty = getRoadElevation(tz) + 0.8;
-          const p0 = new THREE.Vector3(rx + side * 5.8, anchorY, pz);
-          const p1 = new THREE.Vector3(tx, ty, tz);
-          const dir = p1.clone().sub(p0);
-          const len = dir.length();
-          const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, len, 5), cableMat);
-          cable.position.copy(p0).addScaledVector(dir, 0.5);
-          cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-          g.add(cable);
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(2.8, 16, 4.2), concreteMat);
+        pier.position.set(side * 7.8, -8.0, 0);
+        pylonGroup.add(pier);
+
+        // Tall inclined white A-frame tower leg strictly OUTSIDE road deck (±7.7m base -> ±5.9m top!)
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(1.45, 40, 2.2), pylonMat);
+        leg.position.set(side * 6.8, 19.5, 0);
+        leg.rotation.z = side * 0.046;
+        leg.castShadow = true;
+        pylonGroup.add(leg);
+
+        // Glowing Night LED Accent Strip running cleanly up outer pylon face
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.22, 37, 0.24), ledMat);
+        strip.position.set(side * 6.8, 19.5, -1.16);
+        strip.rotation.z = side * 0.046;
+        pylonGroup.add(strip);
+      }
+
+      // Upper & Lower Portal Crossbeams framing clean overhead highway clearance!
+      const topBeam = new THREE.Mesh(new THREE.BoxGeometry(13.0, 2.1, 2.1), pylonMat);
+      topBeam.position.set(0, 38.2, 0);
+      const midBeam = new THREE.Mesh(new THREE.BoxGeometry(15.0, 1.5, 1.9), pylonMat);
+      midBeam.position.set(0, 11.2, 0);
+      pylonGroup.add(topBeam, midBeam);
+
+      g.add(pylonGroup);
+      pylonGroup.updateMatrixWorld(true);
+
+      // True Rama-VIII-Style Tiered Fanned Stay-Cables: strictly pylon outer mast -> exact curved bridge curb edge!
+      const cableOffsets = [14, 22, 30, 38];
+      for (const side of [-1, 1]) {
+        for (const dirSign of [-1, 1]) {
+          cableOffsets.forEach((off, tierIdx) => {
+            const tz = pz + dirSign * off;
+            const tf = getFrame(tz);
+            // Anchor higher up the pylon mast for longer outer cables (authentic harp/fan geometry!)
+            const mastY = 23.5 + tierIdx * 4.4;
+            const mastX = side * (6.7 - (mastY - 19.5) * 0.046);
+            const p0 = new THREE.Vector3(mastX, mastY, 0).applyMatrix4(pylonGroup.matrixWorld);
+            // Exact outer bridge curb anchor point along road's TRUE perpendicular normal!
+            const p1 = new THREE.Vector3(
+              tf.cx + side * 6.55 * tf.perpX,
+              tf.cy + 0.55,
+              tz + side * 6.55 * tf.perpZ
+            );
+            const delta = p1.clone().sub(p0);
+            const len = delta.length();
+            const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, len, 6), cableMat);
+            cable.position.copy(p0).addScaledVector(delta, 0.5);
+            cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize());
+            g.add(cable);
+          });
         }
       }
     }
 
-    // Bridge side railings spanning Z=2400..2580
-    for (let z = zStart; z < zEnd; z += 12) {
-      const rx = getRoadCenterX(z + 6);
-      const ry = getRoadElevation(z + 6);
-      for (const sx of [-6.4, 6.4]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.15, 12.2), pylonMat);
-        rail.position.set(rx + sx, ry + 0.58, z + 6);
-        g.add(rail);
-      }
-    }
-
+    // Bridge entrance welcome sign aligned cleanly to the highway edge!
+    const fEnt = getFrame(zStart - 8);
     const bSign = makeNeonSign('สะพานแขวนข้ามอ่าวไทย', 'GRAND COASTAL BRIDGE', '#0f2940', '#38bdf8');
-    bSign.position.set(getRoadCenterX(zStart - 8) - 8.5, getRoadElevation(zStart - 8) + 2.6, zStart - 8);
-    bSign.rotation.y = Math.PI;
+    bSign.position.set(
+      fEnt.cx - 9.2 * fEnt.perpX,
+      fEnt.cy + 2.8,
+      zStart - 8 - 9.2 * fEnt.perpZ
+    );
+    bSign.rotation.y = fEnt.yaw + Math.PI;
     g.add(bSign);
 
     this.group.add(g);
