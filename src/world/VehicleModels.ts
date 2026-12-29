@@ -12,8 +12,12 @@ import {
   ScreenStyleId,
   ShifterStyleId,
   SteeringStyleId,
+  UnderglowStyle,
   VehicleCustomConfig,
+  VehicleDecalId,
   VehicleId,
+  WINDOW_STICKERS,
+  WindowStickerId,
 } from '../state/gameStore';
 import { getInteriorPBRSet } from '../graphics/InteriorPBR';
 import { buildThaiGhostMesh } from './ThaiGhostSystem';
@@ -232,14 +236,266 @@ export function buildProceduralMoto(): THREE.Group {
   return root;
 }
 
+const decalTexCache = new Map<string, THREE.CanvasTexture>();
+const bannerTexCache = new Map<string, THREE.CanvasTexture>();
+let underglowPoolTex: THREE.CanvasTexture | null = null;
+
+function getUnderglowPoolTexture(): THREE.CanvasTexture {
+  if (underglowPoolTex) return underglowPoolTex;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(128, 256, 18, 128, 256, 124);
+  g.addColorStop(0, 'rgba(255,255,255,0.92)');
+  g.addColorStop(0.55, 'rgba(255,255,255,0.42)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.save();
+  ctx.translate(128, 256);
+  ctx.scale(1, 1.92);
+  ctx.translate(-128, -256);
+  ctx.fillRect(0, 0, 256, 512);
+  ctx.restore();
+  underglowPoolTex = new THREE.CanvasTexture(c);
+  return underglowPoolTex;
+}
+
+function makeDecalTexture(id: VehicleDecalId, accent: string, isHood: boolean): THREE.CanvasTexture {
+  const key = `${id}|${accent}|${isHood ? 'H' : 'S'}`;
+  const cached = decalTexCache.get(key);
+  if (cached) return cached;
+
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = isHood ? 512 : 256;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, c.width, c.height);
+
+  if (id === 'thai_104') {
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(110, isHood ? 140 : 32, 292, isHood ? 232 : 192);
+    ctx.fillStyle = '#1e563b';
+    ctx.fillRect(122, isHood ? 152 : 44, 268, isHood ? 208 : 168);
+    ctx.fillStyle = accent;
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 92px monospace';
+    ctx.fillText('104', 256, isHood ? 268 : 140);
+    ctx.font = 'bold 30px sans-serif';
+    ctx.fillText('ทีมทางไกล', 256, isHood ? 326 : 188);
+  } else if (id === 'racing_stripe') {
+    ctx.fillStyle = accent;
+    if (isHood) {
+      ctx.fillRect(156, 0, 72, 512);
+      ctx.fillRect(284, 0, 72, 512);
+      ctx.fillStyle = '#c85a32';
+      ctx.fillRect(244, 0, 24, 512);
+    } else {
+      ctx.fillRect(0, 140, 512, 34);
+      ctx.fillStyle = '#c85a32';
+      ctx.fillRect(0, 184, 512, 16);
+    }
+  } else if (id === 'rally_number') {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(142, isHood ? 132 : 24, 228, isHood ? 248 : 208, 16);
+    ctx.fill();
+    ctx.strokeStyle = '#1b1e22';
+    ctx.lineWidth = 10;
+    ctx.stroke();
+    ctx.fillStyle = '#c85a32';
+    ctx.fillRect(147, isHood ? 137 : 29, 218, 56);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('DOI PHASON', 256, isHood ? 174 : 66);
+    ctx.fillStyle = '#1b1e22';
+    ctx.font = 'bold 116px monospace';
+    ctx.fillText('04', 256, isHood ? 326 : 196);
+  } else if (id === 'sakura_drift') {
+    ctx.strokeStyle = '#5c2c38';
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.moveTo(20, isHood ? 460 : 210);
+    ctx.quadraticCurveTo(220, isHood ? 240 : 120, 490, isHood ? 90 : 48);
+    ctx.stroke();
+    const petals = [
+      [110, 165], [175, 130], [240, 118], [305, 86], [375, 72], [430, 62],
+      [150, 200], [270, 152], [355, 118], [410, 145], [85, 125], [220, 75],
+    ];
+    for (const [px, py] of petals) {
+      const y = isHood ? py * 1.65 : py;
+      ctx.fillStyle = px % 2 === 0 ? '#f472b6' : '#fbcfe8';
+      ctx.beginPath();
+      ctx.arc(px, y, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#be185d';
+      ctx.beginPath();
+      ctx.arc(px, y, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (id === 'flame_classic') {
+    const grad = ctx.createLinearGradient(0, 0, 512, 0);
+    grad.addColorStop(0, '#fef08a');
+    grad.addColorStop(0.45, '#f97316');
+    grad.addColorStop(1, '#b91c1c');
+    ctx.fillStyle = grad;
+    if (isHood) {
+      for (const sx of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(256 + sx * 16, 512);
+        ctx.quadraticCurveTo(256 + sx * 190, 320, 256 + sx * 90, 80);
+        ctx.quadraticCurveTo(256 + sx * 35, 220, 256 + sx * 18, 120);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(0, 240);
+      ctx.quadraticCurveTo(180, 10, 480, 45);
+      ctx.quadraticCurveTo(320, 115, 420, 155);
+      ctx.quadraticCurveTo(240, 140, 340, 215);
+      ctx.lineTo(0, 256);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (id === 'camp_nomad') {
+    ctx.strokeStyle = accent;
+    ctx.fillStyle = accent;
+    ctx.lineWidth = 10;
+    const baseY = isHood ? 330 : 185;
+    ctx.beginPath();
+    ctx.moveTo(76, baseY);
+    ctx.lineTo(186, baseY - 120);
+    ctx.lineTo(258, baseY - 58);
+    ctx.lineTo(342, baseY - 142);
+    ctx.lineTo(436, baseY);
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 40px sans-serif';
+    ctx.fillText('NOMAD CAMP 104', 256, baseY + 52);
+  } else if (id === 'thai_pattern') {
+    ctx.strokeStyle = '#f4c542';
+    ctx.fillStyle = 'rgba(244,197,66,0.92)';
+    ctx.lineWidth = 8;
+    const cy = isHood ? 256 : 128;
+    for (let i = -2; i <= 2; i++) {
+      const cx = 256 + i * 84;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 66);
+      ctx.quadraticCurveTo(cx + 38, cy, cx, cy + 66);
+      ctx.quadraticCurveTo(cx - 38, cy, cx, cy - 66);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (id === 'stickers_bomb') {
+    const labels = ['JDM', 'TURBO', '104', 'DRIFT', 'VTEC', 'THAI', 'NOS', 'TOUGE', 'NIGHT'];
+    const cols = ['#ef4444', '#facc15', '#22c55e', '#3b82f6', '#ec4899', '#f97316', '#f2ece0'];
+    for (let i = 0; i < 18; i++) {
+      const bx = 40 + ((i * 73) % 420);
+      const by = 40 + ((i * 59) % (isHood ? 410 : 170));
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(((i % 5) - 2) * 0.24);
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.fillRect(-46, -22, 92, 44);
+      ctx.strokeStyle = '#1b1e22';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(-46, -22, 92, 44);
+      ctx.fillStyle = '#111';
+      ctx.font = 'bold 20px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(labels[i % labels.length], 0, 7);
+      ctx.restore();
+    }
+  } else if (id === 'taxi_thai') {
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(0, isHood ? 0 : 96, 512, isHood ? 256 : 80);
+    ctx.fillStyle = '#16a34a';
+    ctx.fillRect(0, isHood ? 256 : 176, 512, isHood ? 256 : 64);
+    if (!isHood) {
+      ctx.fillStyle = '#111';
+      ctx.font = 'bold 34px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('TAXI-METER · ทล.104', 256, 148);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  decalTexCache.set(key, tex);
+  return tex;
+}
+
+function makeWindowBannerTexture(id: WindowStickerId, accent: string): THREE.CanvasTexture {
+  const key = `${id}|${accent}`;
+  const cached = bannerTexCache.get(key);
+  if (cached) return cached;
+  const def = WINDOW_STICKERS.find((w) => w.id === id);
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 96;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = 'rgba(18, 22, 26, 0.9)';
+  ctx.fillRect(0, 0, 512, 96);
+  ctx.fillStyle = accent;
+  ctx.fillRect(0, 84, 512, 12);
+  ctx.font = 'bold 40px "IBM Plex Sans Thai", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText(def?.text || '', 256, 62);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  bannerTexCache.set(key, tex);
+  return tex;
+}
+
+const UNDERGLOW_COLOR_HEX: Record<UnderglowStyle, number> = {
+  off: 0x000000,
+  cyan: 0x22d3ee,
+  pink: 0xf472b6,
+  amber: 0xfb923c,
+  emerald: 0x34d399,
+  purple: 0xa855f7,
+  rgb_pulse: 0x22d3ee,
+};
+
 /**
  * Builds Modular 3D Garage Customization Accessories attached dynamically onto ANY 4-wheel vehicle!
- * (Rooftop Tent, Side Camping Awning, 4-Pod Rally Roof Spotlights, Steel Front Bullbar)
+ * (v76: 17 aero/performance parts + 4 roof light styles + 7 neon underglow kits + 5 taillight bars + 10 stickers + 6 windshield banners!)
  */
 export function buildCustomAccessories(vehicleId: VehicleId, cfg: VehicleCustomConfig): THREE.Group {
   const g = new THREE.Group();
   g.name = 'CustomAccessoriesGroup';
-  if (vehicleId === 'moto') return g; // motorcycle uses its built-in touring panniers
+  const underglowMats: THREE.MeshBasicMaterial[] = [];
+  const beaconMats: THREE.MeshStandardMaterial[] = [];
+  let tailBarMat: THREE.MeshStandardMaterial | null = null;
+  g.userData = { underglowMats, beaconMats, tailBarMat, underglowStyle: cfg.underglowStyle };
+
+  if (vehicleId === 'moto') {
+    // Allow subtle neon underglow under motorcycle too!
+    if (cfg.underglowStyle && cfg.underglowStyle !== 'off') {
+      const col = UNDERGLOW_COLOR_HEX[cfg.underglowStyle] ?? 0x22d3ee;
+      const poolMat = new THREE.MeshBasicMaterial({
+        map: getUnderglowPoolTexture(),
+        color: col,
+        transparent: true,
+        opacity: 0.58,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const pool = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.2), poolMat);
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(0, 0.045, 0);
+      g.add(pool);
+      underglowMats.push(poolMat);
+    }
+    return g;
+  }
 
   const roofY =
     vehicleId === 'campervan'
@@ -250,16 +506,20 @@ export function buildCustomAccessories(vehicleId: VehicleId, cfg: VehicleCustomC
       ? 1.54
       : 2.02;
   const frontZ = vehicleId === 'campervan' ? 2.68 : vehicleId === 'sedan' ? 2.42 : 2.58;
+  const rearZ = vehicleId === 'campervan' ? -2.68 : vehicleId === 'sedan' ? -2.35 : -2.55;
   const frontY = vehicleId === 'sedan' ? 0.52 : 0.72;
+  const hoodY = vehicleId === 'sedan' ? 0.90 : vehicleId === 'van' || vehicleId === 'campervan' ? 1.38 : 1.18;
+  const doorW = vehicleId === 'van' || vehicleId === 'campervan' ? 1.04 : vehicleId === 'sedan' ? 0.95 : 0.99;
+  const doorY = vehicleId === 'sedan' ? 0.68 : 0.92;
+  const sideY = vehicleId === 'sedan' ? 0.30 : 0.44;
+  const roofLightZ = vehicleId === 'campervan' ? 1.25 : 0.65;
 
-  const darkSteel = new THREE.MeshStandardMaterial({ color: 0x202429, metalness: 0.75, roughness: 0.38 });
+  const darkSteel = new THREE.MeshStandardMaterial({ color: 0x1e2227, metalness: 0.78, roughness: 0.34 });
+  const carbonMat = new THREE.MeshStandardMaterial({ color: 0x181b1f, metalness: 0.45, roughness: 0.25 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd9e0e8, metalness: 0.92, roughness: 0.16 });
+  const titaniumTipMat = new THREE.MeshStandardMaterial({ color: 0x4f78d9, metalness: 0.9, roughness: 0.18, emissive: 0x1d2e5c, emissiveIntensity: 0.35 });
   const tentShell = new THREE.MeshStandardMaterial({ color: 0x3b493c, roughness: 0.78 });
   const awningMat = new THREE.MeshStandardMaterial({ color: 0xd9cbb2, roughness: 0.86 });
-  const spotLens = new THREE.MeshStandardMaterial({
-    color: 0xfff6dd,
-    emissive: 0xffe4a0,
-    emissiveIntensity: 2.6,
-  });
 
   // 1. Overland Hardshell Rooftop Tent (เต็นท์พับบนหลังคา)
   if (cfg.rooftopTent) {
@@ -282,20 +542,55 @@ export function buildCustomAccessories(vehicleId: VehicleId, cfg: VehicleCustomC
     g.add(tarp);
   }
 
-  // 3. 4-Pod Roof Rally LED Spotlights (ไฟสปอตไลท์หลังคา)
-  if (cfg.spotlights) {
+  // 3. Roof Light Styles (pods4 / ledbar / amber_beacon — falls back to legacy spotlights boolean!)
+  const roofMode = cfg.roofLightStyle && cfg.roofLightStyle !== 'none' ? cfg.roofLightStyle : cfg.spotlights ? 'pods4' : 'none';
+  if (roofMode === 'pods4') {
+    const spotLens = new THREE.MeshStandardMaterial({
+      color: 0xfff6dd,
+      emissive: 0xffe4a0,
+      emissiveIntensity: 2.8,
+    });
     const bar = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.05, 0.05), darkSteel);
-    bar.position.set(0, roofY + 0.08, 0.65);
+    bar.position.set(0, roofY + 0.08, roofLightZ);
     g.add(bar);
     for (const sx of [-0.42, -0.14, 0.14, 0.42]) {
       const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.09, 12), darkSteel);
       pod.rotation.x = Math.PI / 2;
-      pod.position.set(sx, roofY + 0.14, 0.68);
+      pod.position.set(sx, roofY + 0.14, roofLightZ + 0.03);
       g.add(pod);
       const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.02, 12), spotLens);
       lens.rotation.x = Math.PI / 2;
-      lens.position.set(sx, roofY + 0.14, 0.73);
+      lens.position.set(sx, roofY + 0.14, roofLightZ + 0.08);
       g.add(lens);
+    }
+  } else if (roofMode === 'ledbar') {
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.085, 0.095), darkSteel);
+    housing.position.set(0, roofY + 0.09, roofLightZ);
+    g.add(housing);
+    const ledMat = new THREE.MeshStandardMaterial({
+      color: 0xf0f9ff,
+      emissive: 0xbae6fd,
+      emissiveIntensity: 3.6,
+    });
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.055, 0.02), ledMat);
+    strip.position.set(0, roofY + 0.09, roofLightZ + 0.052);
+    g.add(strip);
+  } else if (roofMode === 'amber_beacon') {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.06, 0.24), darkSteel);
+    base.position.set(0, roofY + 0.06, roofLightZ - 0.15);
+    g.add(base);
+    for (const sx of [-0.46, 0.46]) {
+      const bMat = new THREE.MeshStandardMaterial({
+        color: 0xffb703,
+        emissive: 0xff8800,
+        emissiveIntensity: 3.5,
+        transparent: true,
+        opacity: 0.92,
+      });
+      const dome = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.22), bMat);
+      dome.position.set(sx, roofY + 0.14, roofLightZ - 0.15);
+      g.add(dome);
+      beaconMats.push(bMat);
     }
   }
 
@@ -312,6 +607,201 @@ export function buildCustomAccessories(vehicleId: VehicleId, cfg: VehicleCustomC
       upright.position.set(sx, frontY + 0.16, frontZ + 0.13);
       g.add(upright);
     }
+  }
+
+  // 5. Rear GT Wing Spoiler (สปอยเลอร์หลัง GT Wing)
+  if (cfg.rearSpoiler) {
+    const wingY = vehicleId === 'sedan' ? 1.30 : vehicleId === 'pickup' ? 1.56 : roofY + 0.22;
+    const wingZ = vehicleId === 'pickup' ? rearZ + 0.16 : rearZ + 0.28;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.045, 0.28), carbonMat);
+    blade.position.set(0, wingY, wingZ);
+    blade.rotation.x = 0.12;
+    g.add(blade);
+    for (const sx of [-0.52, 0.52]) {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.28, 0.12), darkSteel);
+      strut.position.set(sx, wingY - 0.14, wingZ);
+      g.add(strut);
+      const endplate = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.34), carbonMat);
+      endplate.position.set(sx > 0 ? 0.79 : -0.79, wingY, wingZ);
+      g.add(endplate);
+    }
+  }
+
+  // 6. Turbo Intercooler Hood Scoop (สกู๊ปฝากระโปรงหน้า)
+  if (cfg.hoodScoop && vehicleId !== 'van' && vehicleId !== 'campervan') {
+    const scoopBody = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.12, 0.72), carbonMat);
+    scoopBody.position.set(0, hoodY + 0.04, 1.55);
+    g.add(scoopBody);
+    const intake = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.065, 0.04), darkSteel);
+    intake.position.set(0, hoodY + 0.045, 1.91);
+    g.add(intake);
+  }
+
+  // 7. Dual Titanium Burnt Exhaust Tips (ท่อไอเสียคู่ไทเทเนียมปลายรุ้ง)
+  if (cfg.dualExhaust) {
+    for (const sx of [-0.46, 0.46]) {
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.34, 12), chromeMat);
+      pipe.rotation.x = Math.PI / 2;
+      pipe.position.set(sx, 0.34, rearZ + 0.02);
+      g.add(pipe);
+      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.058, 0.09, 12), titaniumTipMat);
+      tip.rotation.x = Math.PI / 2;
+      tip.position.set(sx, 0.34, rearZ - 0.12);
+      g.add(tip);
+    }
+  }
+
+  // 8. Heavy Steel Roof Rack + Spare Tire (แร็คหลังคา + ยางอะไหล่)
+  if (cfg.roofRack) {
+    const rackZ = -0.35;
+    for (const sx of [-0.68, 0.68]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 1.85), darkSteel);
+      rail.position.set(sx, roofY + 0.08, rackZ);
+      g.add(rail);
+    }
+    for (const sz of [-1.2, -0.6, 0, 0.55]) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.045, 0.05), darkSteel);
+      slat.position.set(0, roofY + 0.08, sz);
+      g.add(slat);
+    }
+    const spareTire = new THREE.Mesh(
+      new THREE.TorusGeometry(0.30, 0.11, 10, 18),
+      new THREE.MeshStandardMaterial({ color: 0x1c1e22, roughness: 0.9 })
+    );
+    spareTire.rotation.x = Math.PI / 2;
+    spareTire.position.set(0, roofY + 0.20, -0.78);
+    g.add(spareTire);
+  }
+
+  // 9. Side Steps & Wide Body Skirts (บันไดข้าง & สเกิร์ตแต่ง)
+  if (cfg.sideSteps) {
+    for (const sx of [-1, 1]) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.055, 2.25), darkSteel);
+      step.position.set(sx * (doorW + 0.02), sideY, -0.05);
+      g.add(step);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.02, 2.15), chromeMat);
+      trim.position.set(sx * (doorW + 0.11), sideY + 0.02, -0.05);
+      g.add(trim);
+    }
+  }
+
+  // 10. Off-Road A-Pillar Snorkel (สนอร์เกิ้ลท่อลุยน้ำ)
+  if (cfg.snorkel) {
+    const vert = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.048, 0.92, 10), darkSteel);
+    vert.position.set(-doorW - 0.02, hoodY + 0.48, 0.68);
+    vert.rotation.x = -0.35;
+    g.add(vert);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.16), darkSteel);
+    head.position.set(-doorW - 0.02, hoodY + 0.88, 0.52);
+    g.add(head);
+    const horiz = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.72), darkSteel);
+    horiz.position.set(-doorW - 0.02, hoodY + 0.04, 1.15);
+    g.add(horiz);
+  }
+
+  // 11. Twin Show-Grade Blue NOS Bottles (ถังไนตรัส NOS ท้ายรถ!)
+  if (cfg.nitroKit) {
+    const nosBlue = new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.65, roughness: 0.22, emissive: 0x0369a1, emissiveIntensity: 0.35 });
+    for (const sx of [-0.28, -0.08]) {
+      const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.52, 14), nosBlue);
+      bottle.position.set(sx, vehicleId === 'pickup' ? 1.18 : 0.72, vehicleId === 'pickup' ? -0.95 : -1.45);
+      g.add(bottle);
+      const valve = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.10, 10), chromeMat);
+      valve.position.set(sx, vehicleId === 'pickup' ? 1.48 : 1.02, vehicleId === 'pickup' ? -0.95 : -1.45);
+      g.add(valve);
+    }
+  }
+
+  // 12. Real 3D Neon Underglow Kit (ไฟนีออนใต้ท้องรถ — ZERO PointLights!)
+  if (cfg.underglowStyle && cfg.underglowStyle !== 'off') {
+    const col = UNDERGLOW_COLOR_HEX[cfg.underglowStyle] ?? 0x22d3ee;
+    const tubeMat = new THREE.MeshBasicMaterial({ color: col });
+    const poolMat = new THREE.MeshBasicMaterial({
+      map: getUnderglowPoolTexture(),
+      color: col,
+      transparent: true,
+      opacity: 0.68,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    underglowMats.push(tubeMat, poolMat);
+    for (const sx of [-doorW + 0.16, doorW - 0.16]) {
+      const sideTube = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.035, 2.75), tubeMat);
+      sideTube.position.set(sx, 0.22, 0);
+      g.add(sideTube);
+    }
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.15, 5.45), poolMat);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(0, 0.042, 0);
+    g.add(pool);
+  }
+
+  // 13. Taillight LED Lightbar Overlays (smoke / sequential_red / clear_jdm / cyber_blue)
+  if (cfg.taillightStyle && cfg.taillightStyle !== 'stock') {
+    const isCyber = cfg.taillightStyle === 'cyber_blue';
+    const isSmoke = cfg.taillightStyle === 'smoke';
+    const isClear = cfg.taillightStyle === 'clear_jdm';
+    const barColor = isCyber ? 0x38bdf8 : isSmoke ? 0x3b0f0f : isClear ? 0xf8d7d7 : 0xff2222;
+    const emColor = isCyber ? 0x0ea5e9 : isSmoke ? 0xdc2626 : isClear ? 0xff4444 : 0xff1111;
+    tailBarMat = new THREE.MeshStandardMaterial({
+      color: barColor,
+      emissive: emColor,
+      emissiveIntensity: 2.2,
+      roughness: 0.2,
+    });
+    const barY = vehicleId === 'sedan' ? 0.88 : 1.02;
+    const barW = cfg.taillightStyle === 'sequential_red' || isCyber ? 1.56 : 0.42;
+    if (cfg.taillightStyle === 'sequential_red' || isCyber) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(barW, 0.08, 0.04), tailBarMat);
+      bar.position.set(0, barY, rearZ - 0.02);
+      g.add(bar);
+    } else {
+      for (const sx of [-0.62, 0.62]) {
+        const lens = new THREE.Mesh(new THREE.BoxGeometry(barW, 0.16, 0.04), tailBarMat);
+        lens.position.set(sx, barY, rearZ - 0.02);
+        g.add(lens);
+      }
+    }
+    g.userData.tailBarMat = tailBarMat;
+  }
+
+  // 14. Real 3D Body Stickers / Decals (10 handcrafted high-res CanvasTextures!)
+  if (cfg.decalId && cfg.decalId !== 'none') {
+    const accent = cfg.decalAccentHex || '#f2ece0';
+    const placement = cfg.decalPlacement || 'both_doors';
+    if (placement === 'both_doors' || placement === 'full_wrap') {
+      const sideTex = makeDecalTexture(cfg.decalId, accent, false);
+      const sideMat = new THREE.MeshBasicMaterial({ map: sideTex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide });
+      const panelGeo = new THREE.PlaneGeometry(2.15, 0.82);
+      const leftPanel = new THREE.Mesh(panelGeo, sideMat);
+      leftPanel.rotation.y = Math.PI / 2;
+      leftPanel.position.set(doorW + 0.018, doorY, 0.05);
+      g.add(leftPanel);
+      const rightPanel = new THREE.Mesh(panelGeo, sideMat);
+      rightPanel.rotation.y = -Math.PI / 2;
+      rightPanel.position.set(-(doorW + 0.018), doorY, 0.05);
+      g.add(rightPanel);
+    }
+    if ((placement === 'hood_only' || placement === 'full_wrap') && vehicleId !== 'van' && vehicleId !== 'campervan') {
+      const hoodTex = makeDecalTexture(cfg.decalId, accent, true);
+      const hoodMat = new THREE.MeshBasicMaterial({ map: hoodTex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 });
+      const hoodPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.38, 1.32), hoodMat);
+      hoodPlane.rotation.x = -Math.PI / 2 + 0.05;
+      hoodPlane.position.set(0, hoodY + 0.035, 1.56);
+      g.add(hoodPlane);
+    }
+  }
+
+  // 15. Windshield Top Sunstrip Banner Sticker (6 Thai street banners!)
+  if (cfg.windowStickerId && cfg.windowStickerId !== 'none') {
+    const bannerTex = makeWindowBannerTexture(cfg.windowStickerId, cfg.decalAccentHex || '#f2ece0');
+    const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex, transparent: true, side: THREE.DoubleSide });
+    const banY = vehicleId === 'campervan' ? 2.48 : vehicleId === 'van' ? 2.02 : vehicleId === 'sedan' ? 1.42 : 1.88;
+    const banZ = vehicleId === 'campervan' ? 2.38 : vehicleId === 'van' ? 2.02 : vehicleId === 'sedan' ? 0.86 : 0.92;
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(1.34, 0.16), bannerMat);
+    banner.position.set(0, banY, banZ);
+    banner.rotation.x = vehicleId === 'van' || vehicleId === 'campervan' ? -0.18 : -0.58;
+    g.add(banner);
   }
 
   return g;

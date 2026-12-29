@@ -8,6 +8,8 @@ import {
   CUP_ITEM_CATALOG,
   DASHBOARD_ORNAMENTS,
   DashboardOrnament,
+  DECAL_ACCENTS,
+  DecalPlacement,
   FESTIVAL_INFO,
   FestivalMode,
   gameStore,
@@ -15,6 +17,7 @@ import {
   GarageFocusPart,
   GARDEN_UPGRADE_CATALOG,
   GraphicsQuality,
+  HEADLIGHT_STYLES,
   HOME_RECIPES,
   HOME_UPGRADE_CATALOG,
   HomeUpgradeId,
@@ -31,18 +34,23 @@ import {
   PetType,
   PolaroidPhoto,
   RIM_SWATCHES,
+  ROOF_LIGHT_STYLES,
   SCREEN_STYLE_CATALOG,
   SHIFTER_STYLE_CATALOG,
   SHOP_CATALOG,
   STEERING_STYLE_CATALOG,
   STORY_CHAPTERS,
+  TAILLIGHT_STYLES,
   THAI_PROVINCES,
   TRIP_MISSIONS,
+  UNDERGLOW_STYLES,
   UPGRADE_PRICES,
   VEHICLE_CATALOG,
+  VEHICLE_DECALS,
   VEHICLE_PRICES,
   VehicleId,
   WeatherMode,
+  WINDOW_STICKERS,
 } from '../state/gameStore';
 import { MAP_DESTINATIONS, PhoneGPSController } from './PhoneMap';
 import { CarWashMiniGame, WashTool } from './CarWashMiniGame';
@@ -207,7 +215,7 @@ export class GameHUD {
   private dlgRelFill!: HTMLElement;
   private dlgRelLabel!: HTMLElement;
   private lastHomeSig = '';
-  private garageTab: 'exterior' | 'cockpit' | 'decor' = 'exterior';
+  private garageTab: 'exterior' | 'aero' | 'stickers' | 'lights' | 'cockpit' | 'decor' = 'exterior';
   private lifeHubScrim!: HTMLElement;
   private lifeHubBodyEl!: HTMLElement;
   private lifeTab: 'pet' | 'biz' | 'date' | 'ach' = 'pet';
@@ -2414,18 +2422,28 @@ export class GameHUD {
         `<button class="swatch-dot ${c.rimHex === sw.hex ? 'active' : ''}" data-rim="${sw.hex}" title="${sw.name}" style="background:${sw.hex}"></button>`
     ).join('');
 
-    const accList: Array<[keyof typeof UPGRADE_PRICES, string]> = [
+    const perfList: Array<[keyof typeof UPGRADE_PRICES, string]> = [
       ['turboBoost', 'เทอร์โบจูนเนอร์ (+24% ความเร็ว)'],
       ['engineTune', 'จูนกล่อง ECU Stage 2 (+14% แรงบิด)'],
+      ['nitroKit', 'ชุดถัง NOS คู่โชว์ท้าย (+38% บูสต์แรง!)'],
       ['sportBrakes', 'ชุดเบรกจานใหญ่ 4 พอร์ต (+30% แรงเบรก)'],
       ['sportTires', 'ยางสปอร์ตเกาะถนน (+25% เข้าโค้ง)'],
       ['ecoTank', 'ถังน้ำมันแต่งประหยัด (-30% กินน้ำมัน)'],
       ['liftKit', 'ยกสูงช่วงล่าง (Lift Kit)'],
-      ['rooftopTent', 'เต็นท์พับบนหลังคา'],
+    ];
+    const aeroList: Array<[keyof typeof UPGRADE_PRICES, string]> = [
+      ['rearSpoiler', 'สปอยเลอร์หลัง GT Wing คาร์บอน'],
+      ['hoodScoop', 'สกู๊ปฝากระโปรงเทอร์โบ (Intercooler)'],
+      ['dualExhaust', 'ท่อไอเสียคู่ไทเทเนียมปลายรุ้ง'],
+      ['roofRack', 'แร็คหลังคาเหล็ก + ยางอะไหล่'],
+      ['sideSteps', 'บันไดข้าง & สเกิร์ตแต่งรอบคัน'],
+      ['snorkel', 'สนอร์เกิ้ลท่อหายใจลุยน้ำข้างเสา A'],
+      ['rooftopTent', 'เต็นท์พับบนหลังคา (Overland)'],
       ['sideAwning', 'กันสาดข้างรถแคมป์ปิ้ง'],
       ['spotlights', 'ไฟสปอตไลท์หลังคา 4 ดวง'],
       ['bullbar', 'กันชนเหล็กหน้า Off-Road'],
     ];
+    const accList = [...perfList, ...aeroList];
 
     const renderInteriorSlot = <K extends keyof InteriorCustomConfig>(
       slot: K,
@@ -2460,9 +2478,12 @@ export class GameHUD {
     const tabBarHtml = `
       <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px; padding-bottom:8px; border-bottom:1px solid rgba(242,236,224,0.16);">
         <div class="g-chips">
-          <button class="g-chip ${this.garageTab === 'exterior' ? 'active' : ''}" data-gtab="exterior">ภายนอก &amp; สมรรถนะ</button>
-          <button class="g-chip ${this.garageTab === 'cockpit' ? 'active' : ''}" data-gtab="cockpit">ห้องโดยสาร</button>
-          <button class="g-chip ${this.garageTab === 'decor' ? 'active' : ''}" data-gtab="decor">ของห้อย &amp; ของตั้ง</button>
+          <button class="g-chip ${this.garageTab === 'exterior' ? 'active' : ''}" data-gtab="exterior">ตัวถัง</button>
+          <button class="g-chip ${this.garageTab === 'aero' ? 'active' : ''}" data-gtab="aero">สมรรถนะ &amp; แอโร่</button>
+          <button class="g-chip ${this.garageTab === 'stickers' ? 'active' : ''}" data-gtab="stickers">สติ๊กเกอร์</button>
+          <button class="g-chip ${this.garageTab === 'lights' ? 'active' : ''}" data-gtab="lights">ไฟแต่ง</button>
+          <button class="g-chip ${this.garageTab === 'cockpit' ? 'active' : ''}" data-gtab="cockpit">ภายใน</button>
+          <button class="g-chip ${this.garageTab === 'decor' ? 'active' : ''}" data-gtab="decor">ของตั้ง/ห้อย</button>
         </div>
         ${
           !isMoto
@@ -2501,6 +2522,51 @@ export class GameHUD {
     `;
 
     let tabBody = '';
+    const renderExtStyleSection = (
+      slot: 'headlightStyle' | 'underglowStyle' | 'taillightStyle' | 'roofLightStyle' | 'decalId' | 'windowStickerId',
+      title: string,
+      items: Array<{ id: string; name: string; price: number; color?: string; desc?: string }>
+    ) => `
+      <div class="g-sec">
+        <div class="g-label">${title}</div>
+        <div class="acc-toggle-list">
+          ${items
+            .map((it) => {
+              const active = c[slot] === it.id;
+              const owned = it.price <= 0 || s.settings.sandboxFreeVehicles || s.ownedParts.includes(`ext_${slot}:${it.id}`);
+              const badge = active ? 'ใส่อยู่ ✓' : owned ? 'เลือกฟรี' : `ซื้อ ฿${it.price.toLocaleString()}`;
+              const dot = it.color
+                ? `<span style="display:inline-block; width:11px; height:11px; border-radius:2px; background:${it.color}; border:1px solid rgba(255,255,255,0.5); margin-right:6px; vertical-align:middle;"></span>`
+                : '';
+              return `<button class="acc-toggle ${active ? 'on' : ''}" data-eslot="${slot}" data-eid="${it.id}" data-eprice="${it.price}" data-ename="${it.name}">
+                <span>${dot}${it.name}${it.desc ? ` <small style="opacity:0.7;">(${it.desc})</small>` : ''}</span>
+                <span>${badge}</span>
+              </button>`;
+            })
+            .join('')}
+        </div>
+      </div>
+    `;
+
+    const renderPartGroup = (title: string, list: Array<[keyof typeof UPGRADE_PRICES, string]>) => `
+      <div class="g-sec">
+        <div class="g-label">${title}</div>
+        <div class="acc-toggle-list">
+          ${list
+            .map(([k, lbl]) => {
+              const owned = s.ownedParts.includes(k) || s.settings.sandboxFreeVehicles;
+              const on = !!c[k];
+              const badge = owned ? (on ? 'ใส่อยู่ · กดถอด' : 'ถอดอยู่ · ใส่ฟรี') : `ซื้อ ฿${UPGRADE_PRICES[k].toLocaleString()}`;
+              return `<button class="acc-toggle ${on ? 'on' : ''}" data-acc="${k}">
+                <span>${lbl}</span>
+                <span>${badge}</span>
+              </button>`;
+            })
+            .join('')}
+        </div>
+      </div>
+    `;
+
     if (this.garageTab === 'exterior') {
       tabBody = `
         <div class="g-sec">
@@ -2508,7 +2574,7 @@ export class GameHUD {
           <div class="g-chips">${vehBtns}</div>
         </div>
         <div class="g-sec">
-          <div class="g-label">สีตัวถัง</div>
+          <div class="g-label">สีตัวถัง (12 เฉดสี)</div>
           <div class="swatch-grid">${paintDots}</div>
           <div class="g-chips" style="margin-top:8px;">
             ${finishBtns
@@ -2520,7 +2586,7 @@ export class GameHUD {
           </div>
         </div>
         <div class="g-sec">
-          <div class="g-label">สีล้อแม็ก</div>
+          <div class="g-label">สีล้อแม็ก (6 เฉดสี)</div>
           <div class="swatch-grid">${rimDots}</div>
         </div>
         <div class="g-sec">
@@ -2563,36 +2629,57 @@ export class GameHUD {
               .join('')}
           </div>
         </div>
+      `;
+    } else if (this.garageTab === 'aero') {
+      tabBody = isMoto
+        ? `<div class="g-sec" style="font-size:12px; color:rgba(242,236,224,0.65);">มอเตอร์ไซค์ทัวร์ริ่งมาพร้อมกระเป๋าอลูมิเนียมข้างคู่ตัวแล้ว</div>`
+        : `${
+            accList.some(([k]) => !!c[k])
+              ? `<div style="display:flex; justify-content:flex-end; margin-bottom:6px;"><button class="g-chip" id="btn-remove-all-parts" style="padding:3px 9px; font-size:10.5px; border-color:#f09574; color:#f09574;">ถอดของแต่งภายนอกทั้งหมด</button></div>`
+              : ''
+          }
+          ${renderPartGroup('เครื่องยนต์ & ช่วงล่าง (มีผลกับฟิสิกส์ขับจริง!)', perfList)}
+          ${renderPartGroup('บอดี้พาร์ท แอโร่ & แคมป์ปิ้ง 3D', aeroList)}`;
+    } else if (this.garageTab === 'stickers') {
+      const placeBtns: Array<[DecalPlacement, string]> = [
+        ['both_doors', 'ข้างประตู 2 ฝั่ง'],
+        ['hood_only', 'ฝากระโปรงหน้า'],
+        ['full_wrap', 'ทั้งคัน (ข้าง+หน้า)'],
+      ];
+      tabBody = isMoto
+        ? `<div class="g-sec" style="font-size:12px; color:rgba(242,236,224,0.65);">สติ๊กเกอร์ตัวถัง &amp; กระจกหน้าใช้ได้กับรถยนต์ 4 ล้อทุกรุ่น</div>`
+        : `<div class="g-sec">
+            <div class="g-label">ตำแหน่งติดสติ๊กเกอร์ &amp; สีเน้นลาย</div>
+            <div class="g-chips" style="margin-bottom:8px;">
+              ${placeBtns
+                .map(
+                  ([p, lbl]) =>
+                    `<button class="g-chip ${(c.decalPlacement || 'both_doors') === p ? 'active' : ''}" data-dplace="${p}">${lbl}</button>`
+                )
+                .join('')}
+            </div>
+            <div class="swatch-grid">
+              ${DECAL_ACCENTS.map(
+                (sw) =>
+                  `<button class="swatch-dot ${(c.decalAccentHex || '#f2ece0') === sw.hex ? 'active' : ''}" data-daccent="${sw.hex}" title="${sw.name}" style="background:${sw.hex}"></button>`
+              ).join('')}
+            </div>
+          </div>
+          ${renderExtStyleSection('decalId', 'สติ๊กเกอร์ & ลายแต่งตัวถัง 3D (10 ลาย)', VEHICLE_DECALS)}
+          ${renderExtStyleSection('windowStickerId', 'สติ๊กเกอร์คาดบนกระจกหน้า (Sunstrip · 6 ลาย)', WINDOW_STICKERS)}`;
+    } else if (this.garageTab === 'lights') {
+      tabBody = `
+        <div class="g-sec" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <span style="font-size:11.5px; color:rgba(242,236,224,0.8);">ลองเปิดไฟรถเพื่อเช็กลำแสง &amp; สีจริงได้ทันที!</span>
+          <button class="g-chip ${s.headlights ? 'active' : ''}" id="btn-garage-toggle-hl">${s.headlights ? 'ไฟหน้า: เปิดอยู่ ✓' : 'กดเปิดไฟหน้าทดลอง [L]'}</button>
+        </div>
+        ${renderExtStyleSection('headlightStyle', 'ไฟหน้า & สีลำแสง Volumetric (7 แบบ)', HEADLIGHT_STYLES)}
+        ${renderExtStyleSection('underglowStyle', 'ไฟนีออนใต้ท้องรถ Underglow (7 แบบ)', UNDERGLOW_STYLES)}
         ${
           !isMoto
-            ? `<div class="g-sec">
-                <div class="g-label" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                  <span>อัปเกรดสมรรถนะ &amp; ของแต่งภายนอก 3D</span>
-                  ${
-                    accList.some(([k]) => !!c[k])
-                      ? `<button class="g-chip" id="btn-remove-all-parts" style="padding:3px 8px; font-size:10.5px; border-color:#f09574; color:#f09574;">ถอดทั้งหมด</button>`
-                      : ''
-                  }
-                </div>
-                <div class="acc-toggle-list">
-                  ${accList
-                    .map(([k, lbl]) => {
-                      const owned = s.ownedParts.includes(k) || s.settings.sandboxFreeVehicles;
-                      const on = !!c[k];
-                      const badge = owned
-                        ? on
-                          ? 'ใส่อยู่ · กดถอดออก'
-                          : 'ถอดอยู่ · กดใส่ฟรี'
-                        : `ซื้อ ฿${UPGRADE_PRICES[k].toLocaleString()}`;
-                      return `<button class="acc-toggle ${on ? 'on' : ''}" data-acc="${k}">
-                          <span>${lbl}</span>
-                          <span>${badge}</span>
-                        </button>`;
-                    })
-                    .join('')}
-                </div>
-              </div>`
-            : `<div class="g-sec" style="font-size:12px; color:rgba(242,236,224,0.65);">มอเตอร์ไซค์ทัวร์ริ่งมาพร้อมกระเป๋าอลูมิเนียมข้างคู่ตัวแล้ว</div>`
+            ? renderExtStyleSection('taillightStyle', 'ไฟท้าย & แถบ LED Light Bar (5 แบบ)', TAILLIGHT_STYLES) +
+              renderExtStyleSection('roofLightStyle', 'ไฟราวหลังคา / สปอตไลท์ / ไฟกู้ภัย (4 แบบ)', ROOF_LIGHT_STYLES)
+            : ''
         }
       `;
     } else if (this.garageTab === 'cockpit') {
@@ -2651,12 +2738,48 @@ export class GameHUD {
 
     this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-gtab]').forEach((b) => {
       b.addEventListener('click', () => {
-        const nextTab = b.dataset.gtab as 'exterior' | 'cockpit' | 'decor';
+        const nextTab = b.dataset.gtab as 'exterior' | 'aero' | 'stickers' | 'lights' | 'cockpit' | 'decor';
         this.garageTab = nextTab;
         if (!isMoto) {
-          gameStore.getState().setGarageViewMode(nextTab === 'exterior' ? 'exterior' : 'interior');
+          const isInt = nextTab === 'cockpit' || nextTab === 'decor';
+          gameStore.getState().setGarageViewMode(isInt ? 'interior' : 'exterior');
+        }
+        if (nextTab === 'lights' && !gameStore.getState().headlights) {
+          gameStore.setState({ headlights: true });
         }
         this.renderGarageModal(gameStore.getState());
+      });
+    });
+    document.getElementById('btn-garage-toggle-hl')?.addEventListener('click', () => {
+      gameStore.setState({ headlights: !gameStore.getState().headlights });
+      this.renderGarageModal(gameStore.getState());
+    });
+    this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-eslot]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const slot = b.dataset.eslot as
+          | 'headlightStyle'
+          | 'underglowStyle'
+          | 'taillightStyle'
+          | 'roofLightStyle'
+          | 'decalId'
+          | 'windowStickerId';
+        const id = b.dataset.eid!;
+        const price = Number(b.dataset.eprice || 0);
+        const name = b.dataset.ename || '';
+        if ((slot === 'headlightStyle' || slot === 'taillightStyle' || slot === 'roofLightStyle') && !gameStore.getState().headlights) {
+          gameStore.setState({ headlights: true });
+        }
+        gameStore.getState().buyOrSelectCustomStyle(slot, id, price, name);
+      });
+    });
+    this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-dplace]').forEach((b) => {
+      b.addEventListener('click', () => {
+        gameStore.getState().updateCustom({ decalPlacement: b.dataset.dplace as DecalPlacement });
+      });
+    });
+    this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-daccent]').forEach((b) => {
+      b.addEventListener('click', () => {
+        gameStore.getState().updateCustom({ decalAccentHex: b.dataset.daccent! });
       });
     });
     document.getElementById('btn-garage-cam')?.addEventListener('click', () => {
@@ -3544,7 +3667,9 @@ export class GameHUD {
       '|' +
       s.ownedParts.join(',') +
       '|' +
-      JSON.stringify(s.custom);
+      JSON.stringify(s.custom) +
+      '|' +
+      String(s.headlights);
 
     if ((s.activeModal === 'shop' || s.activeModal === 'market') && this.lastModalState !== s.activeModal) {
       this.shopCart = {};

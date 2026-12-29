@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { InputManager } from '../core/InputManager';
-import { gameStore, LicensePlateConfig, VEHICLE_CATALOG, VehicleCustomConfig, VehicleId, VehicleSpec } from '../state/gameStore';
+import { gameStore, HEADLIGHT_STYLES, LicensePlateConfig, VEHICLE_CATALOG, VehicleCustomConfig, VehicleId, VehicleSpec } from '../state/gameStore';
 import { assetUrl } from '../core/assets';
 import { getRoadCenterX, getTerrainHeight, getZoneAt, WORLD_Z_MAX, WORLD_Z_MIN } from '../world/RoadSpline';
 import { WorldHotspot } from '../world/OpenWorld';
@@ -1147,20 +1147,56 @@ export class VehicleController {
   }
 
   public syncLights(headlightsOn: boolean, braking: boolean): void {
-    const spotIntensity = headlightsOn ? 48 : 0;
+    const custom = gameStore.getState().custom;
+    const hlDef = HEADLIGHT_STYLES.find((h) => h.id === custom.headlightStyle) ?? HEADLIGHT_STYLES[0];
+    const beamColor = new THREE.Color(hlDef.color);
+    const roofBoost = custom.roofLightStyle === 'ledbar' ? 1.45 : custom.roofLightStyle === 'pods4' || custom.spotlights ? 1.25 : 1.0;
+    const spotIntensity = headlightsOn ? 48 * roofBoost : 0;
     for (const s of this.spotLights) {
       s.intensity = spotIntensity;
+      s.color.copy(beamColor);
     }
     const isMoto = this.activeSpec.isMoto;
     this.volumetricCones.forEach((c, idx) => {
       c.visible = headlightsOn && (!isMoto || idx === 0);
-      this.volumetricMats[idx].uniforms.uOpacity.value = headlightsOn ? 0.16 : 0.0;
+      this.volumetricMats[idx].uniforms.uOpacity.value = headlightsOn ? Math.min(0.28, 0.16 * roofBoost) : 0.0;
+      if (this.volumetricMats[idx].uniforms.uColor) {
+        this.volumetricMats[idx].uniforms.uColor.value.copy(beamColor);
+      }
     });
     for (const m of this.headlightMaterials) {
-      m.emissiveIntensity = headlightsOn ? 4.2 : 0.35;
+      m.emissive.copy(beamColor);
+      m.emissiveIntensity = headlightsOn ? 4.4 * roofBoost : 0.35;
     }
     for (const m of this.taillightMaterials) {
       m.emissiveIntensity = braking ? 5.2 : headlightsOn ? 1.8 : 0.35;
+    }
+    // Animate dynamic v76 Custom Accessories: RGB Underglow pulse, Amber Beacon blink, Taillight LED bar!
+    const accData = this.customAccGroup?.userData as
+      | {
+          underglowMats?: THREE.MeshBasicMaterial[];
+          beaconMats?: THREE.MeshStandardMaterial[];
+          tailBarMat?: THREE.MeshStandardMaterial | null;
+          underglowStyle?: string;
+        }
+      | undefined;
+    if (accData) {
+      const nowSec = performance.now() * 0.001;
+      if (accData.underglowStyle === 'rgb_pulse' && accData.underglowMats) {
+        const hue = (nowSec * 0.28) % 1;
+        for (const um of accData.underglowMats) {
+          um.color.setHSL(hue, 0.92, 0.56);
+        }
+      }
+      if (accData.beaconMats && accData.beaconMats.length > 0) {
+        const blink = Math.floor(nowSec * 5.2) % 2 === 0;
+        accData.beaconMats.forEach((bm, i) => {
+          bm.emissiveIntensity = (i === 0 ? blink : !blink) ? 5.5 : 0.4;
+        });
+      }
+      if (accData.tailBarMat) {
+        accData.tailBarMat.emissiveIntensity = braking ? 5.8 : headlightsOn ? 2.8 : 0.75;
+      }
     }
   }
 
@@ -1383,21 +1419,24 @@ export class VehicleController {
     const hasTurbo = !!state.custom.turboBoost;
     const hasTune = !!state.custom.engineTune;
     const hasBrakes = !!state.custom.sportBrakes;
+    const hasNitro = !!state.custom.nitroKit;
     const nosPressed = isDriving && state.activeModal === 'none' && (input.isDown('KeyB') || this.nosHeldTouch);
     const nosActive = nosPressed && state.nosFuel > 2 && throttle > 0 && hasFuel;
     if (nosActive) {
-      state.setNosFuel(state.nosFuel - dt * 28);
+      state.setNosFuel(state.nosFuel - dt * (hasNitro ? 20 : 28));
     } else if (this.isDriftingNow && state.nosFuel < 100) {
-      state.setNosFuel(state.nosFuel + dt * 16); // Drifting recharges NOS!
+      state.setNosFuel(state.nosFuel + dt * (hasNitro ? 24 : 16)); // Drifting recharges NOS!
     } else if (state.nosFuel < 100) {
-      state.setNosFuel(state.nosFuel + dt * 2.2);
+      state.setNosFuel(state.nosFuel + dt * (hasNitro ? 4.2 : 2.2));
     }
 
     const healthFactor = state.vehicleHealth < 40 ? 0.72 : 1.0;
+    const nosSpeedBoost = nosActive ? (hasNitro ? 1.38 : 1.26) : 1.0;
+    const nosAccelBoost = nosActive ? (hasNitro ? 1.85 : 1.55) : 1.0;
     const effMaxSpeed =
-      spec.maxSpeedMs * (hasTurbo ? 1.24 : 1.0) * (hasTune ? 1.06 : 1.0) * (nosActive ? 1.26 : 1.0) * healthFactor;
+      spec.maxSpeedMs * (hasTurbo ? 1.24 : 1.0) * (hasTune ? 1.06 : 1.0) * nosSpeedBoost * healthFactor;
     const effAccel =
-      spec.accelForce * (hasTurbo ? 1.32 : 1.0) * (hasTune ? 1.14 : 1.0) * (nosActive ? 1.55 : 1.0) * healthFactor;
+      spec.accelForce * (hasTurbo ? 1.32 : 1.0) * (hasTune ? 1.14 : 1.0) * nosAccelBoost * healthFactor;
     const effBrake = spec.brakeForce * (hasBrakes ? 1.3 : 1.0);
 
     // Cancel cruise control naturally on brake/handbrake/exit or low fuel

@@ -524,6 +524,121 @@ export interface GameSettings {
   transmission: 'auto' | 'manual';
 }
 
+export type HeadlightStyle =
+  | 'stock'
+  | 'led_ice'
+  | 'xenon_blue'
+  | 'yellow_rally'
+  | 'amber_jdm'
+  | 'pink_cyber'
+  | 'emerald_acid';
+
+export type UnderglowStyle =
+  | 'off'
+  | 'cyan'
+  | 'pink'
+  | 'amber'
+  | 'emerald'
+  | 'purple'
+  | 'rgb_pulse';
+
+export type TaillightStyle =
+  | 'stock'
+  | 'smoke'
+  | 'sequential_red'
+  | 'clear_jdm'
+  | 'cyber_blue';
+
+export type RoofLightStyle = 'none' | 'pods4' | 'ledbar' | 'amber_beacon';
+
+export type VehicleDecalId =
+  | 'none'
+  | 'thai_104'
+  | 'racing_stripe'
+  | 'rally_number'
+  | 'sakura_drift'
+  | 'flame_classic'
+  | 'camp_nomad'
+  | 'thai_pattern'
+  | 'stickers_bomb'
+  | 'taxi_thai';
+
+export type WindowStickerId =
+  | 'none'
+  | 'tangklai'
+  | 'no_limit'
+  | 'slow_life'
+  | 'turbo_club'
+  | 'love_min';
+
+export type DecalPlacement = 'both_doors' | 'hood_only' | 'full_wrap';
+
+export const HEADLIGHT_STYLES: Array<{ id: HeadlightStyle; name: string; color: string; price: number }> = [
+  { id: 'stock', name: 'ฮาโลเจนเดิม (นวลอุ่น)', color: '#ffe5ad', price: 0 },
+  { id: 'led_ice', name: 'LED ขาวไอซ์บลู 6500K', color: '#e6f6ff', price: 240 },
+  { id: 'xenon_blue', name: 'ซีนอนน้ำเงินสปอร์ต 8000K', color: '#60b6ff', price: 320 },
+  { id: 'yellow_rally', name: 'ไฟซิ่งเหลืองทอง 3000K (ตัดหมอก)', color: '#ffd026', price: 280 },
+  { id: 'amber_jdm', name: 'ไฟอำพันวินเทจ JDM', color: '#ff8a1f', price: 290 },
+  { id: 'pink_cyber', name: 'ไฟชมพูสายแฟ (Rose Beam)', color: '#ff5fb7', price: 350 },
+  { id: 'emerald_acid', name: 'ไฟเขียวมรกตทัวร์ริ่ง', color: '#39e696', price: 350 },
+];
+
+export const UNDERGLOW_STYLES: Array<{ id: UnderglowStyle; name: string; color: string; price: number }> = [
+  { id: 'off', name: 'ปิดไฟใต้ท้อง', color: '#374151', price: 0 },
+  { id: 'cyan', name: 'นีออนฟ้าน้ำทะเล', color: '#22d3ee', price: 320 },
+  { id: 'pink', name: 'นีออนชมพูซากุระ', color: '#f472b6', price: 320 },
+  { id: 'amber', name: 'นีออนส้มทอง', color: '#fb923c', price: 320 },
+  { id: 'emerald', name: 'นีออนเขียวมรกต', color: '#34d399', price: 340 },
+  { id: 'purple', name: 'นีออนม่วงไซเบอร์', color: '#a855f7', price: 360 },
+  { id: 'rgb_pulse', name: 'นีออน RGB ไล่สีอัตโนมัติ!', color: '#facc15', price: 580 },
+];
+
+export const TAILLIGHT_STYLES: Array<{ id: TaillightStyle; name: string; color: string; price: number }> = [
+  { id: 'stock', name: 'ไฟท้ายแดงเดิมโรงงาน', color: '#d92828', price: 0 },
+  { id: 'smoke', name: 'ไฟท้ายรมดำสปอร์ต (Smoke)', color: '#6b1d1d', price: 260 },
+  { id: 'sequential_red', name: 'แถบ LED ยาวเต็มฝาท้าย (Cyber Bar)', color: '#ff2b2b', price: 420 },
+  { id: 'clear_jdm', name: 'โคมใส JDM ญี่ปุ่น', color: '#f5bcbc', price: 340 },
+  { id: 'cyber_blue', name: 'แถบ LED ท้ายน้ำเงิน-แดง', color: '#38bdf8', price: 460 },
+];
+
+export const ROOF_LIGHT_STYLES: Array<{ id: RoofLightStyle; name: string; color: string; price: number }> = [
+  { id: 'none', name: 'ไม่ติดไฟหลังคา', color: '#374151', price: 0 },
+  { id: 'pods4', name: 'สปอตไลท์ 4 ดวงกลม (ออฟโรด)', color: '#ffe4a0', price: 350 },
+  { id: 'ledbar', name: 'LED Light Bar ยาวเต็มหลังคา', color: '#e0f6ff', price: 520 },
+  { id: 'amber_beacon', name: 'ไฟราวหลังคากู้ภัยสีอำพัน (กระพริบ)', color: '#ff9500', price: 620 },
+];
+
+export const VEHICLE_DECALS: Array<{ id: VehicleDecalId; name: string; desc: string; price: number }> = [
+  { id: 'none', name: 'ไม่มีสติ๊กเกอร์ (คลีน)', desc: 'โชว์สีตัวถังล้วน', price: 0 },
+  { id: 'thai_104', name: 'ตราทล. 104 · ทีมทางไกล', desc: 'ป้ายทางหลวงไทยคลาสสิก', price: 180 },
+  { id: 'racing_stripe', name: 'ลายคู่รถแข่ง GT Stripes', desc: 'คาดยาวกระโปรง-หลังคา', price: 260 },
+  { id: 'rally_number', name: 'เบอร์แรลลี่ #04 ดอยผาสน', desc: 'สไตล์รถแข่งขึ้นเขา', price: 290 },
+  { id: 'sakura_drift', name: 'ซากุระดริฟท์ญี่ปุ่น', desc: 'ดอกซากุระชมพูพลิ้วข้างรถ', price: 360 },
+  { id: 'flame_classic', name: 'ลายเปลวไฟรถซิ่งคลาสสิก', desc: 'ไฟลุกข้างตัวถังสุดดุ', price: 340 },
+  { id: 'camp_nomad', name: 'Nomad Camp Club', desc: 'ลายภูเขา-สน-เต็นท์แคมป์', price: 240 },
+  { id: 'thai_pattern', name: 'ลายไทยกนกทอง', desc: 'ลวดลายประณีตสีทองสง่า', price: 480 },
+  { id: 'stickers_bomb', name: 'Sticker Bomb JDM', desc: 'รวมสติ๊กเกอร์ซิ่งเต็มข้างรถ', price: 380 },
+  { id: 'taxi_thai', name: 'คาดข้างแท็กซี่กรุงเทพฯ', desc: 'ลายเหลือง-เขียวสุดกวน', price: 220 },
+];
+
+export const WINDOW_STICKERS: Array<{ id: WindowStickerId; name: string; text: string; price: number }> = [
+  { id: 'none', name: 'ไม่ติดสติ๊กเกอร์กระจกหน้า', text: '', price: 0 },
+  { id: 'tangklai', name: 'ชีวิตทางไกล · ทล.104', text: 'ชีวิตทางไกล · ทล.104', price: 90 },
+  { id: 'no_limit', name: 'NO LIMITS · TOUGE', text: 'NO LIMITS · TOUGE', price: 120 },
+  { id: 'slow_life', name: 'ขับช้าแต่ชัวร์ · ทีมบ้านนอก', text: 'ขับช้าแต่ชัวร์', price: 110 },
+  { id: 'turbo_club', name: 'TURBO DIESEL THAILAND', text: 'TURBO DIESEL TH', price: 140 },
+  { id: 'love_min', name: 'รักน้องมิน ♥', text: 'รักน้องมิน ♥', price: 100 },
+];
+
+export const DECAL_ACCENTS = [
+  { name: 'ครีมวินเทจ', hex: '#f2ece0' },
+  { name: 'ทองคำ', hex: '#f4c542' },
+  { name: 'ส้มดินเผา', hex: '#e05a2b' },
+  { name: 'ฟ้าคราม', hex: '#38bdf8' },
+  { name: 'ชมพูซากุระ', hex: '#f472b6' },
+  { name: 'ดำด้าน', hex: '#1b1e22' },
+];
+
 export interface VehicleCustomConfig {
   paintHex: string;
   finish: PaintFinish;
@@ -538,6 +653,22 @@ export interface VehicleCustomConfig {
   sportBrakes: boolean;
   sportTires: boolean;
   ecoTank: boolean;
+  // v76 Deep Aero, Lighting & Sticker Customization
+  rearSpoiler: boolean;
+  hoodScoop: boolean;
+  dualExhaust: boolean;
+  roofRack: boolean;
+  sideSteps: boolean;
+  snorkel: boolean;
+  nitroKit: boolean;
+  headlightStyle: HeadlightStyle;
+  underglowStyle: UnderglowStyle;
+  taillightStyle: TaillightStyle;
+  roofLightStyle: RoofLightStyle;
+  decalId: VehicleDecalId;
+  decalPlacement: DecalPlacement;
+  decalAccentHex: string;
+  windowStickerId: WindowStickerId;
 }
 
 export const UPGRADE_PRICES: Record<
@@ -550,7 +681,14 @@ export const UPGRADE_PRICES: Record<
   | 'engineTune'
   | 'sportBrakes'
   | 'sportTires'
-  | 'ecoTank',
+  | 'ecoTank'
+  | 'rearSpoiler'
+  | 'hoodScoop'
+  | 'dualExhaust'
+  | 'roofRack'
+  | 'sideSteps'
+  | 'snorkel'
+  | 'nitroKit',
   number
 > = {
   liftKit: 450,
@@ -563,6 +701,13 @@ export const UPGRADE_PRICES: Record<
   sportBrakes: 650,
   sportTires: 720,
   ecoTank: 680,
+  rearSpoiler: 550,
+  hoodScoop: 420,
+  dualExhaust: 480,
+  roofRack: 520,
+  sideSteps: 380,
+  snorkel: 460,
+  nitroKit: 950,
 };
 
 export interface TripMissionDef {
@@ -609,6 +754,10 @@ export const PAINT_SWATCHES = [
   { name: 'เทาถ่าน', hex: '#282c32' },
   { name: 'เขียวน้ำทะเล', hex: '#266873' },
   { name: 'แดงเบอร์กันดี', hex: '#6e2326' },
+  { name: 'เหลืองซิ่งมัสตาร์ด', hex: '#d9a426' },
+  { name: 'ชมพูพาสเทล', hex: '#d67c96' },
+  { name: 'ม่วงมิดไนท์', hex: '#3d2856' },
+  { name: 'เขียวใบตอง', hex: '#3a7d3a' },
 ];
 
 export const RIM_SWATCHES = [
@@ -616,6 +765,8 @@ export const RIM_SWATCHES = [
   { name: 'กันเมทัล', hex: '#494e54' },
   { name: 'ทองบรอนซ์', hex: '#b89444' },
   { name: 'ดำด้าน', hex: '#1d2024' },
+  { name: 'ขาวแรลลี่', hex: '#f0ece4' },
+  { name: 'แดงไทป์อาร์', hex: '#b02424' },
 ];
 
 export interface VehicleSpec {
@@ -1057,6 +1208,21 @@ const DEFAULT_CUSTOM: VehicleCustomConfig = {
   sportBrakes: false,
   sportTires: false,
   ecoTank: false,
+  rearSpoiler: false,
+  hoodScoop: false,
+  dualExhaust: false,
+  roofRack: false,
+  sideSteps: false,
+  snorkel: false,
+  nitroKit: false,
+  headlightStyle: 'stock',
+  underglowStyle: 'off',
+  taillightStyle: 'stock',
+  roofLightStyle: 'none',
+  decalId: 'none',
+  decalPlacement: 'both_doors',
+  decalAccentHex: '#f2ece0',
+  windowStickerId: 'none',
 };
 
 function loadSavedSettings(): GameSettings {
@@ -1290,6 +1456,12 @@ export interface GameState {
   callMobileFuelRescue: () => void;
   updateCustom: (patch: Partial<VehicleCustomConfig>) => void;
   buyOrTogglePart: (part: keyof typeof UPGRADE_PRICES) => boolean;
+  buyOrSelectCustomStyle: (
+    slot: 'headlightStyle' | 'underglowStyle' | 'taillightStyle' | 'roofLightStyle' | 'decalId' | 'windowStickerId',
+    id: string,
+    price: number,
+    label: string
+  ) => boolean;
   buyOrSelectInterior: <K extends keyof InteriorCustomConfig>(
     slot: K,
     id: InteriorCustomConfig[K],
@@ -1907,6 +2079,34 @@ export const gameStore = createStore<GameState>((set, get) => ({
     s.showToast('ซื้อและติดตั้งของแต่งสำเร็จ!', `ชำระ ฿${price} · กดซ้ำเพื่อถอดหรือใส่คืนได้ฟรีตลอด`);
     return true;
   },
+  buyOrSelectCustomStyle: (slot, id, price, label) => {
+    const s = get();
+    const key = `ext_${slot}:${id}`;
+    const isFree = price <= 0 || s.settings.sandboxFreeVehicles || s.ownedParts.includes(key);
+    if (!isFree) {
+      if (s.money < price) {
+        s.showToast('เงินไม่พอซื้อของแต่งนี้', `ต้องการ ฿${price.toLocaleString()} — รับงานขับรถหาเงินก่อนได้เลย!`);
+        return false;
+      }
+      set({
+        money: s.money - price,
+        ownedParts: [...s.ownedParts, key],
+        custom: { ...s.custom, [slot]: id },
+      });
+      persistProgress(get());
+      s.showToast(`ซื้อและติดตั้ง "${label}" แล้ว!`, `ชำระ ฿${price.toLocaleString()} · ถอดหรือสลับคืนได้ฟรีตลอด`);
+      return true;
+    }
+    set({
+      custom: { ...s.custom, [slot]: id },
+    });
+    persistProgress(get());
+    s.showToast(
+      id === 'none' || id === 'off' || id === 'stock' ? `เปลี่ยนกลับ/ถอด "${label}" เรียบร้อย` : `ติดตั้ง "${label}" แล้ว`,
+      'เห็นผลบนตัวรถ 3D ทันที!'
+    );
+    return true;
+  },
   buyOrSelectInterior: (slot, id, price, label) => {
     const s = get();
     const key = `${slot}:${id}`;
@@ -2502,6 +2702,17 @@ export const gameStore = createStore<GameState>((set, get) => ({
         sportBrakes: false,
         sportTires: false,
         ecoTank: false,
+        rearSpoiler: false,
+        hoodScoop: false,
+        dualExhaust: false,
+        roofRack: false,
+        sideSteps: false,
+        snorkel: false,
+        nitroKit: false,
+        roofLightStyle: 'none',
+        underglowStyle: 'off',
+        decalId: 'none',
+        windowStickerId: 'none',
       },
     }));
     persistProgress(get());
