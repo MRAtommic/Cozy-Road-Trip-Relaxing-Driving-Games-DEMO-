@@ -503,13 +503,13 @@ const ghostCallbacks: GhostCallbacks = {
       audio.playGhostSting();
       s.showToast('เฮ้ย!! มีคนคลานโผล่หัวขึ้นตรงกระจกหน้า!!', 'รีบกด [K] เปิดที่ปัดน้ำฝน หรือ [H] บีบแตรไล่!');
     } else if (kind === 'tani') {
-      audio.playGhostWhisper();
+      audio.playTaniRustle();
       s.showToast('ข้างทางตรงดงกล้วย... ผีตานีชุดเขียวกำลังจ้องมอง!', 'รีบขับผ่านหรือกด [H] บีบแตรขอทาง!');
     } else if (kind === 'preta') {
-      audio.playGhostWhisper();
-      s.showToast('เฮ้ย!! ผีเปรตตัวสูงเสียดฟ้าอยู่ริมถนน!!', 'เงยหน้ามองยอดต้นไม้ข้างทาง · กด [H] บีบแตรไล่!');
+      audio.playPretaWhistle();
+      s.showToast('วี๊ดดด... ผีเปรตตัวสูงเสียดฟ้าอยู่ริมถนน!!', 'เงยหน้ามองยอดต้นไม้ข้างทาง · กด [H] บีบแตรไล่!');
     } else if (kind === 'krasue') {
-      audio.playGhostSting();
+      audio.playKrasuePulse();
       s.showToast('แสงแดง-เขียวลอยข้ามถนน... ผีกระสือ!!', 'ระวังขับชนกระสือ · กด [H] บีบแตรไล่ได้เลย!');
     } else if (kind === 'road') {
       audio.playGhostWhisper();

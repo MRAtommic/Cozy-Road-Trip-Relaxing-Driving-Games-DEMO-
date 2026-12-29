@@ -1187,4 +1187,80 @@ export class AudioEngine {
     ng.connect(this.masterGain);
     src.start(now);
   }
+
+  /**
+   * Haunting folkloric Thai Phi Preta whistling cry ("วี๊ดดดด...")!
+   */
+  public playPretaWhistle(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1480, now);
+    osc.frequency.exponentialRampToValueAtTime(1920, now + 0.65);
+    osc.frequency.exponentialRampToValueAtTime(860, now + 2.35);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.16 * this.masterVol, now + 0.28);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 2.45);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 2.5);
+  }
+
+  /**
+   * Unsettling Krasue pulsing heartbeat & ghostly shimmering drone!
+   */
+  public playKrasuePulse(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const t0 = now + i * 0.42;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(92, t0);
+      osc.frequency.exponentialRampToValueAtTime(34, t0 + 0.24);
+      g.gain.setValueAtTime(0.24 * this.masterVol, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.28);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t0);
+      osc.stop(t0 + 0.3);
+    }
+    this.playGhostWhisper();
+  }
+
+  /**
+   * Eerie Phi Tani banana-leaf wind rustle & hollow spectral sigh!
+   */
+  public playTaniRustle(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * 1.45);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const env = Math.sin((i / len) * Math.PI);
+      ch[i] = (Math.random() * 2 - 1) * env * 0.8;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1600, now);
+    bp.frequency.exponentialRampToValueAtTime(620, now + 1.4);
+    bp.Q.value = 1.6;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.16 * this.masterVol, now);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+    this.playGhostWhisper();
+  }
 }
