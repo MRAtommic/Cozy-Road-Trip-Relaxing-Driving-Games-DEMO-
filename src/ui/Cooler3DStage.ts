@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { COOLER_H, COOLER_W, CoolerPlacedItem } from './CoolerOrganizer';
 import { createConsumableProp3D } from '../world/ConsumableProps3D';
+import { bindFullscreen3DResize } from './fullscreen3dHelper';
 
 export interface Cooler3DCallbacks {
   onSelect: (uid: number | null) => void;
@@ -83,6 +84,7 @@ export function mountCooler3DStage(
     }
   };
   applyCamPose();
+  const stopResize = bindFullscreen3DResize(host, renderer, camera);
 
   // Commercial-grade 3-point sunlight + sky fill with crisp 1024px soft shadows!
   const hemi = new THREE.HemisphereLight(mode === 'fridge' ? 0xf0f9ff : 0xfff9ee, 0x3b482e, 0.96);
@@ -471,6 +473,7 @@ export function mountCooler3DStage(
     },
     dispose: () => {
       disposed = true;
+      stopResize();
       cancelAnimationFrame(rafId);
       renderer.domElement.removeEventListener('pointerdown', onDown);
       renderer.domElement.removeEventListener('pointermove', onMove);

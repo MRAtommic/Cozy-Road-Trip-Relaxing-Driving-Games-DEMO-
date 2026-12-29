@@ -4809,3 +4809,221 @@ body,
     gap: 6px !important;
   }
 }
+
+/* ===== v89 TRUE FULLSCREEN 3D ACTIVITY MODE (Zero Popup Box! 100vw × 100dvh!) ===== */
+#cooler-scrim,
+#fridge-scrim,
+#party-scrim,
+#pit-scrim,
+#carnival-scrim,
+#wedding-scrim,
+#cook-scrim.grilling-live,
+#home-cook-scrim.fs-active {
+  padding: 0 !important;
+  background: #14171a !important;
+  align-items: stretch !important;
+  justify-content: stretch !important;
+  overflow: hidden !important;
+}
+
+#cooler-scrim > .bag-layout,
+#fridge-scrim > .bag-layout,
+#party-scrim > .bag-layout,
+#pit-scrim > .bag-layout,
+#carnival-scrim > .bag-layout,
+#wedding-scrim > .bag-layout,
+#cook-scrim.grilling-live > .cook-panel,
+#home-cook-scrim.fs-active > .bag-layout {
+  position: relative !important;
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  overflow: hidden !important;
+  box-shadow: none !important;
+}
+
+/* Floating minimal top header over full 3D canvas */
+#cooler-scrim .modal-top,
+#fridge-scrim .modal-top,
+#party-scrim .modal-top,
+#pit-scrim .modal-top,
+#carnival-scrim .modal-top,
+#wedding-scrim .modal-top,
+#cook-scrim.grilling-live .modal-top,
+#home-cook-scrim.fs-active .modal-top {
+  position: fixed !important;
+  top: max(10px, env(safe-area-inset-top)) !important;
+  left: max(10px, env(safe-area-inset-left)) !important;
+  right: max(10px, env(safe-area-inset-right)) !important;
+  z-index: 95 !important;
+  margin: 0 !important;
+  padding: 6px 10px !important;
+  background: rgba(18, 22, 26, 0.72) !important;
+  backdrop-filter: blur(8px) !important;
+  border: 1px solid rgba(242, 236, 224, 0.22) !important;
+  border-radius: 3px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35) !important;
+}
+
+#cooler-scrim .modal-title,
+#fridge-scrim .modal-title,
+#party-scrim .modal-title,
+#pit-scrim .modal-title,
+#carnival-scrim .modal-title,
+#wedding-scrim .modal-title,
+#cook-scrim.grilling-live .modal-title,
+#home-cook-scrim.fs-active .modal-title {
+  color: #f2ece0 !important;
+  font-size: 13.5px !important;
+}
+
+#cooler-scrim .modal-close-btn,
+#fridge-scrim .modal-close-btn,
+#party-scrim .modal-close-btn,
+#pit-scrim .modal-close-btn,
+#carnival-scrim .modal-close-btn,
+#wedding-scrim .modal-close-btn,
+#cook-scrim.grilling-live .modal-close-btn,
+#home-cook-scrim.fs-active .modal-close-btn {
+  color: #f2ece0 !important;
+  background: rgba(200, 90, 50, 0.9) !important;
+  border-color: rgba(255, 255, 255, 0.35) !important;
+}
+
+/* Edge-to-edge full-screen 3D canvas containers! */
+#cooler-host,
+#fridge-host,
+#party-3d-host,
+#pit-3d-host,
+#carnival-3d-host,
+#wedding-3d-host,
+#grill-3d-host,
+#hpan-3d-host {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  z-index: 1 !important;
+  background: transparent !important;
+}
+
+#cooler-host canvas,
+#fridge-host canvas,
+#party-3d-host canvas,
+#pit-3d-host canvas,
+#carnival-3d-host canvas,
+#wedding-3d-host canvas,
+#grill-3d-host canvas,
+#hpan-3d-host canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block !important;
+}
+
+/* Compact floating bottom translucent control docks! */
+#cooler-meta,
+#fridge-meta {
+  position: fixed !important;
+  top: calc(max(10px, env(safe-area-inset-top)) + 48px) !important;
+  left: max(10px, env(safe-area-inset-left)) !important;
+  right: max(10px, env(safe-area-inset-right)) !important;
+  z-index: 90 !important;
+  background: rgba(18, 22, 26, 0.65) !important;
+  backdrop-filter: blur(6px) !important;
+  color: #f2ece0 !important;
+  padding: 5px 10px !important;
+  border-radius: 3px !important;
+  margin: 0 !important;
+}
+
+#cooler-toolbar,
+#fridge-toolbar {
+  position: fixed !important;
+  left: max(8px, env(safe-area-inset-left)) !important;
+  right: max(8px, env(safe-area-inset-right)) !important;
+  bottom: max(8px, env(safe-area-inset-bottom)) !important;
+  z-index: 92 !important;
+  max-height: 36dvh !important;
+  overflow-y: auto !important;
+  background: rgba(242, 236, 224, 0.90) !important;
+  backdrop-filter: blur(10px) !important;
+  padding: 8px 10px !important;
+  border-radius: 4px !important;
+  border: 1px solid rgba(27, 30, 34, 0.22) !important;
+  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.35) !important;
+}
+
+#party-body > *:not(#party-3d-host),
+#pit-body > *:not(#pit-3d-host),
+#wedding-body > *:not(#wedding-3d-host) {
+  position: relative;
+  z-index: 92;
+}
+
+#party-body,
+#pit-body,
+#carnival-body,
+#wedding-body,
+#cook-scrim.grilling-live .grill-stage,
+#home-cook-scrim.fs-active .grill-stage {
+  position: fixed !important;
+  left: max(8px, env(safe-area-inset-left)) !important;
+  right: max(8px, env(safe-area-inset-right)) !important;
+  bottom: max(8px, env(safe-area-inset-bottom)) !important;
+  max-height: 44dvh !important;
+  overflow-y: auto !important;
+  background: rgba(242, 236, 224, 0.90) !important;
+  padding: 8px 10px !important;
+  border-radius: 4px !important;
+  border: 1px solid rgba(27, 30, 34, 0.22) !important;
+  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.32) !important;
+}
+
+/* Fullscreen 3D Shower / Sleep / Sofa Cutscenes! */
+.life-overlay {
+  padding: 0 !important;
+  background: #14171a !important;
+}
+.life-overlay-card {
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: 100dvh !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-end !important;
+}
+#life-3d-host {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  margin: 0 !important;
+  border: none !important;
+  z-index: 1 !important;
+}
+.life-overlay-tag,
+.life-overlay-title,
+.life-overlay-sub {
+  position: relative;
+  z-index: 10;
+  background: rgba(16, 18, 22, 0.62);
+  backdrop-filter: blur(6px);
+  padding: 4px 16px;
+}
+.life-overlay-sub {
+  padding-bottom: max(18px, env(safe-area-inset-bottom)) !important;
+}

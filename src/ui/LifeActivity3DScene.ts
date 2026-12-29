@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { bindFullscreen3DResize } from './fullscreen3dHelper';
 
 export type LifeCutsceneKind = 'shower' | 'sleep' | 'sofa';
 
@@ -55,6 +56,7 @@ export function mountLifeActivity3D(
   const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 20);
   camera.position.set(1.4, 1.8, 3.1);
   camera.lookAt(0, 0.72, 0);
+  const stopResize = bindFullscreen3DResize(host, renderer, camera);
 
   const hemi = new THREE.HemisphereLight(kind === 'shower' ? 0xf0f9ff : 0xffe4b8, 0x2a2c32, kind === 'sleep' ? 0.55 : 0.9);
   scene.add(hemi);
@@ -287,6 +289,7 @@ export function mountLifeActivity3D(
   return {
     dispose: () => {
       disposed = true;
+      stopResize();
       cancelAnimationFrame(rafId);
       steamTex.dispose();
       scene.traverse((obj) => {

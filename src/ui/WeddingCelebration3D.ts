@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { bindFullscreen3DResize } from './fullscreen3dHelper';
 
 export interface Wedding3DHandle {
   dispose: () => void;
@@ -32,6 +33,7 @@ export function mountWeddingCelebration3D(host: HTMLElement): Wedding3DHandle {
   const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 30);
   camera.position.set(0, 1.85, 4.4);
   camera.lookAt(0, 1.1, 0);
+  const stopResize = bindFullscreen3DResize(host, renderer, camera);
 
   scene.add(new THREE.HemisphereLight(0xffdfba, 0x8a6d4b, 1.0));
   const sun = new THREE.DirectionalLight(0xfff0cc, 2.4);
@@ -145,6 +147,7 @@ export function mountWeddingCelebration3D(host: HTMLElement): Wedding3DHandle {
   return {
     dispose: () => {
       disposed = true;
+      stopResize();
       cancelAnimationFrame(rafId);
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {

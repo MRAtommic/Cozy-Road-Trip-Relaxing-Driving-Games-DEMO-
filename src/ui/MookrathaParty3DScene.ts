@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { bindFullscreen3DResize } from './fullscreen3dHelper';
 
 export interface MookrathaParty3DHandle {
   triggerCheers: () => void;
@@ -52,6 +53,7 @@ export function mountMookrathaParty3D(host: HTMLElement): MookrathaParty3DHandle
   const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 20);
   camera.position.set(0, 2.55, 3.65);
   camera.lookAt(0, 0.68, 0);
+  const stopResize = bindFullscreen3DResize(host, renderer, camera);
 
   // Warm cozy backyard evening lighting + glowing charcoal fire center!
   scene.add(new THREE.HemisphereLight(0xffd7a3, 0x261a14, 0.85));
@@ -266,6 +268,7 @@ export function mountMookrathaParty3D(host: HTMLElement): MookrathaParty3DHandle
     },
     dispose: () => {
       disposed = true;
+      stopResize();
       cancelAnimationFrame(rafId);
       steamTex.dispose();
       scene.traverse((obj) => {

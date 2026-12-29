@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { bindFullscreen3DResize } from './fullscreen3dHelper';
 
 export interface PitStop3DHandle {
   tightenLug: (count: number) => void;
@@ -37,6 +38,7 @@ export function mountPitStop3D(host: HTMLElement): PitStop3DHandle {
   const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 20);
   camera.position.set(1.25, 0.55, 2.35);
   camera.lookAt(0, 0, 0);
+  const stopResize = bindFullscreen3DResize(host, renderer, camera);
 
   scene.add(new THREE.HemisphereLight(0xeef6ff, 0x202428, 0.9));
   const key = new THREE.DirectionalLight(0xfff4e0, 2.2);
@@ -167,6 +169,7 @@ export function mountPitStop3D(host: HTMLElement): PitStop3DHandle {
     },
     dispose: () => {
       disposed = true;
+      stopResize();
       cancelAnimationFrame(rafId);
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {

@@ -4389,11 +4389,13 @@ export class GameHUD {
     this.homePan3D?.dispose();
     this.homePan3D = null;
     this.homePanState = null;
+    this.homeCookScrim?.classList.remove('fs-active');
   }
 
   private renderHomeCookModal(s: GameState): void {
     const hasPro = s.homeUpgrades.kitchenPro;
     if (this.homePanState) {
+      this.homeCookScrim?.classList.add('fs-active');
       const hp = this.homePanState;
       this.homeCookBodyEl.innerHTML = `
         <div class="grill-stage">

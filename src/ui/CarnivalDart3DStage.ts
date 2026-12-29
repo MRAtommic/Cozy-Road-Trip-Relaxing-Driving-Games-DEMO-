@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { bindFullscreen3DResize } from './fullscreen3dHelper';
 
 export interface CarnivalDart3DCallbacks {
   onThrowResult: (hit: boolean, remainingDarts: number, hits: number) => void;
@@ -50,6 +51,7 @@ export function mountCarnivalDart3D(
   const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 20);
   camera.position.set(0, 0.15, 3.65);
   camera.lookAt(0, 0.12, 0);
+  const stopResize = bindFullscreen3DResize(host, renderer, camera);
 
   scene.add(new THREE.HemisphereLight(0xffe6b8, 0x261a14, 0.95));
   const key = new THREE.DirectionalLight(0xfff0cc, 2.2);
@@ -340,6 +342,7 @@ export function mountCarnivalDart3D(
     },
     dispose: () => {
       disposed = true;
+      stopResize();
       cancelAnimationFrame(rafId);
       renderer.domElement.removeEventListener('pointermove', onMove);
       renderer.domElement.removeEventListener('pointerdown', onDown);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { bindFullscreen3DResize } from './fullscreen3dHelper';
 
 export interface GrillCook3DOptions {
   mode: 'grill' | 'pan';
@@ -110,6 +111,7 @@ export function mountGrillCook3DStage(host: HTMLElement, opts: GrillCook3DOption
   const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 20);
   camera.position.set(0, 1.55, 2.05);
   camera.lookAt(0, 0.12, 0);
+  const stopResize = bindFullscreen3DResize(host, renderer, camera);
 
   // Studio softbox reflection + warm fire / stove key light
   const hemi = new THREE.HemisphereLight(opts.mode === 'grill' ? 0xffd7a3 : 0xeef6ff, 0x2a1c14, 0.85);
@@ -397,6 +399,7 @@ export function mountGrillCook3DStage(host: HTMLElement, opts: GrillCook3DOption
     },
     dispose: () => {
       disposed = true;
+      stopResize();
       cancelAnimationFrame(rafId);
       rawGrainTex.dispose();
       searGrainTex.dispose();
