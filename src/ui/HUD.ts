@@ -3934,19 +3934,31 @@ export class GameHUD {
 
     const sel = s.coolerItems.find((i) => i.uid === this.coolerSelectedUid) ?? null;
     const selDef = sel ? getCoolerDef(sel.kind) : null;
+    const itemChips = s.coolerItems.length
+      ? `<div style="display:flex; gap:5px; overflow-x:auto; padding-bottom:6px; margin-bottom:6px; -webkit-overflow-scrolling:touch;">
+           ${s.coolerItems
+             .map((it) => {
+               const d = getCoolerDef(it.kind);
+               const act = it.uid === this.coolerSelectedUid;
+               return `<button class="home-up-btn ${act ? '' : 'secondary'}" style="padding:4px 8px; font-size:11px; white-space:nowrap;" data-cl-pick="${it.uid}">${d.label}</button>`;
+             })
+             .join('')}
+         </div>`
+      : '';
     const selBar = sel && selDef
-      ? `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 10px; background:#eff6ff; border:1px solid #93c5fd; margin-bottom:10px;">
-           <span style="font-size:13px; font-weight:700; color:#1e3a8a;">เลือกอยู่: ${selDef.label}</span>
+      ? `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:8px 10px; background:#eff6ff; border:2px solid #1e563b; margin-bottom:8px;">
+           <span style="font-size:13px; font-weight:700; color:#1b1e22;">เลือก: ${selDef.label}</span>
            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+             <button class="home-up-btn" style="padding:7px 14px; font-size:13px; background:#1e563b;" id="btn-cl-use">${selDef.kind === 'ice' ? 'รักษาความเย็น' : 'หยิบกิน / ดื่ม'}</button>
              <button class="home-up-btn secondary" id="btn-cl-rot">หมุน 90°</button>
-             <button class="home-up-btn" id="btn-cl-use">${selDef.kind === 'ice' ? 'รักษาความเย็น' : 'หยิบกิน/ดื่ม'}</button>
-             <button class="home-up-btn secondary" id="btn-cl-to-fridge">ย้ายเข้าตู้เย็นบ้าน</button>
+             <button class="home-up-btn secondary" id="btn-cl-to-fridge">ย้ายเข้าตู้เย็น</button>
              <button class="home-up-btn secondary" id="btn-cl-del">เอาออก</button>
            </div>
          </div>`
-      : '';
+      : `<div style="font-size:11.5px; color:#555b62; margin-bottom:8px;">แตะของในกระติก 3D หรือปุ่มด้านบนเพื่อ <b>หยิบกิน / ดื่ม</b> ได้เลย!</div>`;
 
     this.coolerToolbarEl.innerHTML = `
+      ${itemChips}
       ${selBar}
       <div style="font-size:11.5px; font-weight:700; color:#4f5459; margin-bottom:6px;">ซื้อของเพิ่มยัดใส่กระติกทันที:</div>
       <div style="display:flex; flex-wrap:wrap; gap:6px;">
@@ -3955,6 +3967,12 @@ export class GameHUD {
         ).join('')}
       </div>
     `;
+    this.coolerToolbarEl.querySelectorAll<HTMLButtonElement>('[data-cl-pick]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.coolerSelectedUid = Number(b.dataset.clPick);
+        this.renderCoolerModal(gameStore.getState());
+      });
+    });
 
     document.getElementById('btn-cl-rot')?.addEventListener('click', () => {
       if (this.coolerSelectedUid !== null) gameStore.getState().rotateCoolerItem(this.coolerSelectedUid);
@@ -4406,19 +4424,38 @@ export class GameHUD {
     }
     const sel = s.fridgeItems.find((i) => i.uid === this.fridgeSelectedUid) ?? null;
     const selDef = sel ? getCoolerDef(sel.kind) : null;
-    this.fridgeToolbarEl.innerHTML = sel && selDef
-      ? `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 10px; background:#eff6ff; border:1px solid #93c5fd;">
-           <span style="font-size:13px; font-weight:700; color:#1e3a8a;">เลือกอยู่: ${selDef.label}</span>
-           <div style="display:flex; gap:6px; flex-wrap:wrap;">
-             <button class="home-up-btn secondary" id="btn-fr-rot">หมุน 90°</button>
-             <button class="home-up-btn" id="btn-fr-use">หยิบกิน/ดื่ม</button>
-             <button class="home-up-btn secondary" id="btn-fr-to-cooler">ย้ายไปกระติกท้ายรถ</button>
-           </div>
+    const frChips = s.fridgeItems.length
+      ? `<div style="display:flex; gap:5px; overflow-x:auto; padding-bottom:6px; margin-bottom:6px; -webkit-overflow-scrolling:touch;">
+           ${s.fridgeItems
+             .map((it) => {
+               const d = getCoolerDef(it.kind);
+               const act = it.uid === this.fridgeSelectedUid;
+               return `<button class="home-up-btn ${act ? '' : 'secondary'}" style="padding:4px 8px; font-size:11px; white-space:nowrap;" data-fr-pick="${it.uid}">${d.label}</button>`;
+             })
+             .join('')}
          </div>`
-      : `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-           <span style="font-size:12px; color:#4f5459;">แตะเลือกของในตู้เย็นเพื่อกิน หมุน หรือย้ายเข้ากระติกท้ายรถ</span>
-           <button class="home-up-btn secondary" id="btn-fr-open-cooler">เปิดกระติกท้ายรถ</button>
-         </div>`;
+      : '';
+    this.fridgeToolbarEl.innerHTML =
+      frChips +
+      (sel && selDef
+        ? `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:8px 10px; background:#eff6ff; border:2px solid #1e563b;">
+             <span style="font-size:13px; font-weight:700; color:#1b1e22;">เลือก: ${selDef.label}</span>
+             <div style="display:flex; gap:6px; flex-wrap:wrap;">
+               <button class="home-up-btn" style="padding:7px 14px; font-size:13px; background:#1e563b;" id="btn-fr-use">หยิบกิน / ดื่ม</button>
+               <button class="home-up-btn secondary" id="btn-fr-rot">หมุน 90°</button>
+               <button class="home-up-btn secondary" id="btn-fr-to-cooler">ย้ายไปกระติกท้ายรถ</button>
+             </div>
+           </div>`
+        : `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+             <span style="font-size:12px; color:#4f5459;">แตะของในตู้เย็น 3D หรือปุ่มด้านบนเพื่อกิน/ดื่ม/ย้าย</span>
+             <button class="home-up-btn secondary" id="btn-fr-open-cooler">เปิดกระติกท้ายรถ</button>
+           </div>`);
+    this.fridgeToolbarEl.querySelectorAll<HTMLButtonElement>('[data-fr-pick]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.fridgeSelectedUid = Number(b.dataset.frPick);
+        this.renderFridgeModal(gameStore.getState());
+      });
+    });
 
     document.getElementById('btn-fr-rot')?.addEventListener('click', () => {
       if (this.fridgeSelectedUid !== null) gameStore.getState().rotateFridgeItem(this.fridgeSelectedUid);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export interface GrillCook3DOptions {
   mode: 'grill' | 'pan';
@@ -228,8 +229,8 @@ export function mountGrillCook3DStage(host: HTMLElement, opts: GrillCook3DOption
 
   const meatPivot = new THREE.Group();
   meatPivot.position.set(0, 0.13, 0);
-  const slabGeo = new THREE.BoxGeometry(1.12, 0.16, 0.72, 1, 1, 1);
-  // BoxGeometry material order: +x, -x, +y (Side B / top initially), -y (Side A / bottom initially), +z, -z
+  // Organic rounded sculpted steak / pork belly geometry (NOT a flat boxy brick!)
+  const slabGeo = new RoundedBoxGeometry(1.14, 0.18, 0.74, 5, 0.072);
   const meatMesh = new THREE.Mesh(slabGeo, [
     sideColorMat,
     sideColorMat,
@@ -245,7 +246,7 @@ export function mountGrillCook3DStage(host: HTMLElement, opts: GrillCook3DOption
   // Subtle rounded fat/crust trim edges along pork belly / steak
   if (opts.foodKind === 'pork' || opts.foodKind === 'meat' || !opts.foodKind) {
     const fatMat = new THREE.MeshStandardMaterial({ color: 0xffe8d6, roughness: 0.42 });
-    const fatEdge = new THREE.Mesh(new THREE.BoxGeometry(1.13, 0.036, 0.73), fatMat);
+    const fatEdge = new THREE.Mesh(new RoundedBoxGeometry(1.15, 0.042, 0.75, 4, 0.018), fatMat);
     fatEdge.position.y = 0.032;
     meatPivot.add(fatEdge);
   }

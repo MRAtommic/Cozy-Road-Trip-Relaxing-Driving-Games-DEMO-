@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { PBRMaterialSet } from './Textures';
 import { spawnModel } from './ModelLibrary';
 import { createThaiSpiritHouse } from './ThaiLandmarks';
@@ -79,24 +80,37 @@ export function createPackableItemMesh(id: string): THREE.Group {
       g.add(strap);
     }
   } else if (id === 'cooler') {
+    // True rounded molded olive camping cooler matching Wild Outdoor reference!
     const base = new THREE.Mesh(
-      new THREE.BoxGeometry(0.62, 0.36, 0.38),
-      new THREE.MeshStandardMaterial({ color: 0xc85a32, roughness: 0.36, metalness: 0.08 })
+      new RoundedBoxGeometry(0.62, 0.36, 0.38, 4, 0.055),
+      new THREE.MeshPhysicalMaterial({ color: 0x6c7a57, roughness: 0.42, metalness: 0.04, clearcoat: 0.25 })
     );
     base.position.y = 0.18;
     base.castShadow = true;
     g.add(base);
 
     const lid = new THREE.Mesh(
-      new THREE.BoxGeometry(0.65, 0.08, 0.41),
-      new THREE.MeshStandardMaterial({ color: 0xf0e7d5, roughness: 0.35 })
+      new RoundedBoxGeometry(0.65, 0.10, 0.41, 4, 0.042),
+      new THREE.MeshPhysicalMaterial({ color: 0xf4f5f0, roughness: 0.28, clearcoat: 0.45 })
     );
     lid.position.y = 0.39;
     lid.castShadow = true;
     g.add(lid);
 
+    const handleCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.32, 0.34, 0),
+      new THREE.Vector3(-0.34, 0.48, 0),
+      new THREE.Vector3(0.34, 0.48, 0),
+      new THREE.Vector3(0.32, 0.34, 0),
+    ]);
+    const handle = new THREE.Mesh(
+      new THREE.TubeGeometry(handleCurve, 20, 0.018, 8, false),
+      new THREE.MeshStandardMaterial({ color: 0xf4f5f0, roughness: 0.28 })
+    );
+    g.add(handle);
+
     const latch = new THREE.Mesh(
-      new THREE.BoxGeometry(0.08, 0.07, 0.04),
+      new RoundedBoxGeometry(0.08, 0.07, 0.04, 2, 0.012),
       new THREE.MeshStandardMaterial({ color: 0x8b939a, metalness: 0.8, roughness: 0.28 })
     );
     latch.position.set(0, 0.34, 0.2);
