@@ -12,6 +12,8 @@ import {
   buildProceduralTukTuk,
   buildProceduralVan,
   CockpitRig,
+  createLicensePlateAssembly,
+  DriverArmIK,
   drawRadioScreen,
   drawThaiLicensePlate,
 } from '../world/VehicleModels';
@@ -56,12 +58,23 @@ export class VehicleController {
   public steerAngle = 0;
   private wheelSpinAngle = 0;
 
-  // Automatic / Manual 5-Speed Gearbox + Realistic Shift Jolt State
+  // Automatic / Manual 5-Speed Gearbox + Realistic Shift Jolt + Live Left-Hand Shift Animation State
   private currentGear = 1; // -1 = Reverse (Manual), 0 = Neutral, 1..5 = Forward gears
   private shiftTimer = 0;
+  private shiftHandAnim = 1.0; // 0..1 visual left-hand reach-to-shifter cycle (~0.62s)
   private shiftEngageKick = 0;
   private shiftJustEnded = false;
   private smoothRpm = 820;
+
+  // Scratch vectors for zero-GC 2-bone IK cockpit arm solver
+  private readonly ikUp = new THREE.Vector3(0, 1, 0);
+  private readonly ikTargetL = new THREE.Vector3();
+  private readonly ikTargetR = new THREE.Vector3();
+  private readonly ikKnobTmp = new THREE.Vector3();
+  private readonly ikDir = new THREE.Vector3();
+  private readonly ikElbow = new THREE.Vector3();
+  private readonly ikBend = new THREE.Vector3();
+  private readonly ikInvRig = new THREE.Matrix4();
 
   // Road-Trip Fun Extras: Cruise Control [G] & Hazard Lights [X]
   public cruiseActive = false;
@@ -122,8 +135,8 @@ export class VehicleController {
   private dirtAccumTick = 0;
   private plateCanvas!: HTMLCanvasElement;
   private plateTex!: THREE.CanvasTexture;
-  private frontPlateMesh!: THREE.Mesh;
-  private rearPlateMesh!: THREE.Mesh;
+  private frontPlateMesh!: THREE.Group;
+  private rearPlateMesh!: THREE.Group;
   private engineSmokePoints!: THREE.Points;
   private exhaustFlameMesh!: THREE.Mesh;
   private exhaustFlameTimer = 0;
@@ -234,20 +247,18 @@ export class VehicleController {
   }
 
   private buildGrand2VehicleFX(): void {
-    // 1. Custom 3D Thai License Plates (Front & Rear Bumpers!)
+    // 1. Photorealistic 3D Thai License Plate Assemblies (512x224 High-DPI + Dark Molded Frame + Chrome Bolts!)
     this.plateCanvas = document.createElement('canvas');
-    this.plateCanvas.width = 256;
-    this.plateCanvas.height = 128;
+    this.plateCanvas.width = 512;
+    this.plateCanvas.height = 224;
     drawThaiLicensePlate(this.plateCanvas, gameStore.getState().licensePlate);
     this.plateTex = new THREE.CanvasTexture(this.plateCanvas);
     this.plateTex.colorSpace = THREE.SRGBColorSpace;
-    const plateMat = new THREE.MeshStandardMaterial({ map: this.plateTex, roughness: 0.32, metalness: 0.25 });
-    const plateGeo = new THREE.BoxGeometry(0.46, 0.22, 0.022);
-    this.frontPlateMesh = new THREE.Mesh(plateGeo, plateMat);
-    this.frontPlateMesh.position.set(0, 0.56, 2.46);
-    this.rearPlateMesh = new THREE.Mesh(plateGeo, plateMat);
-    this.rearPlateMesh.position.set(0, 0.58, -2.46);
-    this.rearPlateMesh.rotation.y = Math.PI;
+    this.plateTex.anisotropy = 4;
+
+    this.frontPlateMesh = createLicensePlateAssembly(this.plateTex);
+    this.rearPlateMesh = createLicensePlateAssembly(this.plateTex);
+    this.rearPlateMesh.rotation.y = Math.PI; // Faces cleanly backward (-Z) so rear typography is 100% crisp & un-mirrored!
     this.chassisGroup.add(this.frontPlateMesh, this.rearPlateMesh);
 
     // 2. Engine Damage Hood White Smoke (Appears automatically when vehicleHealth < 40%!)
@@ -852,11 +863,20 @@ export class VehicleController {
       this.soapOverlayGroup.scale.set(spec.isMoto ? 0.42 : 1.0, 1.0, spec.isMoto ? 0.44 : 1.0);
     }
     if (this.frontPlateMesh && this.rearPlateMesh) {
-      const fz = spec.headlightZ + 0.08;
-      this.frontPlateMesh.position.set(0, spec.isMoto ? 0.46 : 0.54, fz);
-      this.frontPlateMesh.scale.setScalar(spec.isMoto ? 0.58 : 1.0);
-      this.rearPlateMesh.position.set(0, spec.isMoto ? 0.58 : 0.58, spec.isMoto ? -1.12 : -2.42);
-      this.rearPlateMesh.scale.setScalar(spec.isMoto ? 0.6 : 1.0);
+      // Exact per-vehicle bumper coordinates so BOTH front & rear Thai plates sit 100% flush OUTSIDE the bumpers (ZERO clipping!)
+      const platePlacements: Record<VehicleId, { fy: number; fz: number; ry: number; rz: number; s: number }> = {
+        pickup:    { fy: 0.56, fz: 2.62, ry: 0.60, rz: -2.64, s: 1.0 },
+        campervan: { fy: 0.52, fz: 2.74, ry: 0.56, rz: -2.92, s: 1.02 },
+        sedan:     { fy: 0.44, fz: 2.46, ry: 0.58, rz: -2.52, s: 0.96 },
+        van:       { fy: 0.52, fz: 2.46, ry: 0.54, rz: -2.48, s: 1.0 },
+        tuktuk:    { fy: 0.56, fz: 1.66, ry: 0.54, rz: -1.50, s: 0.82 },
+        moto:      { fy: 0.56, fz: 1.18, ry: 0.62, rz: -1.16, s: 0.58 },
+      };
+      const pp = platePlacements[vehicleId];
+      this.frontPlateMesh.position.set(0, pp.fy, pp.fz);
+      this.frontPlateMesh.scale.setScalar(pp.s);
+      this.rearPlateMesh.position.set(0, pp.ry, pp.rz);
+      this.rearPlateMesh.scale.setScalar(pp.s);
     }
 
     // Update SpotLight & Volumetric Cone mounts + Contact Shadow scale to match this vehicle
@@ -994,6 +1014,7 @@ export class VehicleController {
     const isUpshift = next > this.currentGear;
     this.currentGear = next;
     this.shiftTimer = 0.21;
+    this.shiftHandAnim = 0.0; // Trigger full natural Left-Hand reach-to-shifter animation!
     this.shiftJustEnded = true;
     this.shiftEngageKick = isUpshift ? 0.95 : -0.8;
     // Physical transmission jolt on suspension pitch!
@@ -1128,6 +1149,7 @@ export class VehicleController {
         ) {
           this.currentGear++;
           this.shiftTimer = 0.22; // authentic clutch disengage pause!
+          this.shiftHandAnim = 0.0; // Trigger live Left-Hand gear shift reach!
           this.shiftJustEnded = true;
           this.shiftEngageKick = 0.72;
           this.pitchVel += 0.36; // palpable nose-dip shift jolt!
@@ -1141,6 +1163,7 @@ export class VehicleController {
         ) {
           this.currentGear--;
           this.shiftTimer = 0.16;
+          this.shiftHandAnim = 0.0; // Trigger live Left-Hand downshift reach!
           this.shiftJustEnded = true;
           this.shiftEngageKick = -0.45;
           this.pitchVel -= 0.24;
@@ -1549,15 +1572,62 @@ export class VehicleController {
       }
     }
 
-    // Animate 3D Cockpit Gear Shifter Stick rocking forward/backward on gear changes!
-    if (this.cockpitRig?.gearStickPivot) {
-      const targetStickX =
-        this.shiftTimer > 0 ? 0.34 * (this.shiftEngageKick >= 0 ? 1 : -1) : (this.currentGear % 2 === 0 ? -0.18 : 0.18);
-      this.cockpitRig.gearStickPivot.rotation.x = THREE.MathUtils.lerp(
-        this.cockpitRig.gearStickPivot.rotation.x,
-        targetStickX,
-        Math.min(1, dt * 14)
-      );
+    // Advance smooth Left-Hand Gear-Shifting Animation cycle (0 -> 1 over 0.64s)
+    if (this.shiftHandAnim < 1.0) {
+      this.shiftHandAnim = Math.min(1.0, this.shiftHandAnim + dt / 0.64);
+    }
+
+    // Animate 3D Cockpit Gear Shifter Stick + FULL 2-BONE IK CONNECTED DRIVER ARMS!
+    if (this.cockpitRig && showCockpit) {
+      if (this.cockpitRig.gearStickPivot) {
+        // Throw the gear stick forward/backward RIGHT while the left hand is gripping the knob (0.24..0.68)!
+        const stickMoveActive = this.shiftHandAnim > 0.22 && this.shiftHandAnim < 0.72;
+        const restAngle = this.currentGear === -1 ? -0.26 : this.currentGear % 2 === 0 ? -0.18 : 0.20;
+        const targetStickX = stickMoveActive
+          ? restAngle + (this.shiftEngageKick >= 0 ? 0.18 : -0.18)
+          : restAngle;
+        this.cockpitRig.gearStickPivot.rotation.x = THREE.MathUtils.lerp(
+          this.cockpitRig.gearStickPivot.rotation.x,
+          targetStickX,
+          Math.min(1, dt * 16)
+        );
+      }
+
+      if (
+        this.cockpitRig.leftArmIK &&
+        this.cockpitRig.rightArmIK &&
+        this.cockpitRig.wheelGripLeft &&
+        this.cockpitRig.wheelGripRight &&
+        this.cockpitRig.gearKnobAnchor
+      ) {
+        this.cockpitRig.group.updateMatrixWorld(true);
+        this.ikInvRig.copy(this.cockpitRig.group.matrixWorld).invert();
+
+        // Exact cockpit-local positions of steering wheel 9-o'clock & 3-o'clock grips + gear knob!
+        this.cockpitRig.wheelGripRight.getWorldPosition(this.ikTargetR).applyMatrix4(this.ikInvRig);
+        this.cockpitRig.wheelGripLeft.getWorldPosition(this.ikTargetL).applyMatrix4(this.ikInvRig);
+        this.cockpitRig.gearKnobAnchor.getWorldPosition(this.ikKnobTmp).applyMatrix4(this.ikInvRig);
+
+        // Smooth 3-Phase Left-Hand Blend: Reach Down (0..0.28) -> Hold & Throw Stick (0.28..0.68) -> Return to Wheel (0.68..1.0)
+        let shiftBlend = 0;
+        if (this.shiftHandAnim < 0.28) {
+          shiftBlend = THREE.MathUtils.smoothstep(this.shiftHandAnim, 0.0, 0.28);
+        } else if (this.shiftHandAnim < 0.68) {
+          shiftBlend = 1.0;
+        } else if (this.shiftHandAnim < 1.0) {
+          shiftBlend = 1.0 - THREE.MathUtils.smoothstep(this.shiftHandAnim, 0.68, 1.0);
+        }
+
+        if (shiftBlend > 0.001) {
+          this.ikTargetL.lerp(this.ikKnobTmp, shiftBlend);
+          // Slight natural upward wrist arc while traveling between wheel and shifter!
+          this.ikTargetL.y += Math.sin(shiftBlend * Math.PI) * 0.032;
+        }
+
+        // Solve true continuous 2-Bone Analytical IK for BOTH Arms (zero disconnected stubs!)
+        this.solveAndApplyArmIK(this.cockpitRig.rightArmIK, this.ikTargetR, false, 0);
+        this.solveAndApplyArmIK(this.cockpitRig.leftArmIK, this.ikTargetL, true, shiftBlend);
+      }
     }
     if (this.cockpitRig) {
       this.cockpitRig.group.visible = showCockpit;
@@ -1700,6 +1770,63 @@ export class VehicleController {
     } else {
       this.cameraInitialized = false;
     }
+  }
+
+  /**
+   * Zero-GC Analytical 2-Bone Arm Inverse Kinematics Solver:
+   * Connects Shoulder -> Upper Arm Sleeve -> Elbow Joint -> Forearm -> Wrist -> Articulated Hand seamlessly!
+   */
+  private solveAndApplyArmIK(
+    arm: DriverArmIK,
+    target: THREE.Vector3,
+    isLeft: boolean,
+    shiftBlend: number
+  ): void {
+    const s = arm.shoulderLocal;
+    const L1 = arm.upperLen;
+    const L2 = arm.lowerLen;
+
+    this.ikDir.copy(target).sub(s);
+    const rawDist = this.ikDir.length();
+    const d = THREE.MathUtils.clamp(rawDist, 0.08, L1 + L2 - 0.006);
+    this.ikDir.normalize();
+
+    // Law of cosines for exact elbow bend angle
+    const cosA = THREE.MathUtils.clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+    const a = d * cosA;
+    const h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+
+    // Orthogonal outward/downward elbow pole direction
+    this.ikBend.copy(arm.elbowHintLocal).sub(s);
+    this.ikBend.addScaledVector(this.ikDir, -this.ikBend.dot(this.ikDir));
+    if (this.ikBend.lengthSq() < 1e-5) this.ikBend.set(isLeft ? 1 : -1, -1, 0);
+    this.ikBend.normalize();
+
+    // Exact 3D Elbow position
+    this.ikElbow.copy(s).addScaledVector(this.ikDir, a).addScaledVector(this.ikBend, h);
+
+    // 1. Place & orient Upper Arm (Shoulder -> Elbow)
+    arm.upperArm.position.copy(s);
+    this.ikDir.copy(this.ikElbow).sub(s).normalize();
+    arm.upperArm.quaternion.setFromUnitVectors(this.ikUp, this.ikDir);
+
+    // 2. Place Elbow Joint Ball
+    arm.elbowJoint.position.copy(this.ikElbow);
+
+    // 3. Place & orient Forearm (Elbow -> Wrist/Target)
+    arm.forearm.position.copy(this.ikElbow);
+    this.ikDir.copy(target).sub(this.ikElbow).normalize();
+    arm.forearm.quaternion.setFromUnitVectors(this.ikUp, this.ikDir);
+
+    // 4. Place & orient Articulated Hand cleanly onto Wheel Rim OR Gear Knob!
+    arm.handGroup.position.copy(target);
+    arm.handGroup.lookAt(
+      target.x + this.ikDir.x * 0.25,
+      target.y + this.ikDir.y * 0.25 - shiftBlend * 0.08,
+      target.z + this.ikDir.z * 0.25
+    );
+    // Natural palm roll: vertical grip on steering wheel, palm-down wrap on gear shifter knob!
+    arm.handGroup.rotateZ((isLeft ? -1 : 1) * THREE.MathUtils.lerp(0.62, 0.08, shiftBlend));
   }
 
   private updateCamera(

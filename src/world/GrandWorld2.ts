@@ -177,16 +177,53 @@ export class GrandWorld2 {
     const zEnd = 1152;
     const g = new THREE.Group();
 
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x383d42, roughness: 0.92, side: THREE.DoubleSide });
-    const portalMat = new THREE.MeshStandardMaterial({ color: 0x525860, roughness: 0.85 });
+    // Procedural Concrete Tunnel Lining + White Tiled Lower Dado Wall Texture (looks like a REAL highway tunnel!)
+    const tc = document.createElement('canvas');
+    tc.width = 256;
+    tc.height = 256;
+    const tctx = tc.getContext('2d')!;
+    tctx.fillStyle = '#363b40';
+    tctx.fillRect(0, 0, 256, 256);
+    // Upper concrete vault panels
+    tctx.strokeStyle = 'rgba(20,24,28,0.45)';
+    tctx.lineWidth = 2;
+    for (let y = 0; y < 256; y += 32) {
+      tctx.beginPath();
+      tctx.moveTo(0, y);
+      tctx.lineTo(256, y);
+      tctx.stroke();
+    }
+    // Lower glossy off-white safety ceramic wall tiles along both tunnel sides!
+    tctx.fillStyle = '#cfd6dc';
+    tctx.fillRect(0, 0, 256, 46);
+    tctx.fillRect(0, 210, 256, 46);
+    tctx.fillStyle = '#f59e0b';
+    tctx.fillRect(0, 44, 256, 5);
+    tctx.fillRect(0, 206, 256, 5);
+    const liningTex = new THREE.CanvasTexture(tc);
+    liningTex.wrapS = liningTex.wrapT = THREE.RepeatWrapping;
+    liningTex.repeat.set(2, 1);
+
+    const wallMat = new THREE.MeshStandardMaterial({
+      map: liningTex,
+      roughness: 0.78,
+      side: THREE.DoubleSide,
+    });
+    const heavyConcreteMat = new THREE.MeshStandardMaterial({ color: 0x626970, roughness: 0.88 });
+    const ribMat = new THREE.MeshStandardMaterial({ color: 0x262a2f, roughness: 0.85 });
+    const rockMoundMat = new THREE.MeshStandardMaterial({ color: 0x4f5a46, roughness: 0.96 });
+    const cliffRockMat = new THREE.MeshStandardMaterial({ color: 0x5c5b55, roughness: 0.94 });
+    const hazardMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45 });
+    const fanSteelMat = new THREE.MeshStandardMaterial({ color: 0x1f252c, metalness: 0.7, roughness: 0.35 });
     const sodiumMat = new THREE.MeshStandardMaterial({
       color: 0xffd27d,
       emissive: 0xffa726,
-      emissiveIntensity: 3.4,
+      emissiveIntensity: 3.6,
     });
+    const exitSignMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
     const reflectorMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
-    // Segment the vaulted concrete arch smoothly along the curved mountain highway!
+    // Segment the heavy vaulted tunnel + structural ribs + maintenance curbs + ventilation jet fans + mountain rock overburden!
     const step = 8;
     for (let z = zStart; z < zEnd; z += step) {
       const zMid = z + step * 0.5;
@@ -201,33 +238,76 @@ export class GrandWorld2 {
       seg.rotation.y = yaw;
       seg.rotation.x = -Math.atan2(dy, step);
 
-      // Vaulted concrete tunnel arch (open bottom, height 6.6m, radius 7.4m -> wide clearance!)
+      // Inner tiled/concrete tunnel shell
       const arch = new THREE.Mesh(
-        new THREE.CylinderGeometry(7.4, 7.4, step + 0.5, 14, 1, true, 0, Math.PI),
+        new THREE.CylinderGeometry(7.5, 7.5, step + 0.55, 16, 1, true, 0, Math.PI),
         wallMat
       );
       arch.rotation.z = Math.PI / 2;
       arch.rotation.y = Math.PI / 2;
-      arch.position.y = 0.2;
+      arch.position.y = 0.1;
       seg.add(arch);
 
-      // Warm glowing orange sodium ceiling lamp strip every 16m!
-      if (((z - zStart) / step) % 2 === 0) {
-        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 2.2), sodiumMat);
-        lamp.position.set(0, 6.95, 0);
-        seg.add(lamp);
+      // Thick outer reinforced concrete structural shell + sculpted rocky mountain ridge covering the tunnel!
+      const outerShell = new THREE.Mesh(
+        new THREE.CylinderGeometry(8.5, 9.2, step + 0.8, 12, 1, true, 0, Math.PI),
+        cliffRockMat
+      );
+      outerShell.rotation.z = Math.PI / 2;
+      outerShell.rotation.y = Math.PI / 2;
+      outerShell.position.y = 0.0;
+      seg.add(outerShell);
+
+      // Heavy Mountain Overburden Hillside sitting right ON TOP of the tunnel every 16m so you drive INTO a real mountain!
+      const idx = Math.round((z - zStart) / step);
+      if (idx % 2 === 1) {
+        const mound = new THREE.Mesh(new THREE.DodecahedronGeometry(14.5, 1), rockMoundMat);
+        mound.position.set((idx % 4 === 1 ? -2.5 : 2.5), 11.8, 0);
+        mound.scale.set(1.65, 0.72, 1.35);
+        seg.add(mound);
       }
 
-      // Reflective yellow wall guide tabs
-      for (const sx of [-6.9, 6.9]) {
-        const tab = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.35, 0.6), reflectorMat);
-        tab.position.set(sx, 1.2, 0);
-        seg.add(tab);
+      // Heavy curved structural concrete rib arch every segment for true depth & architectural rhythm!
+      const rib = new THREE.Mesh(
+        new THREE.TorusGeometry(7.32, 0.24, 6, 18, Math.PI),
+        ribMat
+      );
+      rib.position.set(0, 0.1, -step * 0.45);
+      seg.add(rib);
+
+      // Raised concrete side maintenance walkways + amber wall reflectors along BOTH sides
+      for (const sx of [-6.35, 6.35]) {
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.52, step + 0.3), heavyConcreteMat);
+        curb.position.set(sx, 0.26, 0);
+        const tab = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.55), reflectorMat);
+        tab.position.set(sx > 0 ? 5.75 : -5.75, 0.72, 0);
+        seg.add(curb, tab);
+      }
+
+      // Recessed Sodium Ceiling Lamp Fixture + Twin Overhead Jet-Fan Ventilation Turbines!
+      if (idx % 2 === 0) {
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.18, 2.6), ribMat);
+        housing.position.set(0, 7.12, 0);
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 2.3), sodiumMat);
+        lamp.position.set(0, 7.02, 0);
+        seg.add(housing, lamp);
+      } else if (idx % 4 === 1) {
+        // Authentic Highway Tunnel Ceiling Jet-Fan Turbines!
+        for (const fx of [-2.1, 2.1]) {
+          const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 1.75, 10), fanSteelMat);
+          fan.rotation.x = Math.PI / 2;
+          fan.position.set(fx, 6.25, 0);
+          seg.add(fan);
+        }
+        // Glowing Green Emergency Exit Signboard on side wall
+        const exitSign = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.85), exitSignMat);
+        exitSign.position.set(-6.95, 2.35, 0);
+        seg.add(exitSign);
       }
       g.add(seg);
     }
 
-    // Concrete Entrance & Exit Portals aligned perpendicular to highway tangent!
+    // Monumental Reinforced-Concrete Entrance & Exit Portals w/ Wing-Walls & Yellow-Black Hazard Pillars!
     for (const pz of [zStart, zEnd]) {
       const rx = getRoadCenterX(pz);
       const ry = getRoadElevation(pz);
@@ -236,12 +316,30 @@ export class GrandWorld2 {
       const pGroup = new THREE.Group();
       pGroup.position.set(rx, ry, pz);
       pGroup.rotation.y = yaw;
-      const facade = new THREE.Mesh(new THREE.BoxGeometry(19, 3.2, 1.4), portalMat);
-      facade.position.set(0, 8.4, 0);
-      pGroup.add(facade);
+
+      // Thick overhead concrete parapet headwall + side buttress piers + flared retaining wing-walls!
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(20.5, 3.6, 2.4), heavyConcreteMat);
+      crown.position.set(0, 8.7, 0);
+      crown.castShadow = true;
+      pGroup.add(crown);
+
+      for (const sx of [-8.4, 8.4]) {
+        const buttress = new THREE.Mesh(new THREE.BoxGeometry(3.2, 10.6, 2.8), heavyConcreteMat);
+        buttress.position.set(sx, 5.2, 0);
+        buttress.castShadow = true;
+        // Flared sloped concrete retaining wing-wall hugging the hillside!
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(6.5, 6.8, 1.4), heavyConcreteMat);
+        wing.position.set(sx + (sx > 0 ? 4.4 : -4.4), 3.3, pz === zStart ? -1.4 : 1.4);
+        wing.rotation.y = sx > 0 ? (pz === zStart ? -0.45 : 0.45) : (pz === zStart ? 0.45 : -0.45);
+        // Reflective yellow/black hazard stripes framing the portal mouth!
+        const haz = new THREE.Mesh(new THREE.BoxGeometry(0.52, 4.4, 0.16), hazardMat);
+        haz.position.set(sx > 0 ? 7.05 : -7.05, 2.4, pz === zStart ? -1.42 : 1.42);
+        pGroup.add(buttress, wing, haz);
+      }
+
       if (pz === zStart) {
-        const tSign = makeNeonSign('อุโมงค์ลอดภูเขาผาสน', 'เปิดไฟหน้ารถ [L] · ยาว 115 ม.', '#1e293b', '#f59e0b');
-        tSign.position.set(0, 8.4, -0.85);
+        const tSign = makeNeonSign('อุโมงค์ลอดภูเขาผาสน', 'เปิดไฟหน้ารถ [L] · ความยาว 115 ม.', '#1e293b', '#f59e0b');
+        tSign.position.set(0, 8.75, -1.32);
         tSign.rotation.y = Math.PI;
         pGroup.add(tSign);
       }
@@ -250,7 +348,7 @@ export class GrandWorld2 {
 
     // Warm interior PointLights (3 sparse lights -> zero FPS cost!)
     for (const lz of [1062, 1096, 1130]) {
-      const pl = new THREE.PointLight(0xffb44c, 4.5, 42, 1.3);
+      const pl = new THREE.PointLight(0xffb44c, 5.0, 44, 1.3);
       pl.position.set(getRoadCenterX(lz), getRoadElevation(lz) + 5.8, lz);
       g.add(pl);
     }

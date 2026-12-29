@@ -300,10 +300,27 @@ export function buildCustomAccessories(vehicleId: VehicleId, cfg: VehicleCustomC
   return g;
 }
 
+export interface DriverArmIK {
+  shoulderLocal: THREE.Vector3;
+  elbowHintLocal: THREE.Vector3;
+  upperLen: number;
+  lowerLen: number;
+  shoulderCap: THREE.Mesh;
+  upperArm: THREE.Mesh;
+  elbowJoint: THREE.Mesh;
+  forearm: THREE.Mesh;
+  handGroup: THREE.Group;
+}
+
 export interface CockpitRig {
   group: THREE.Group;
   steeringPivot: THREE.Group;
   gearStickPivot: THREE.Group | null;
+  gearKnobAnchor: THREE.Object3D | null;
+  wheelGripLeft: THREE.Object3D | null;
+  wheelGripRight: THREE.Object3D | null;
+  leftArmIK: DriverArmIK | null;
+  rightArmIK: DriverArmIK | null;
   wiperPivots: THREE.Group[];
   garlandPivot: THREE.Group | null;
   backseatGhost: THREE.Group | null;
@@ -407,32 +424,198 @@ export function buildProceduralTukTuk(): THREE.Group {
   return root;
 }
 
+/**
+ * High-DPI (512x224) Authentic Thai Department of Land Transport (กรมการขนส่งทางบก) License Plate Renderer!
+ * Standard reflective white enamel plate with pressed border & "ขส" stamp, OR Gold Auction Graphic Plate!
+ */
 export function drawThaiLicensePlate(canvas: HTMLCanvasElement, cfg: LicensePlateConfig): void {
   const ctx = canvas.getContext('2d')!;
   const w = canvas.width;
   const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
   if (cfg.goldStyle) {
+    // Authentic Thai Auction Scenic Gold Graphic Plate
     const g = ctx.createLinearGradient(0, 0, w, h);
-    g.addColorStop(0, '#fef08a');
-    g.addColorStop(0.5, '#f59e0b');
-    g.addColorStop(1, '#fde047');
+    g.addColorStop(0, '#fff7cc');
+    g.addColorStop(0.45, '#f6c358');
+    g.addColorStop(1, '#d98a2b');
     ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    // Subtle mountain & wave watermark across lower half
+    ctx.fillStyle = 'rgba(180, 83, 9, 0.16)';
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    ctx.lineTo(0, h * 0.62);
+    ctx.quadraticCurveTo(w * 0.28, h * 0.36, w * 0.52, h * 0.64);
+    ctx.quadraticCurveTo(w * 0.78, h * 0.42, w, h * 0.68);
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    ctx.fill();
   } else {
-    ctx.fillStyle = '#f8fafc';
+    // Authentic reflective white metallic enamel plate
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#ffffff');
+    bg.addColorStop(0.55, '#f4f6f8');
+    bg.addColorStop(1, '#e6eaee');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
   }
-  ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = cfg.goldStyle ? '#78350f' : '#111827';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(5, 5, w - 10, h - 10);
 
-  ctx.fillStyle = '#111827';
+  // Pressed embossed dark outer rim + subtle inner shadow line
+  ctx.strokeStyle = cfg.goldStyle ? '#6b2f0e' : '#1b1f24';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(10, 10, w - 20, h - 20);
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(17, 17, w - 34, h - 34);
+
+  // Subtle authentic "ขส" Department of Land Transport hologram stamp in bottom-right corner
+  ctx.fillStyle = cfg.goldStyle ? 'rgba(120, 53, 15, 0.35)' : 'rgba(30, 41, 59, 0.26)';
+  ctx.font = '700 22px sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText('ขส', w - 26, h - 26);
+
+  // Bold embossed Thai registration characters (top-center, exact Thai plate layout!)
+  const regText = (cfg.text || 'กข 104').slice(0, 10);
   ctx.textAlign = 'center';
-  ctx.font = '800 56px "IBM Plex Sans Thai", sans-serif';
-  ctx.fillText((cfg.text || 'กข 104').slice(0, 10), w / 2, 64);
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.font = '800 84px "IBM Plex Sans Thai", "Segoe UI", sans-serif';
+  ctx.fillText(regText, w / 2, h * 0.41 + 2);
+  ctx.fillStyle = '#0f1318';
+  ctx.fillText(regText, w / 2, h * 0.41);
 
-  ctx.fillStyle = cfg.goldStyle ? '#7c2d12' : '#1f2937';
-  ctx.font = '700 28px "IBM Plex Sans Thai", sans-serif';
-  ctx.fillText(cfg.province || 'กรุงเทพมหานคร', w / 2, 108);
+  // Clean centered Thai province line below
+  ctx.fillStyle = cfg.goldStyle ? '#5c260a' : '#14181f';
+  ctx.font = '700 40px "IBM Plex Sans Thai", "Segoe UI", sans-serif';
+  ctx.fillText(cfg.province || 'กรุงเทพมหานคร', w / 2, h * 0.77);
+  ctx.textBaseline = 'alphabetic';
+}
+
+/**
+ * Realistic 3D Automotive License Plate Assembly:
+ * Dark molded plastic plate holder frame + forward-facing high-DPI plate surface (+0.011m -> ZERO Z-fighting!)
+ * + 2 chrome mounting screw caps!
+ */
+export function createLicensePlateAssembly(plateTex: THREE.CanvasTexture): THREE.Group {
+  const g = new THREE.Group();
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x16191e, roughness: 0.55, metalness: 0.2 });
+  const boltMat = new THREE.MeshStandardMaterial({ color: 0xd6dce2, metalness: 0.85, roughness: 0.2 });
+  const plateMat = new THREE.MeshStandardMaterial({
+    map: plateTex,
+    roughness: 0.28,
+    metalness: 0.12,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  });
+
+  // Molded outer holder frame (exact Thai 34x15cm proportions -> 0.40 x 0.185m)
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.185, 0.016), frameMat);
+  g.add(frame);
+
+  // Crisp front-facing enamel plate plane strictly IN FRONT of the frame (+Z faces outward!)
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.368, 0.160), plateMat);
+  face.position.z = 0.0095;
+  g.add(face);
+
+  // Two tiny chrome mounting screw caps
+  for (const bx of [-0.135, 0.135]) {
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.006, 8), boltMat);
+    bolt.rotation.x = Math.PI / 2;
+    bolt.position.set(bx, 0.056, 0.0105);
+    g.add(bolt);
+  }
+  return g;
+}
+
+/**
+ * Builds a continuous, anatomically proportioned 2-bone IK First-Person Driver Arm:
+ * Shoulder Deltoid -> Terracotta Upper Sleeve -> Elbow Joint -> Tapered Forearm (+ Wristwatch on Left)
+ * -> Sculpted Anatomical Palm + 4 Curled Fingers + Opposable Thumb!
+ */
+function buildArticulatedDriverArm(isLeft: boolean): DriverArmIK {
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6be9a, roughness: 0.72 });
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xc85a32, roughness: 0.82 });
+  const cuffTrimMat = new THREE.MeshStandardMaterial({ color: 0x9c4020, roughness: 0.85 });
+  const watchBandMat = new THREE.MeshStandardMaterial({ color: 0x1e2329, roughness: 0.55 });
+  const watchFaceMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ea, metalness: 0.75, roughness: 0.2 });
+
+  const upperLen = 0.29;
+  const lowerLen = 0.27;
+
+  // Shoulder deltoid cap (anchors cleanly into seat torso — zero gap!)
+  const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), sleeveMat);
+
+  // Upper arm sleeve cylinder oriented along +Y from 0..upperLen (centered at y = upperLen/2 via geometry translate!)
+  const upperGeo = new THREE.CylinderGeometry(0.044, 0.054, upperLen, 12);
+  upperGeo.translate(0, upperLen * 0.5, 0);
+  const upperArm = new THREE.Mesh(upperGeo, sleeveMat);
+
+  // Smooth elbow joint ball connecting upper arm & forearm seamlessly!
+  const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), sleeveMat);
+
+  // Forearm: rolled-up sleeve upper half + natural tanned forearm skin lower half!
+  const forearmGeo = new THREE.CylinderGeometry(0.032, 0.043, lowerLen, 12);
+  forearmGeo.translate(0, lowerLen * 0.5, 0);
+  const forearm = new THREE.Mesh(forearmGeo, skinMat);
+  // Rolled shirt cuff wrapping top 42% of forearm so sleeve transitions naturally to bare forearm!
+  const rolledSleeveGeo = new THREE.CylinderGeometry(0.043, 0.046, lowerLen * 0.44, 12);
+  rolledSleeveGeo.translate(0, lowerLen * 0.22, 0);
+  const rolledSleeve = new THREE.Mesh(rolledSleeveGeo, sleeveMat);
+  const cuffRing = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.005, 6, 14), cuffTrimMat);
+  cuffRing.rotation.x = Math.PI / 2;
+  cuffRing.position.y = lowerLen * 0.43;
+  forearm.add(rolledSleeve, cuffRing);
+
+  // Subtle classic wristwatch on left wrist!
+  if (isLeft) {
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.035, 0.018, 12), watchBandMat);
+    band.position.y = lowerLen - 0.025;
+    const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.008, 12), watchFaceMat);
+    dial.rotation.z = Math.PI / 2;
+    dial.position.set(0.033, lowerLen - 0.025, 0);
+    forearm.add(band, dial);
+  }
+
+  // Sculpted Anatomical Hand (Palm + Knuckles + 4 Curled Fingers + Opposable Thumb!)
+  const handGroup = new THREE.Group();
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.026, 0.058), skinMat);
+  palm.position.set(0, 0, 0.022);
+  handGroup.add(palm);
+
+  // 4 Individual Curled Fingers wrapping cleanly around wheel rim / gear knob!
+  for (let i = 0; i < 4; i++) {
+    const fx = (i - 1.5) * 0.0125;
+    const fingerLen = i === 1 || i === 2 ? 0.036 : 0.031;
+    const fBase = new THREE.Mesh(new THREE.CapsuleGeometry(0.0058, fingerLen * 0.55, 4, 6), skinMat);
+    fBase.rotation.x = Math.PI / 2 + 0.42;
+    fBase.position.set(fx, -0.005, 0.056);
+    const fTip = new THREE.Mesh(new THREE.CapsuleGeometry(0.0052, fingerLen * 0.45, 4, 6), skinMat);
+    fTip.rotation.x = Math.PI / 2 + 1.25;
+    fTip.position.set(fx, -0.022, 0.066);
+    handGroup.add(fBase, fTip);
+  }
+
+  // Opposable Thumb gripping inner edge!
+  const thumbSide = isLeft ? -1 : 1;
+  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0068, 0.028, 4, 6), skinMat);
+  thumb.position.set(thumbSide * 0.028, 0.004, 0.034);
+  thumb.rotation.set(Math.PI / 2 - 0.15, 0, thumbSide * 0.55);
+  handGroup.add(thumb);
+
+  const sideSign = isLeft ? 1 : -1;
+  return {
+    shoulderLocal: new THREE.Vector3(sideSign * 0.22, -0.34, -0.08),
+    elbowHintLocal: new THREE.Vector3(sideSign * 0.34, -0.46, 0.10),
+    upperLen,
+    lowerLen,
+    shoulderCap,
+    upperArm,
+    elbowJoint,
+    forearm,
+    handGroup,
+  };
 }
 
 /**
@@ -688,6 +871,11 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
       group,
       steeringPivot,
       gearStickPivot: null,
+      gearKnobAnchor: null,
+      wheelGripLeft: null,
+      wheelGripRight: null,
+      leftArmIK: null,
+      rightArmIK: null,
       wiperPivots: [],
       garlandPivot: null,
       backseatGhost: null,
@@ -1230,35 +1418,41 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   spokeB.position.set(0, -0.092, -0.004);
   steeringPivot.add(spokeB);
 
-  // First-Person 3D Sculpted Driver Hands Gripping Steering Wheel at 9-and-3!
-  const handSkin = new THREE.MeshStandardMaterial({ color: 0xe6be9a, roughness: 0.72 });
-  const cuffMat = new THREE.MeshStandardMaterial({ color: 0xc85a32, roughness: 0.8 });
-  for (const sx of [-1, 1]) {
-    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), handSkin);
-    palm.position.set(sx * 0.158, -0.008, -0.012);
-    palm.scale.set(0.95, 1.25, 1.0);
-    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.007, 0.018, 4, 6), handSkin);
-    thumb.position.set(sx * 0.142, 0.006, -0.018);
-    thumb.rotation.z = sx * 0.65;
-    const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.11, 8), cuffMat);
-    wrist.position.set(sx * 0.185, -0.055, -0.06);
-    wrist.rotation.set(0.92, 0, sx * -0.45);
-    steeringPivot.add(palm, thumb, wrist);
+  // Steering Wheel 9-o'clock (Left +X) & 3-o'clock (Right -X) Grip Anchors for Continuous 2-Bone IK Driver Arms!
+  const wheelGripLeft = new THREE.Object3D();
+  wheelGripLeft.position.set(0.156, -0.006, -0.012);
+  steeringPivot.add(wheelGripLeft);
+
+  const wheelGripRight = new THREE.Object3D();
+  wheelGripRight.position.set(-0.156, -0.006, -0.012);
+  steeringPivot.add(wheelGripRight);
+
+  // Full Continuous 2-Bone IK Connected Driver Arms (Shoulder -> Upper Arm -> Elbow -> Forearm -> Fingers!)
+  const leftArmIK = buildArticulatedDriverArm(true);
+  const rightArmIK = buildArticulatedDriverArm(false);
+  for (const arm of [leftArmIK, rightArmIK]) {
+    arm.shoulderCap.position.copy(arm.shoulderLocal);
+    group.add(arm.shoulderCap, arm.upperArm, arm.elbowJoint, arm.forearm, arm.handGroup);
   }
 
-  // Animated 3D Center Console Gear Shifter Stick (โยกหน้า-หลังจริงตอนสับเกียร์!)
-  const gearBoot = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.055, 8), leatherMat);
-  gearBoot.position.set(0.36, -0.52, 0.28);
+  // Sculpted Center Console Gear Shifter Assembly (Raised slightly so you CLEARLY SEE your left hand grab & shift it!)
+  const shiftConsoleBase = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.18), trimMat);
+  shiftConsoleBase.position.set(0.30, -0.455, 0.35);
+  group.add(shiftConsoleBase);
+  const gearBoot = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.068, 10), leatherMat);
+  gearBoot.position.set(0.30, -0.42, 0.35);
   group.add(gearBoot);
   const gearStickPivot = new THREE.Group();
-  gearStickPivot.position.set(0.36, -0.52, 0.28);
-  const gearRod = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.008, 0.14, 8), chromeMat);
-  gearRod.position.y = 0.07;
-  const gearKnob = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), leatherMat);
-  gearKnob.position.y = 0.145;
+  gearStickPivot.position.set(0.30, -0.44, 0.35);
+  const gearRod = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.0085, 0.145, 10), chromeMat);
+  gearRod.position.y = 0.072;
+  const gearKnob = new THREE.Mesh(new THREE.SphereGeometry(0.025, 14, 12), leatherMat);
+  gearKnob.position.y = 0.152;
   const shifterKnobCap = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.006, 10), accentMat);
-  shifterKnobCap.position.y = 0.168;
-  gearStickPivot.add(gearRod, gearKnob, shifterKnobCap);
+  shifterKnobCap.position.y = 0.175;
+  const gearKnobAnchor = new THREE.Object3D();
+  gearKnobAnchor.position.set(0, 0.158, -0.014);
+  gearStickPivot.add(gearRod, gearKnob, shifterKnobCap, gearKnobAnchor);
   group.add(gearStickPivot);
 
   // 3. 3D Dashboard Suction-Cup Phone Mount + Real-Time GPS Smartphone (cleanly between wheel & touchscreen!)
@@ -1409,6 +1603,11 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     group,
     steeringPivot,
     gearStickPivot,
+    gearKnobAnchor,
+    wheelGripLeft,
+    wheelGripRight,
+    leftArmIK,
+    rightArmIK,
     wiperPivots,
     garlandPivot,
     backseatGhost,
