@@ -3346,25 +3346,28 @@ body,
   grid-template-columns: repeat(3, 1fr);
 }
 
-/* --- LIVE THAI HIGHWAY POLICE OFFICER DUTY PURSUIT BAR (v61) --- */
+/* --- LIVE THAI HIGHWAY POLICE OFFICER DUTY PURSUIT BAR (Ultra-Compact Translucent Glass — Zero Road Obstruction!) --- */
 .police-duty-bar {
   position: fixed;
-  top: 58px;
+  top: 48px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(520px, 92vw);
-  padding: 8px 12px;
-  background: rgba(18, 24, 34, 0.92);
-  border: 1px solid rgba(147, 197, 253, 0.35);
-  border-left: 4px solid #dc2626;
-  border-right: 4px solid #2563eb;
+  width: min(440px, 82vw);
+  padding: 5px 10px;
+  background: rgba(14, 18, 24, 0.42);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  border: 1px solid rgba(147, 197, 253, 0.24);
+  border-left: 3px solid rgba(220, 38, 38, 0.85);
+  border-right: 3px solid rgba(37, 99, 235, 0.85);
   border-radius: 3px;
-  color: #f2ece0;
+  color: rgba(242, 236, 224, 0.94);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
   z-index: 36;
-  pointer-events: auto;
+  pointer-events: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 .police-duty-bar.hidden {
   display: none;
@@ -3373,54 +3376,75 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
+  gap: 6px;
+  font-size: 11px;
   font-weight: 600;
+  line-height: 1.2;
 }
 .pduty-badge {
-  background: #6e1423;
+  background: rgba(110, 20, 35, 0.72);
   color: #fde047;
-  padding: 2px 7px;
+  padding: 1px 6px;
   border-radius: 2px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 700;
   white-space: nowrap;
 }
 .pduty-btns {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   flex-shrink: 0;
+  pointer-events: auto;
 }
 .pduty-btn {
-  padding: 3px 9px;
-  font-size: 11px;
+  padding: 2px 7px;
+  font-size: 10px;
   font-weight: 700;
   border-radius: 2px;
   border: 1px solid rgba(96, 165, 250, 0.55);
-  background: #1d4ed8;
+  background: rgba(29, 78, 216, 0.72);
   color: #ffffff;
   cursor: pointer;
 }
 .pduty-btn.exit {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(242, 236, 224, 0.3);
-  color: #f2ece0;
+  background: rgba(18, 22, 28, 0.52);
+  border-color: rgba(242, 236, 224, 0.28);
+  color: rgba(242, 236, 224, 0.9);
 }
 .pduty-btn.hidden {
   display: none;
 }
 .pduty-track {
   width: 100%;
-  height: 5px;
-  background: rgba(255, 255, 255, 0.14);
+  height: 3.5px;
+  background: rgba(255, 255, 255, 0.16);
   border-radius: 2px;
   overflow: hidden;
 }
 .pduty-fill {
   height: 100%;
-  background: linear-gradient(90deg, #dc2626, #f59e0b);
+  background: linear-gradient(90deg, rgba(220, 38, 38, 0.9), rgba(245, 158, 11, 0.92));
   transition: width 0.18s ease-out;
+}
+@media (max-width: 900px), (pointer: coarse) {
+  .police-duty-bar {
+    top: calc(max(6px, env(safe-area-inset-top)) + 32px);
+    width: min(320px, 64vw);
+    padding: 3px 8px;
+    background: rgba(14, 18, 24, 0.26);
+    border-color: rgba(147, 197, 253, 0.2);
+  }
+  .pduty-top {
+    font-size: 9.5px;
+  }
+  .pduty-badge {
+    display: none;
+  }
+  .pduty-btn {
+    padding: 1.5px 6px;
+    font-size: 9px;
+  }
 }
 
 /* =========================================================
