@@ -124,13 +124,26 @@ export function drawInstrumentCluster(
   rpm: number,
   gear: string,
   fuelPct: number,
-  indicators?: { headlights?: boolean; cruise?: boolean; hazard?: boolean; wipers?: boolean }
+  indicators?: { headlights?: boolean; cruise?: boolean; hazard?: boolean; wipers?: boolean },
+  style: 'stock' | 'sport_red' | 'cyber_blue' | 'retro_amber' = 'stock'
 ): void {
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#0c0f13';
+  const isRed = style === 'sport_red';
+  const isBlue = style === 'cyber_blue';
+  const isAmber = style === 'retro_amber';
+
+  const bgHex = isRed ? '#120608' : isBlue ? '#05101b' : isAmber ? '#160f08' : '#0c0f13';
+  const borderHex = isRed ? '#ff3b3b' : isBlue ? '#38bdf8' : isAmber ? '#f59e0b' : '#2c343d';
+  const rpmAccent = isRed ? '#ff3b3b' : isBlue ? '#38bdf8' : isAmber ? '#f59e0b' : '#e6a23c';
+  const spdAccent = isRed ? '#fde047' : isBlue ? '#a78bfa' : isAmber ? '#fcd34d' : '#c85a32';
+  const lcdBg = isRed ? '#1c0b0e' : isBlue ? '#081a2a' : isAmber ? '#1d140a' : '#141a1e';
+  const gearCol = isRed ? '#ff4d4d' : isBlue ? '#38bdf8' : isAmber ? '#fbbf24' : '#73d6a2';
+  const modeTitle = isRed ? 'SPORT' : isBlue ? 'CYBER' : isAmber ? 'RETRO' : '24°C TH';
+
+  ctx.fillStyle = bgHex;
   ctx.fillRect(0, 0, 512, 192);
 
-  ctx.strokeStyle = '#2c343d';
+  ctx.strokeStyle = borderHex;
   ctx.lineWidth = 4;
   ctx.strokeRect(4, 4, 504, 184);
 
@@ -143,7 +156,7 @@ export function drawInstrumentCluster(
     normVal: number,
     accent: string
   ) => {
-    ctx.strokeStyle = '#334047';
+    ctx.strokeStyle = isBlue ? '#1c4263' : isRed ? '#4d191e' : isAmber ? '#4f3518' : '#334047';
     ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.arc(cx, cy, r, Math.PI * 0.78, Math.PI * 2.22);
@@ -151,8 +164,8 @@ export function drawInstrumentCluster(
 
     for (let i = 0; i <= maxTick; i++) {
       const a = Math.PI * 0.78 + (i / maxTick) * (Math.PI * 1.44);
-      const isRed = i >= maxTick - 1 && accent === '#e6a23c';
-      ctx.strokeStyle = isRed ? '#d94d2f' : '#eef0eb';
+      const isRedZone = i >= maxTick - 1 && (accent === rpmAccent || isRed);
+      ctx.strokeStyle = isRedZone ? '#ff2c2c' : '#eef0eb';
       ctx.lineWidth = i % 2 === 0 ? 3 : 1.5;
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(a) * (r - 12), cy + Math.sin(a) * (r - 12));
@@ -160,7 +173,7 @@ export function drawInstrumentCluster(
       ctx.stroke();
     }
 
-    ctx.fillStyle = '#8e9ca3';
+    ctx.fillStyle = isBlue ? '#93d5ff' : isAmber ? '#fde68a' : '#b8c4cb';
     ctx.font = 'bold 13px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.fillText(label, cx, cy + 36);
@@ -179,38 +192,39 @@ export function drawInstrumentCluster(
     ctx.fill();
   };
 
-  drawDial(128, 102, 68, 'RPM ×1000', 8, rpm / 6000, '#e6a23c');
-  drawDial(384, 102, 68, `${Math.round(speedKmh)} KM/H`, 10, speedKmh / 140, '#c85a32');
+  drawDial(128, 102, 68, 'RPM ×1000', 8, rpm / 6000, rpmAccent);
+  drawDial(384, 102, 68, `${Math.round(speedKmh)} KM/H`, 10, speedKmh / 140, spdAccent);
 
   // Center Multi-Info LCD Display + Live Automotive Indicator LEDs!
-  ctx.fillStyle = '#141a1e';
-  ctx.fillRect(210, 32, 92, 126);
-  ctx.strokeStyle = '#2e3f3a';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(210, 32, 92, 126);
+  ctx.fillStyle = lcdBg;
+  ctx.fillRect(204, 28, 104, 134);
+  ctx.strokeStyle = borderHex;
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(204, 28, 104, 134);
 
   // Top Tell-Tale LEDs (Headlights Blue, Cruise Green, Wiper Cyan, Hazard Amber!)
   const blink = Math.floor(performance.now() / 450) % 2 === 0;
   ctx.font = 'bold 11px "JetBrains Mono", monospace';
   ctx.textAlign = 'center';
   ctx.fillStyle = indicators?.headlights ? '#60a5fa' : '#263038';
-  ctx.fillText('HI', 226, 48);
+  ctx.fillText('HI', 224, 46);
   ctx.fillStyle = indicators?.cruise ? '#4ade80' : '#263038';
-  ctx.fillText('CRZ', 256, 48);
+  ctx.fillText('CRZ', 256, 46);
   ctx.fillStyle = indicators?.hazard && blink ? '#fbbf24' : '#263038';
-  ctx.fillText('▲', 286, 48);
+  ctx.fillText('▲', 288, 46);
 
-  ctx.fillStyle = '#73d6a2';
-  ctx.font = 'bold 30px "JetBrains Mono", monospace';
-  ctx.fillText(gear, 256, 92);
+  // LIVE GEAR READOUT (Updates instantaneously on ALL 4 cluster themes!)
+  ctx.fillStyle = gearCol;
+  ctx.font = 'bold 42px "JetBrains Mono", monospace';
+  ctx.fillText(gear, 256, 98);
   ctx.fillStyle = indicators?.wipers ? '#67e8f9' : '#e8e2d5';
   ctx.font = 'bold 12px "JetBrains Mono", monospace';
-  ctx.fillText(indicators?.wipers ? 'WIPER ON' : '24°C TH', 256, 118);
+  ctx.fillText(indicators?.wipers ? 'WIPER ON' : modeTitle, 256, 122);
   // Fuel bar
   ctx.fillStyle = '#262d33';
-  ctx.fillRect(222, 134, 68, 8);
-  ctx.fillStyle = fuelPct < 20 ? '#d94d2f' : '#e6a23c';
-  ctx.fillRect(222, 134, Math.max(2, (fuelPct / 100) * 68), 8);
+  ctx.fillRect(220, 138, 72, 8);
+  ctx.fillStyle = fuelPct < 20 ? '#d94d2f' : rpmAccent;
+  ctx.fillRect(220, 138, Math.max(2, (fuelPct / 100) * 72), 8);
 }
 
 function createInstrumentClusterCanvas(): { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture } {

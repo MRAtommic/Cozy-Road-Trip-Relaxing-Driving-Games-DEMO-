@@ -2283,17 +2283,26 @@ export class VehicleController {
         leftCityObjectiveDone: leftCity,
       });
 
-      // Live Dynamic 3D OLED Instrument Cluster update behind the steering wheel!
+      // Live Dynamic 3D OLED Instrument Cluster update behind the steering wheel (ALL 4 upgraded themes!)
       this.clusterUpdateAccum += dt;
-      if (state.cameraMode === 'hood' && !spec.isMoto && this.clusterUpdateAccum >= 0.08) {
+      const inGarageInterior = state.activeModal === 'garage' && state.garageViewMode === 'interior';
+      if (((state.cameraMode === 'hood' && !spec.isMoto) || inGarageInterior) && this.clusterUpdateAccum >= 0.05) {
         this.clusterUpdateAccum = 0;
         const pbr = getInteriorPBRSet();
-        drawInstrumentCluster(pbr.clusterCanvas, speedKmh, this.smoothRpm, gearLabel, state.fuel, {
-          headlights: state.headlights,
-          cruise: this.cruiseActive,
-          hazard: this.hazardActive,
-          wipers: state.wipersOn,
-        });
+        drawInstrumentCluster(
+          pbr.clusterCanvas,
+          speedKmh,
+          this.smoothRpm,
+          gearLabel,
+          state.fuel,
+          {
+            headlights: state.headlights,
+            cruise: this.cruiseActive,
+            hazard: this.hazardActive,
+            wipers: state.wipersOn,
+          },
+          state.interiorCustom.clusterStyle
+        );
         pbr.clusterTex.needsUpdate = true;
       }
 

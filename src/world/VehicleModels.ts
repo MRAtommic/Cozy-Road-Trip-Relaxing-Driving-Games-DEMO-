@@ -1877,9 +1877,9 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
 
   const clusterMats: Record<ClusterStyleId, THREE.Material> = {
     stock: pbr.clusterGaugeMat,
-    sport_red: makeClusterThemeMat('sport_red'),
-    cyber_blue: makeClusterThemeMat('cyber_blue'),
-    retro_amber: makeClusterThemeMat('retro_amber'),
+    sport_red: pbr.clusterGaugeMat,
+    cyber_blue: pbr.clusterGaugeMat,
+    retro_amber: pbr.clusterGaugeMat,
   };
 
   const clusterFace = new THREE.Mesh(new THREE.PlaneGeometry(0.365, 0.106), clusterMats.stock);
