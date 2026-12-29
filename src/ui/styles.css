@@ -1887,104 +1887,287 @@ body,
   font-weight: 700;
 }
 
-/* --- FULL INTERACTIVE SMARTPHONE MAP MODAL [M] --- */
+/* --- EDITORIAL THAI HIGHWAY 104 ROAD-ATLAS & GPS NAVIGATION FOLIO [M] (v59) --- */
 .phone-device {
-  width: min(760px, 95vw);
-  background: #16191d;
-  border: 5px solid #30363e;
-  border-radius: 22px;
-  padding: 16px;
-  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.65);
+  width: min(860px, 95vw);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1.5px solid rgba(27, 30, 34, 0.28);
+  border-top: 5px solid var(--highway);
+  border-radius: 3px;
+  padding: 16px 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.56);
   display: grid;
-  grid-template-columns: 1.25fr 0.85fr;
-  gap: 16px;
+  grid-template-columns: 1.12fr 1fr;
+  gap: 18px;
+}
+
+.phone-map-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.atlas-map-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #4a5056;
+}
+
+.atlas-shield {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 7px;
+  background: var(--highway);
+  color: var(--paper);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .phone-map-wrap {
-  border-radius: 12px;
+  border-radius: 2px;
   overflow: hidden;
-  border: 1px solid rgba(242, 236, 224, 0.14);
-  background: #ece6d8;
+  border: 1.5px solid rgba(27, 30, 34, 0.24);
+  background: #e9e2d2;
 }
 
 .phone-map-wrap canvas {
   display: block;
   width: 100%;
-  height: 460px;
+  height: 455px;
   cursor: crosshair;
 }
 
 .phone-side {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .phone-app-head {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   padding-bottom: 10px;
-  border-bottom: 1px solid rgba(242, 236, 224, 0.14);
+  border-bottom: 1.5px solid rgba(27, 30, 34, 0.16);
+}
+
+.atlas-head-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.atlas-kicker {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--highway);
 }
 
 .phone-app-title {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+
+.atlas-close-btn {
+  appearance: none;
+  border: 1.5px solid rgba(27, 30, 34, 0.26);
+  background: transparent;
+  color: var(--ink);
+  padding: 5px 10px;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.atlas-close-btn:hover {
+  background: var(--ink);
   color: var(--paper);
+}
+
+.atlas-section-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #5b6168;
+  text-transform: uppercase;
+  margin-top: 2px;
 }
 
 .phone-dest-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  max-height: 205px;
+  overflow-y: auto;
+  border: 1px solid rgba(27, 30, 34, 0.16);
+  border-radius: 2px;
+  background: #faf6ec;
 }
 
 .phone-dest-btn {
   appearance: none;
-  border: 1px solid rgba(242, 236, 224, 0.16);
-  background: rgba(242, 236, 224, 0.05);
-  color: var(--paper);
-  padding: 9px 12px;
-  border-radius: 6px;
+  border: none;
+  border-bottom: 1px solid rgba(27, 30, 34, 0.1);
+  background: transparent;
+  color: var(--ink);
+  padding: 8px 11px;
   text-align: left;
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 12.5px;
+  font-weight: 500;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.phone-dest-btn:last-child {
+  border-bottom: none;
 }
 
 .phone-dest-btn:hover {
-  background: rgba(242, 236, 224, 0.12);
+  background: rgba(30, 86, 59, 0.09);
 }
 
 .phone-dest-btn.active {
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--highway);
+  color: var(--paper);
   font-weight: 700;
 }
 
-.phone-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  display: inline-block;
-  margin-right: 8px;
+.dest-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
-.phone-clear-btn {
+.dest-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dest-km {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  opacity: 0.72;
+  white-space: nowrap;
+}
+
+.phone-dot {
+  width: 4px;
+  height: 15px;
+  border-radius: 1px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.atlas-fast-travel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.atlas-action-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.atlas-act-card {
   appearance: none;
-  border: 1px solid rgba(200, 90, 50, 0.55);
-  background: transparent;
-  color: #f09574;
-  padding: 8px;
-  border-radius: 6px;
+  border: 1.5px solid rgba(27, 30, 34, 0.2);
+  border-left-width: 4px;
+  border-radius: 2px;
+  background: #faf6ec;
+  color: var(--ink);
+  padding: 9px 10px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.atlas-act-card:hover {
+  transform: translateY(-1px);
+  background: #ffffff;
+}
+
+.atlas-act-card.act-legal {
+  border-left-color: var(--highway);
+}
+
+.atlas-act-card.act-secret {
+  border-left-color: #b53a1d;
+  background: #f8ece6;
+}
+
+.atlas-act-card.act-rescue {
+  border-left-color: #c9861c;
+}
+
+.atlas-act-card.act-clear {
+  border-left-color: #6b727a;
+  background: rgba(27, 30, 34, 0.04);
+}
+
+.atlas-act-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #5b6168;
+}
+
+.atlas-act-card.act-legal .atlas-act-tag { color: var(--highway); }
+.atlas-act-card.act-secret .atlas-act-tag { color: #b53a1d; }
+.atlas-act-card.act-rescue .atlas-act-tag { color: #a86a0b; }
+
+.atlas-act-title {
   font-family: var(--font-sans);
   font-size: 12.5px;
-  cursor: pointer;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.atlas-act-meta {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #555c63;
+}
+
+@media (max-width: 780px) {
+  .phone-device {
+    grid-template-columns: 1fr;
+    padding: 12px;
+    gap: 12px;
+  }
+  .phone-map-wrap canvas {
+    height: 230px;
+  }
 }
 
 /* =========================================================

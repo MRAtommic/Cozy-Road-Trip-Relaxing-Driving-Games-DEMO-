@@ -993,29 +993,53 @@ export class GameHUD {
           </div>
         </aside>
 
-        <!-- Full Interactive Smartphone GPS Modal [M] -->
+        <!-- Editorial Thai Highway 104 Road-Atlas & GPS Navigation Folio [M] -->
         <div class="modal-scrim hidden" id="phone-scrim">
           <div class="phone-device">
-            <div class="phone-map-wrap">
-              <canvas id="full-gps-canvas" width="440" height="520"></canvas>
+            <div class="phone-map-col">
+              <div class="atlas-map-ribbon">
+                <span class="atlas-shield">104</span>
+                <span>แตะหรือคลิกบนแผนที่เพื่อปักหมุดนำทาง · ระยะทางรวม 3.4 กม.</span>
+              </div>
+              <div class="phone-map-wrap">
+                <canvas id="full-gps-canvas" width="440" height="520"></canvas>
+              </div>
             </div>
             <div class="phone-side">
-              <div>
-                <div class="phone-app-head">
-                  <span class="phone-app-title">แผนที่นำทาง · ทางหลวง 104</span>
-                  <button class="modal-close-btn" id="phone-close">[M / Esc]</button>
+              <div class="phone-app-head">
+                <div class="atlas-head-copy">
+                  <span class="atlas-kicker">ROAD ATLAS · GPS</span>
+                  <span class="phone-app-title">แผนที่นำทาง · ทางหลวง ๑๐๔</span>
                 </div>
-                <div style="font-size:11.5px; color:rgba(242,236,224,0.65); margin:8px 0 10px;">
-                  แตะสถานที่ด้านล่าง หรือคลิกบนแผนที่เพื่อปักหมุดนำทาง
-                </div>
-                <div class="phone-dest-list" id="phone-dest-list" style="max-height:240px; overflow-y:auto;"></div>
-                <div id="phone-fast-travel" style="margin-top:8px; display:flex; flex-direction:column; gap:5px;"></div>
+                <button class="atlas-close-btn" id="phone-close">ปิด [M]</button>
               </div>
-              <div style="display:flex; flex-direction:column; gap:6px;">
-                <button class="btn-checkout" id="phone-job-btn" style="margin-top:0; padding:8px 10px; font-size:12.5px;">รับงานส่งของ/รับส่งชาวบ้าน (+฿)</button>
-                <button class="btn-checkout" id="phone-contraband-btn" style="margin-top:0; padding:8px 10px; font-size:12px; background:#9a3412;">งานลับ: ขนแป้งสาลีไม่เสียภาษี (+฿2,400 · เสี่ยงด่าน!)</button>
-                <button class="phone-clear-btn" id="phone-fuel-rescue" style="border-color:#e6a23c; color:#f4d37e;">เรียกพี่วินส่งน้ำมัน (+45% · ฿150)</button>
-                <button class="phone-clear-btn" id="phone-clear-pin">ยกเลิกหมุดนำทาง</button>
+
+              <div class="atlas-section-label">จุดหมายปลายทางตามเส้นทาง</div>
+              <div class="phone-dest-list" id="phone-dest-list"></div>
+              <div id="phone-fast-travel" class="atlas-fast-travel"></div>
+
+              <div class="atlas-section-label">งานขนส่ง &amp; บริการฉุกเฉินริมทาง</div>
+              <div class="atlas-action-grid">
+                <button class="atlas-act-card act-legal" id="phone-job-btn">
+                  <span class="atlas-act-tag">งานส่งของ</span>
+                  <span class="atlas-act-title">รับงานส่งของชาวบ้าน</span>
+                  <span class="atlas-act-meta">+฿250–฿600 · ปลอดภัย</span>
+                </button>
+                <button class="atlas-act-card act-secret" id="phone-contraband-btn">
+                  <span class="atlas-act-tag">งานลับ · เสี่ยงด่าน</span>
+                  <span class="atlas-act-title">ขนแป้งสาลีไม่เสียภาษี</span>
+                  <span class="atlas-act-meta">+฿2,400 · ระวังตำรวจ!</span>
+                </button>
+                <button class="atlas-act-card act-rescue" id="phone-fuel-rescue">
+                  <span class="atlas-act-tag">ฉุกเฉิน</span>
+                  <span class="atlas-act-title">เรียกพี่วินส่งน้ำมัน</span>
+                  <span class="atlas-act-meta">เติม +45% · ฿150</span>
+                </button>
+                <button class="atlas-act-card act-clear" id="phone-clear-pin">
+                  <span class="atlas-act-tag">GPS</span>
+                  <span class="atlas-act-title">ยกเลิกหมุดนำทาง</span>
+                  <span class="atlas-act-meta">ล้างเส้นทางปัจจุบัน</span>
+                </button>
               </div>
             </div>
           </div>
@@ -1372,14 +1396,15 @@ export class GameHUD {
       gameStore.getState().showToast('ยกเลิกหมุดนำทางแล้ว');
     });
 
-    // Mount quick Thai destination buttons inside Phone GPS App
-    this.phoneDestListEl.innerHTML = MAP_DESTINATIONS.map(
-      (d) => `
+    // Mount crisp printed-directory Thai destination rows inside Highway 104 Atlas!
+    this.phoneDestListEl.innerHTML = MAP_DESTINATIONS.map((d) => {
+      const kmStr = d.z <= 0 ? 'กม. 0.0' : `กม. ${(d.z / 1000).toFixed(1)}`;
+      return `
       <button class="phone-dest-btn" data-dest="${d.id}">
-        <span><span class="phone-dot" style="background:${d.color}"></span>${d.name}</span>
-        <span style="font-family:var(--font-mono); font-size:11px; opacity:0.7;">นำทาง →</span>
-      </button>`
-    ).join('');
+        <span class="dest-left"><span class="phone-dot" style="background:${d.color}"></span><span class="dest-name">${d.name}</span></span>
+        <span class="dest-km">${kmStr} · ปักหมุด →</span>
+      </button>`;
+    }).join('');
     this.phoneDestListEl.querySelectorAll<HTMLButtonElement>('.phone-dest-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const d = MAP_DESTINATIONS.find((x) => x.id === btn.dataset.dest);
