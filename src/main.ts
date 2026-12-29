@@ -27,6 +27,7 @@ import { NPCManager } from './entities/NPCManager';
 import { VehicleController } from './entities/VehicleController';
 import { PlayerController } from './entities/PlayerController';
 import { ConsumeAnimator3D } from './entities/ConsumeAnimator3D';
+import { GamepadSupport } from './core/GamepadSupport';
 import { applyGirlfriendOutfitColors, GirlfriendCompanion } from './entities/GirlfriendCompanion';
 import { CREW_BANTER_LINES, FriendCompanion } from './entities/FriendCompanions';
 import { PetCompanion } from './entities/PetCompanion';
@@ -116,6 +117,19 @@ window.addEventListener('roadtrip:carnival-sfx', (e: Event) => {
   if (kind === 'pop') audio.playBalloonPop();
   else audio.playDartThunk();
 });
+window.addEventListener('roadtrip:engine-sfx', (e: Event) => {
+  if ((e as CustomEvent<boolean>).detail) audio.playEngineStart();
+});
+window.addEventListener('roadtrip:wrench-sfx', () => {
+  audio.playWrenchClick();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyK' && gameStore.getState().controlMode === 'driving' && gameStore.getState().activeModal === 'none') {
+    gameStore.getState().toggleEngine();
+  }
+});
+const gamepad = new GamepadSupport();
+let randomEventAccum = 0;
 window.addEventListener('roadtrip:home-sofa', () => {
   const withMin =
     girlfriend.state === 'following' ||
@@ -2132,6 +2146,22 @@ function animate(): void {
     vehicle.renderMirrors(gameRenderer.renderer, scene, state.settings.graphics);
   }
   consumeAnim.update(dt);
+  // Poll Bluetooth/USB Gamepad Controller + periodic living-world calls from Bas/May/Min!
+  const gp = gamepad.poll();
+  if (gp.connected) {
+    if (gp.hornPressed) audio.playHornByType(gameStore.getState().hornType);
+    if (gp.lightsPressed) gameStore.setState((st) => ({ headlights: !st.headlights }));
+    if (gp.mapPressed) gameStore.getState().openModal(gameStore.getState().activeModal === 'phone' ? 'none' : 'phone');
+    if (gp.shiftUpPressed) input.triggerKey('KeyE');
+    if (gp.shiftDownPressed) input.triggerKey('KeyQ');
+  }
+  if (state.gameMode === 'playing' && state.activeModal === 'none' && !state.randomEvent) {
+    randomEventAccum += dt;
+    if (randomEventAccum > 140) {
+      randomEventAccum = 0;
+      gameStore.getState().triggerRandomEvent();
+    }
+  }
   gameRenderer.render();
 }
 

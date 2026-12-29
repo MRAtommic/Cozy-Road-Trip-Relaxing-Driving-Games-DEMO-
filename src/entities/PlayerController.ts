@@ -241,21 +241,22 @@ export class PlayerController {
       this.consumePivot.visible = false;
     }
 
-    // 3. First-Person OR Third-Person Camera
+    // 3. First-Person OR Third-Person OR 2nd-Person Front Selfie Camera!
     if (isThirdPerson) {
-      const shoulderOffset = right.clone().multiplyScalar(0.36);
+      const shoulderOffset = state.selfieMode ? new THREE.Vector3(0, 0.08, 0) : right.clone().multiplyScalar(0.36);
       const lookPivot = new THREE.Vector3(
         this.position.x,
-        this.position.y + 1.48,
+        this.position.y + (state.selfieMode ? 1.46 : 1.48),
         this.position.z
       ).add(shoulderOffset);
 
-      const desiredDist = inHouseDeck ? 2.4 : 3.4;
+      const desiredDist = state.selfieMode ? 2.15 : inHouseDeck ? 2.4 : 3.4;
       const cosP = Math.cos(this.pitch);
+      const selfieSign = state.selfieMode ? -1 : 1;
       const backDir = new THREE.Vector3(
-        Math.sin(this.yaw) * cosP,
-        -Math.sin(this.pitch) + 0.18,
-        Math.cos(this.yaw) * cosP
+        Math.sin(this.yaw) * cosP * selfieSign,
+        state.selfieMode ? 0.08 : -Math.sin(this.pitch) + 0.18,
+        Math.cos(this.yaw) * cosP * selfieSign
       ).normalize();
 
       let safeDist = desiredDist;
@@ -528,6 +529,24 @@ export class PlayerController {
           } else if (h.type === 'mookratha_party') {
             input.exitPointerLock();
             state.openModal('mookratha_party');
+          } else if (h.type === 'home_jacuzzi') {
+            window.dispatchEvent(new CustomEvent('roadtrip:home-shower'));
+          } else if (h.type === 'street_food') {
+            if (state.money < 60) {
+              state.showToast('เงินไม่พอซื้อของกินข้างทาง', 'ต้องการ ฿60');
+            } else {
+              gameStore.setState((cur) => ({
+                money: cur.money - 60,
+                hunger: Math.min(100, cur.hunger + 48),
+                mood: Math.min(100, cur.mood + 18),
+              }));
+              window.dispatchEvent(
+                new CustomEvent('roadtrip:consume-3d', {
+                  detail: { kind: h.id.includes('durian') ? 'snack' : h.id.includes('somtum') ? 'rice' : 'noodle', label: h.label, isDrink: false },
+                })
+              );
+              state.showToast(`ซื้อ "${h.label}" (฿60)`, 'กินร้อนๆ ข้างทางสุดฟิน!');
+            }
           } else if (h.type === 'fuel') {
             state.refuelVehicle();
           } else if (h.type === 'job') {

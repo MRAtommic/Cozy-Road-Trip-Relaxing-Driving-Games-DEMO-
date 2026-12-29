@@ -945,7 +945,47 @@ export function buildStarterHome(mats: PBRMaterialSet): StarterHomeResult {
       label: 'ปาร์ตี้หมูกระทะกับแก๊ง',
       sublabel: 'ชวนน้องมิน ไอ้บาส พี่เมย์ ปิ้งหมูชนแก้วสุดมันส์!',
     },
+    {
+      id: 'home_jacuzzi_soak',
+      type: 'home_jacuzzi',
+      position: new THREE.Vector3(11.6, 0.2, -3.8),
+      radius: 2.6,
+      label: 'ลงแช่อ่างจากุซซี่ / สระหน้าบ้าน',
+      sublabel: 'เติมความสะอาด +100% และอารมณ์ดีผ่อนคลายสุดๆ',
+    },
   ];
+
+  // Live 3D Luxury Home Additions (v88: Jacuzzi Pool & Living Room Marine Aquarium!)
+  const jacuzziGroup = new THREE.Group();
+  const jDeck = new THREE.Mesh(
+    new RoundedBoxGeometry(3.4, 0.22, 2.8, 3, 0.06),
+    mats.warmTimber
+  );
+  jDeck.position.set(11.6, 0.11, -3.8);
+  const jWater = new THREE.Mesh(
+    new RoundedBoxGeometry(2.8, 0.14, 2.2, 4, 0.06),
+    new THREE.MeshPhysicalMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.78, roughness: 0.08, clearcoat: 1.0 })
+  );
+  jWater.position.set(11.6, 0.22, -3.8);
+  jacuzziGroup.add(jDeck, jWater);
+  group.add(jacuzziGroup);
+
+  const aquariumGroup = new THREE.Group();
+  const aqStand = new THREE.Mesh(new RoundedBoxGeometry(1.7, 0.85, 0.55, 3, 0.04), mats.warmTimber);
+  aqStand.position.set(17.5, 0.62, -5.55);
+  const aqGlass = new THREE.Mesh(
+    new RoundedBoxGeometry(1.62, 0.78, 0.46, 3, 0.03),
+    new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.62, emissive: 0x0284c7, emissiveIntensity: 0.45, roughness: 0.05, clearcoat: 1.0 })
+  );
+  aqGlass.position.set(17.5, 1.44, -5.55);
+  const fishMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+  for (const fx of [-0.4, 0.0, 0.35]) {
+    const fm = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), fishMat);
+    fm.position.set(17.5 + fx, 1.42 + (fx > 0 ? 0.08 : -0.05), -5.55);
+    aquariumGroup.add(fm);
+  }
+  aquariumGroup.add(aqStand, aqGlass);
+  group.add(aquariumGroup);
 
   const applyHomeUpgrades = (u: HomeUpgrades) => {
     sofaBasicGroup.visible = !u.sofaLounge;
@@ -959,6 +999,8 @@ export function buildStarterHome(mats: PBRMaterialSet): StarterHomeResult {
     bedBasicGroup.visible = !u.doubleBed;
     bedUpgradeGroup.visible = u.doubleBed;
     balconyUpgradeGroup.visible = u.balconyLounge;
+    jacuzziGroup.visible = !!u.jacuzziPool;
+    aquariumGroup.visible = !!u.aquariumTank;
   };
 
   const applyGardenUpgrades = (g: GardenUpgrades) => {
@@ -976,6 +1018,8 @@ export function buildStarterHome(mats: PBRMaterialSet): StarterHomeResult {
     rainShower: false,
     doubleBed: false,
     balconyLounge: false,
+    jacuzziPool: false,
+    aquariumTank: false,
   });
   applyGardenUpgrades({
     mookratha_sala: false,

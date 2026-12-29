@@ -60,6 +60,8 @@ import { GrillCook3DHandle, mountGrillCook3DStage } from './GrillCook3DStage';
 import { LifeActivity3DHandle, LifeCutsceneKind, mountLifeActivity3D } from './LifeActivity3DScene';
 import { CarnivalDart3DHandle, mountCarnivalDart3D } from './CarnivalDart3DStage';
 import { MookrathaParty3DHandle, mountMookrathaParty3D } from './MookrathaParty3DScene';
+import { mountPitStop3D, PitStop3DHandle } from './PitStop3DStage';
+import { mountWeddingCelebration3D, Wedding3DHandle } from './WeddingCelebration3D';
 import { OPENING_STORY_SCENES, StoryPortrait3D, StorySpeakerId } from './StoryPortrait3D';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -246,6 +248,11 @@ export class GameHUD {
   private partyScrim!: HTMLElement;
   private partyBodyEl!: HTMLElement;
   private party3D: MookrathaParty3DHandle | null = null;
+  private pit3D: PitStop3DHandle | null = null;
+  private weddingScrim!: HTMLElement;
+  private weddingBodyEl!: HTMLElement;
+  private wedding3D: Wedding3DHandle | null = null;
+  private randEvEl!: HTMLElement;
   private pitScrim!: HTMLElement;
   private pitBodyEl!: HTMLElement;
   private pitState = { lug: 0, tire: 0, oil: 0 };
@@ -1245,6 +1252,27 @@ export class GameHUD {
           </div>
         </div>
 
+        <!-- Sunset Beach Wedding Ceremony 3D Modal (v88) -->
+        <div class="modal-scrim hidden" id="wedding-scrim">
+          <div class="bag-layout" style="max-width:560px;">
+            <div class="modal-top">
+              <div class="modal-title">งานแต่งริมหาดอ่าวใต้ · ต้น ♥ น้องมิน</div>
+              <button class="modal-close-btn" id="wedding-close">[Esc] ปิด</button>
+            </div>
+            <div id="wedding-body"></div>
+          </div>
+        </div>
+
+        <!-- Non-blocking Random Living-World Incoming Call Card (v88) -->
+        <div id="rand-event-card" class="hidden" style="position:fixed; left:50%; bottom:16px; transform:translateX(-50%); z-index:65; width:min(380px,92vw); background:#f2ece0; color:#1b1e22; border:2px solid #1e563b; border-radius:2px; padding:10px 12px; box-shadow:0 10px 28px rgba(0,0,0,0.45); pointer-events:auto;">
+          <div id="rand-ev-title" style="font-weight:700; font-size:13.5px; color:#1e563b;"></div>
+          <div id="rand-ev-desc" style="font-size:12px; color:#444b52; margin:3px 0 8px;"></div>
+          <div style="display:flex; gap:6px; justify-content:flex-end;">
+            <button class="home-up-btn secondary" id="btn-rand-no">ไว้คราวหน้า</button>
+            <button class="home-up-btn" id="btn-rand-yes">รับสาย &amp; ไปเลย!</button>
+          </div>
+        </div>
+
         <!-- Smartphone OS Apps Hub Modal (v75: Bank / Social Feed / Weather & Ghost Radar) -->
         <div class="modal-scrim hidden" id="social-scrim">
           <div class="bag-layout" style="max-width:680px;">
@@ -1668,6 +1696,10 @@ export class GameHUD {
             <button class="q-btn" id="btn-unstuck-car" style="flex:1;">ดึงรถกลับกลางถนน</button>
             <button class="btn-danger-ghost" id="btn-reset-save" style="flex:1;">รีเซ็ตเซฟเกม</button>
           </div>
+          <div style="display:flex; gap:8px; margin-top:8px;">
+            <button class="home-up-btn secondary" id="btn-export-save" style="flex:1; font-size:11.5px;">สำรองเซฟ (JSON)</button>
+            <button class="home-up-btn secondary" id="btn-import-save" style="flex:1; font-size:11.5px;">กู้คืนเซฟ (JSON)</button>
+          </div>
         </div>
       </div>
     `;
@@ -1744,6 +1776,33 @@ export class GameHUD {
     });
     this.carnivalScrim = document.getElementById('carnival-scrim')!;
     this.carnivalBodyEl = document.getElementById('carnival-body')!;
+    this.weddingScrim = document.getElementById('wedding-scrim')!;
+    this.weddingBodyEl = document.getElementById('wedding-body')!;
+    this.randEvEl = document.getElementById('rand-event-card')!;
+    document.getElementById('wedding-close')?.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+    });
+    document.getElementById('btn-rand-yes')?.addEventListener('click', () => {
+      gameStore.getState().acceptRandomEvent();
+    });
+    document.getElementById('btn-rand-no')?.addEventListener('click', () => {
+      gameStore.getState().dismissRandomEvent();
+    });
+    document.getElementById('btn-export-save')?.addEventListener('click', () => {
+      const json = gameStore.getState().exportSaveJson();
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `roadtrip104-save-${Date.now()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      gameStore.getState().showToast('สำรองเซฟ JSON เรียบร้อย!');
+    });
+    document.getElementById('btn-import-save')?.addEventListener('click', () => {
+      const raw = window.prompt('วางข้อมูล JSON จากไฟล์สำรองเซฟเพื่อกู้คืน:');
+      if (raw) gameStore.getState().importSaveJson(raw);
+    });
     document.getElementById('carnival-close')!.addEventListener('click', () => {
       gameStore.getState().closeModal();
     });
@@ -1784,6 +1843,7 @@ export class GameHUD {
       'fish-scrim',
       'phone-scrim',
       'settings-scrim',
+      'wedding-scrim',
     ].forEach((sid) => {
       const scrim = document.getElementById(sid);
       scrim?.addEventListener('click', (e) => {
@@ -3651,6 +3711,14 @@ export class GameHUD {
     this.pitScrim.classList.toggle('hidden', s.activeModal !== 'pitstop');
     this.carnivalScrim.classList.toggle('hidden', s.activeModal !== 'carnival');
     this.socialScrim.classList.toggle('hidden', s.activeModal !== 'social_os');
+    this.weddingScrim.classList.toggle('hidden', s.activeModal !== 'wedding');
+    if (s.randomEvent && s.activeModal === 'none') {
+      document.getElementById('rand-ev-title')!.textContent = s.randomEvent.title;
+      document.getElementById('rand-ev-desc')!.textContent = s.randomEvent.desc;
+      this.randEvEl.classList.remove('hidden');
+    } else {
+      this.randEvEl.classList.add('hidden');
+    }
 
     // Show sleek bottom driving control strip whenever driving (always shows [Q]/[E] gear buttons on PC!)
     this.radioPillEl.classList.toggle('hidden', !driving || modalOpen);
@@ -3852,6 +3920,26 @@ export class GameHUD {
     if (s.activeModal === 'pitstop' && this.lastModalState !== 'pitstop') {
       this.pitState = { lug: 0, tire: 0, oil: 0 };
       this.renderPitStopModal();
+    } else if (s.activeModal !== 'pitstop' && this.lastModalState === 'pitstop') {
+      this.pit3D?.dispose();
+      this.pit3D = null;
+    }
+    if (s.activeModal === 'wedding' && this.lastModalState !== 'wedding') {
+      this.weddingBodyEl.innerHTML = `
+        <div id="wedding-3d-host" style="width:100%; margin-bottom:10px; border:1px solid rgba(27,30,34,0.28); border-radius:2px; overflow:hidden;"></div>
+        <div class="v75-card" style="text-align:center;">
+          <div class="v75-card-title" style="font-size:16px; color:#c85a32;">ยินดีด้วย! ต้น ♥ น้องมิน</div>
+          <div class="v75-card-sub">ไอ้บาส พี่เมย์ และเพื่อนๆ มาร่วมฉลองริมหาดอ่าวใต้ยามอาทิตย์ตก<br/>ความสัมพันธ์น้องมิน 100/100 · แหวนแต่งงานทองคำสวมเรียบร้อย!</div>
+        </div>
+      `;
+      const wh = document.getElementById('wedding-3d-host');
+      if (wh) {
+        this.wedding3D?.dispose();
+        this.wedding3D = mountWeddingCelebration3D(wh);
+      }
+    } else if (s.activeModal !== 'wedding' && this.lastModalState === 'wedding') {
+      this.wedding3D?.dispose();
+      this.wedding3D = null;
     }
     if (s.activeModal === 'carnival' && (this.lastModalState !== 'carnival' || s.money + '|' + s.lotteryTickets.join(',') + '|' + s.prizePlushies.join(',') !== this.lastSocialSig)) {
       this.renderCarnivalModal(s);
@@ -4659,8 +4747,9 @@ export class GameHUD {
     const allDone = lug >= 4 && tire >= 32 && oil >= 100;
     const s = gameStore.getState();
     this.pitBodyEl.innerHTML = `
-      <div style="font-size:12px; color:#4f5459; margin-bottom:10px;">
-        สภาพรถปัจจุบัน: <b>${Math.round(s.vehicleHealth)}%</b> · ลงมือซ่อมเอง 3 ขั้นตอน จ่ายเพียง <b>฿90</b> (ได้ +80 XP!)
+      <div id="pit-3d-host" style="width:100%; margin-bottom:8px; border:1px solid rgba(27,30,34,0.25); border-radius:2px; overflow:hidden;"></div>
+      <div style="font-size:12px; color:#4f5459; margin-bottom:8px;">
+        สภาพรถปัจจุบัน: <b>${Math.round(s.vehicleHealth)}%</b> · ลงมือซ่อมเอง 3 ขั้นตอน จ่ายเพียง <b>฿90</b> (+80 XP!)
       </div>
       <div class="pit-step ${lug >= 4 ? 'done' : ''}">
         <div style="flex:1;">
@@ -4683,20 +4772,30 @@ export class GameHUD {
         </div>
         <button class="home-up-btn ${oil >= 100 ? 'secondary' : ''}" id="btn-pit-oil" ${oil >= 100 ? 'disabled' : ''}>${oil >= 100 ? 'เสร็จแล้ว' : 'เติมน้ำมัน +25%'}</button>
       </div>
-      <div style="margin-top:12px; display:flex; justify-content:flex-end;">
+      <div style="margin-top:10px; display:flex; justify-content:flex-end;">
         <button class="home-up-btn" id="btn-pit-finish" ${allDone ? '' : 'disabled'}>ปิดฝากระโปรง &amp; ซ่อมเสร็จ 100% (฿90)</button>
       </div>
     `;
+    const ph = document.getElementById('pit-3d-host');
+    if (ph) {
+      this.pit3D?.dispose();
+      this.pit3D = mountPitStop3D(ph);
+      if (lug > 0) this.pit3D.tightenLug(lug);
+    }
     document.getElementById('btn-pit-lug')?.addEventListener('click', () => {
       this.pitState.lug = Math.min(4, this.pitState.lug + 1);
+      window.dispatchEvent(new CustomEvent('roadtrip:wrench-sfx'));
+      this.pit3D?.tightenLug(this.pitState.lug);
       this.renderPitStopModal();
     });
     document.getElementById('btn-pit-tire')?.addEventListener('click', () => {
       this.pitState.tire = Math.min(32, this.pitState.tire + 8);
+      this.pit3D?.pumpTire(this.pitState.tire);
       this.renderPitStopModal();
     });
     document.getElementById('btn-pit-oil')?.addEventListener('click', () => {
       this.pitState.oil = Math.min(100, this.pitState.oil + 25);
+      this.pit3D?.pourOil(this.pitState.oil);
       this.renderPitStopModal();
     });
     document.getElementById('btn-pit-finish')?.addEventListener('click', () => {

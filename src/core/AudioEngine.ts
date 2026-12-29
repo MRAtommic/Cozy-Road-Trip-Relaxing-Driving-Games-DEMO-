@@ -1149,6 +1149,57 @@ export class AudioEngine {
   }
 
   /**
+   * Realistic engine ignition starter crank + rev catch SFX!
+   */
+  public playEngineStart(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(55, now);
+    osc.frequency.linearRampToValueAtTime(92, now + 0.14);
+    osc.frequency.linearRampToValueAtTime(68, now + 0.24);
+    osc.frequency.exponentialRampToValueAtTime(165, now + 0.48);
+    osc.frequency.exponentialRampToValueAtTime(78, now + 0.72);
+    g.gain.setValueAtTime(0.01, now);
+    g.gain.linearRampToValueAtTime(0.16 * this.masterVol, now + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.76);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 520;
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.78);
+  }
+
+  /**
+   * Crisp ratchet wrench click SFX for Pit Stop 3D wheel repair!
+   */
+  public playWrenchClick(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    [0, 0.08].forEach((d) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(820, now + d);
+      osc.frequency.exponentialRampToValueAtTime(340, now + d + 0.035);
+      g.gain.setValueAtTime(0.06 * this.masterVol, now + d);
+      g.gain.exponentialRampToValueAtTime(0.001, now + d + 0.045);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now + d);
+      osc.stop(now + d + 0.05);
+    });
+  }
+
+  /**
    * Happy friendly Thai Soi Dog double bark!
    */
   public playDogBark(): void {

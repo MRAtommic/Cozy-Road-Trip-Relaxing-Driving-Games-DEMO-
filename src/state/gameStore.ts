@@ -31,7 +31,8 @@ export type ActiveModal =
   | 'mookratha_party'
   | 'pitstop'
   | 'carnival'
-  | 'social_os';
+  | 'social_os'
+  | 'wedding';
 
 export interface SocialPost {
   id: number;
@@ -151,7 +152,9 @@ export type HomeUpgradeId =
   | 'smartTv'
   | 'rainShower'
   | 'doubleBed'
-  | 'balconyLounge';
+  | 'balconyLounge'
+  | 'jacuzziPool'
+  | 'aquariumTank';
 
 export type HomeUpgrades = Record<HomeUpgradeId, boolean>;
 
@@ -172,6 +175,8 @@ export const DEFAULT_HOME_UPGRADES: HomeUpgrades = {
   rainShower: false,
   doubleBed: false,
   balconyLounge: false,
+  jacuzziPool: false,
+  aquariumTank: false,
 };
 
 export const HOME_UPGRADE_CATALOG: HomeUpgradeDef[] = [
@@ -228,6 +233,24 @@ export const HOME_UPGRADE_CATALOG: HomeUpgradeDef[] = [
     desc: 'เก้าอี้หวายคู่ โต๊ะจิบกาแฟ ไม้ประดับ และไฟราวชมวิวทางหลวง 104 ยามค่ำ',
     buff: 'เพิ่มบรรยากาศบ้านหรู · ชมวิวเติมอารมณ์ดีทุกเช้า',
     price: 1800,
+  },
+  {
+    id: 'jacuzziPool',
+    floor: 'ชั้น 1',
+    room: 'ลานน้ำพุ & สระ',
+    name: 'อ่างจากุซซี่ / สระว่ายน้ำหน้าบ้าน',
+    desc: 'สระน้ำอุ่นทรงโค้งพร้อมขอบไม้สักและน้ำใสสีเทอร์ควอยซ์แช่คลายเหนื่อย',
+    buff: 'ลงแช่เติมความสะอาด +100% & อารมณ์ดีสุดๆ',
+    price: 3800,
+  },
+  {
+    id: 'aquariumTank',
+    floor: 'ชั้น 1',
+    room: 'ห้องนั่งเล่น',
+    name: 'ตู้ปลาทะเลนีออนพาโนรามา',
+    desc: 'ตู้ปลาทะเลกระจกใสขนาดใหญ่ไฟสีฟ้าเย็นพร้อมปลานีโม่ว่ายวนไปมา',
+    buff: 'เพิ่มบรรยากาศผ่อนคลาย · อารมณ์ดีฟื้นเร็วขึ้น',
+    price: 2200,
   },
 ];
 
@@ -1358,6 +1381,9 @@ export interface GameState {
   hasWeddingRing: boolean;
   veggiesCount: number;
   windowOpen: boolean;
+  engineOn: boolean;
+  selfieMode: boolean;
+  randomEvent: { id: string; title: string; desc: string; reward: number } | null;
   festivalMode: FestivalMode;
   taxiRating: number;
   towMission: TowMissionState | null;
@@ -1502,6 +1528,15 @@ export interface GameState {
   publishSocialPost: (photoId: number) => void;
   setFestivalMode: (f: FestivalMode) => void;
   toggleCarWindow: () => void;
+  toggleEngine: () => void;
+  toggleSelfieMode: () => void;
+  exportSaveJson: () => string;
+  importSaveJson: (raw: string) => boolean;
+  claimBusinessRevenue: () => void;
+  triggerRandomEvent: () => void;
+  acceptRandomEvent: () => void;
+  dismissRandomEvent: () => void;
+  hostBeachWedding: () => void;
   startTowMission: () => void;
   updateTowMission: (x: number, z: number) => void;
   adjustTaxiRating: (delta: number, reason?: string) => void;
@@ -1721,6 +1756,9 @@ export const gameStore = createStore<GameState>((set, get) => ({
   hasWeddingRing: saved.hasWeddingRing ?? false,
   veggiesCount: saved.veggiesCount ?? 0,
   windowOpen: false,
+  engineOn: true,
+  selfieMode: false,
+  randomEvent: null,
   festivalMode: 'normal',
   taxiRating: 5.0,
   towMission: null,
@@ -2598,6 +2636,102 @@ export const gameStore = createStore<GameState>((set, get) => ({
     set((s) => ({ windowOpen: !s.windowOpen }));
     const open = get().windowOpen;
     get().showToast(open ? 'เลื่อนกระจกรถลงรับลมแล้ว [V]' : 'ปิดกระจกรถเรียบร้อย', open ? 'ได้ยินเสียงทะเล/ฝน/ธรรมชาติรอบข้างชัดขึ้น!' : '');
+  },
+  toggleEngine: () => {
+    set((s) => ({ engineOn: !s.engineOn }));
+    const on = get().engineOn;
+    window.dispatchEvent(new CustomEvent('roadtrip:engine-sfx', { detail: on }));
+    get().showToast(on ? 'สตาร์ทเครื่องยนต์แล้ว [K]' : 'ดับเครื่องยนต์ประหยัดน้ำมัน', on ? 'เครื่องเดินเรียบ พร้อมออกเดินทาง!' : 'จอดพักเงียบสงบ');
+  },
+  toggleSelfieMode: () => {
+    set((s) => ({
+      selfieMode: !s.selfieMode,
+      footCameraMode: !s.selfieMode ? 'third' : s.footCameraMode,
+    }));
+    const on = get().selfieMode;
+    get().showToast(on ? 'เปิดโหมด Selfie / 2nd-Person!' : 'ปิดโหมด Selfie', on ? 'ถ่ายคู่รถ แฟน หรือตอนถือกิน-ดื่มได้เลย!' : '');
+  },
+  exportSaveJson: () => {
+    try {
+      const payload = {
+        save: localStorage.getItem(SAVE_KEY),
+        cooler: localStorage.getItem(COOLER_KEY),
+        fridge: localStorage.getItem(FRIDGE_KEY),
+        social: localStorage.getItem(SOCIAL_KEY),
+        exportedAt: new Date().toISOString(),
+      };
+      return JSON.stringify(payload, null, 2);
+    } catch {
+      return '{}';
+    }
+  },
+  importSaveJson: (raw) => {
+    try {
+      const data = JSON.parse(raw);
+      if (data.save) localStorage.setItem(SAVE_KEY, data.save);
+      if (data.cooler) localStorage.setItem(COOLER_KEY, data.cooler);
+      if (data.fridge) localStorage.setItem(FRIDGE_KEY, data.fridge);
+      if (data.social) localStorage.setItem(SOCIAL_KEY, data.social);
+      window.location.reload();
+      return true;
+    } catch {
+      get().showToast('ไฟล์เซฟไม่ถูกต้อง', 'ตรวจสอบว่าคัดลอก JSON มาครบทุกบรรทัด');
+      return false;
+    }
+  },
+  claimBusinessRevenue: () => {
+    const s = get();
+    if (s.ownedBusinesses.length === 0) {
+      s.showToast('ยังไม่มีธุรกิจส่วนตัว', 'ซื้อหุ้นร้านกาแฟ/รีสอร์ท/อู่ก่อนเพื่อเก็บรายได้สด!');
+      return;
+    }
+    const payout = s.ownedBusinesses.reduce((sum, id) => {
+      const def = BUSINESS_CATALOG.find((b) => b.id === id);
+      return sum + (def?.dailyIncome ?? 0);
+    }, 0);
+    const bonus = Math.max(120, Math.round(payout * 0.5));
+    set({ money: s.money + bonus });
+    persistProgress(get());
+    s.showBanner('เก็บเงินลิ้นชักร้านค้า!', `+฿${bonus.toLocaleString()}`, `รายได้สดจากธุรกิจ ${s.ownedBusinesses.length} แห่ง`);
+  },
+  triggerRandomEvent: () => {
+    const pool = [
+      { id: 'bas_tow', title: 'ไอ้บาสโทรมาด่วน!', desc: 'รถกระบะเสียอยู่ตีนดอยผาสน ช่วยขับมารับหน่อยได้ไหมเพื่อน (+฿650)', reward: 650 },
+      { id: 'may_market', title: 'พี่เมย์ชวนเดินงานวัด!', desc: 'ไปปาลูกโป่งหาของอร่อยกินกัน เดี๋ยวพี่เลี้ยงน้ำชา (+฿400)', reward: 400 },
+      { id: 'min_tea', title: 'น้องมินซื้อชาไทยมาฝาก!', desc: 'บอกว่าคิดถึงนะ ขับรถเหนื่อยไหม แวะมารับหน่อยสิ ♥', reward: 220 },
+    ];
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    set({ randomEvent: pick });
+  },
+  acceptRandomEvent: () => {
+    const ev = get().randomEvent;
+    if (!ev) return;
+    set((s) => ({
+      randomEvent: null,
+      money: s.money + ev.reward,
+      mood: Math.min(100, s.mood + 22),
+      relationships: {
+        ...s.relationships,
+        min: Math.min(100, (s.relationships.min ?? 60) + 6),
+        bas: Math.min(100, (s.relationships.bas ?? 55) + 6),
+        may: Math.min(100, (s.relationships.may ?? 50) + 6),
+      },
+    }));
+    persistProgress(get());
+    get().showBanner('ร่วมอีเวนต์สำเร็จ!', `+฿${ev.reward}`, `${ev.title} · ความสัมพันธ์ทุกคนเพิ่ม!`);
+  },
+  dismissRandomEvent: () => set({ randomEvent: null }),
+  hostBeachWedding: () => {
+    const s = get();
+    set({
+      hasWeddingRing: true,
+      mood: 100,
+      relationships: { ...s.relationships, min: 100, bas: Math.min(100, (s.relationships.bas ?? 55) + 20), may: Math.min(100, (s.relationships.may ?? 50) + 20) },
+      activeModal: 'wedding',
+    });
+    get().unlockAchievement('lover');
+    persistProgress(get());
+    get().showBanner('ฉลองงานแต่งริมหาดอ่าวใต้!', 'ต้น ♥ น้องมิน', 'ไอ้บาส พี่เมย์ และเพื่อนๆ มาร่วมยินดีครบแก๊ง!');
   },
   startTowMission: () => {
     const s = get();

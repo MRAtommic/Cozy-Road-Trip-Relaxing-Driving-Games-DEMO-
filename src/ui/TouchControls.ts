@@ -86,10 +86,13 @@ export class TouchControls {
           <button class="t-pill t-menu-btn" id="t-menu" aria-label="เมนู">เมนู ▾</button>
         </div>
         <div class="touch-menu-drawer hidden" id="t-drawer">
+          <button class="t-pill" id="t-engine">สตาร์ท/ดับรถ</button>
+          <button class="t-pill" id="t-selfie">โหมด Selfie</button>
           <button class="t-pill" id="t-social-os">ธนาคาร &amp; โซเชียล</button>
           <button class="t-pill" id="t-carnival">งานวัด &amp; หวย</button>
           <button class="t-pill" id="t-pitstop">ซ่อมรถ Pit Stop</button>
           <button class="t-pill" id="t-mookratha">ปาร์ตี้หมูกระทะ</button>
+          <button class="t-pill" id="t-wedding">งานแต่งริมหาด</button>
           <button class="t-pill" id="t-fridge">ตู้เย็นบ้าน</button>
           <button class="t-pill" id="t-cooler">กระติกน้ำแข็ง</button>
           <button class="t-pill" id="t-life-hub">ชีวิต &amp; ธุรกิจ</button>
@@ -290,6 +293,9 @@ export class TouchControls {
       this.btnMenu.textContent = this.menuOpen ? 'ปิด ▴' : 'เมนู ▾';
     });
 
+    tap('#t-engine', () => gameStore.getState().toggleEngine(), true);
+    tap('#t-selfie', () => gameStore.getState().toggleSelfieMode(), true);
+    tap('#t-wedding', () => gameStore.getState().hostBeachWedding(), true);
     tap('#t-social-os', () => gameStore.getState().openModal('social_os'), true);
     tap('#t-carnival', () => gameStore.getState().openModal('carnival'), true);
     tap('#t-pitstop', () => gameStore.getState().openModal('pitstop'), true);

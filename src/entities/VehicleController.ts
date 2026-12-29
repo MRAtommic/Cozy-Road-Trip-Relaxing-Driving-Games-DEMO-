@@ -1407,6 +1407,12 @@ export class VehicleController {
 
     // 2. Longitudinal Forces (Engine Torque, Aerodynamic Drag, Rolling Resistance, ABS Braking)
     const hasFuel = state.fuel > 0.1;
+    const engineRunning = state.engineOn !== false;
+    if (isDriving && !engineRunning && throttle > 0 && this.fuelToastCooldown <= 0) {
+      this.fuelToastCooldown = 3.0;
+      state.showToast('เครื่องยนต์ดับอยู่!', 'กดปุ่ม [K] หรือปุ่ม "สตาร์ท" เพื่อติดเครื่องยนต์ก่อนออกรถ');
+    }
+    const effThrottle = engineRunning ? throttle : 0;
     this.fuelEmpty = !hasFuel;
     if (this.fuelToastCooldown > 0) this.fuelToastCooldown = Math.max(0, this.fuelToastCooldown - dt);
     if (isDriving && !hasFuel && throttle > 0 && this.fuelToastCooldown <= 0) {
@@ -1444,7 +1450,7 @@ export class VehicleController {
       this.cruiseActive = false;
     }
 
-    if (throttle > 0 && hasFuel) {
+    if (effThrottle > 0 && hasFuel) {
       if (isManual && this.currentGear === -1) {
         // Manual Reverse gear: gas pedal drives backwards!
         longAccel = -8.2;
@@ -2198,8 +2204,9 @@ export class VehicleController {
 
     this.syncLights(state.headlights, isBrakingVisual);
     if (this.brakeGlowMat) {
-      const targetGlow = isBrakingVisual ? 0.72 : state.headlights ? 0.22 : 0;
-      this.brakeGlowMat.opacity = THREE.MathUtils.lerp(this.brakeGlowMat.opacity, targetGlow, Math.min(1, dt * 14));
+      const wetBoost = state.weather === 'rain' || state.weather === 'storm' ? 1.55 : 1.0;
+      const targetGlow = (isBrakingVisual ? 0.72 : state.headlights ? 0.24 : 0) * wetBoost;
+      this.brakeGlowMat.opacity = THREE.MathUtils.lerp(this.brakeGlowMat.opacity, Math.min(0.95, targetGlow), Math.min(1, dt * 14));
     }
 
     // 7. Telemetry, Realistic RPM, Gas Pump & Car Wash Detection & Zone Updates

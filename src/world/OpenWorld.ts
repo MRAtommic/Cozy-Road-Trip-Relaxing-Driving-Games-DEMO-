@@ -54,7 +54,9 @@ export interface WorldHotspot {
     | 'harvest_veggies'
     | 'home_fridge'
     | 'home_laundry'
-    | 'mookratha_party';
+    | 'mookratha_party'
+    | 'home_jacuzzi'
+    | 'street_food';
   position: THREE.Vector3;
   radius: number;
   label: string;
@@ -756,6 +758,38 @@ export function buildOpenWorld(mats: PBRMaterialSet): OpenWorldResult {
     label: 'ปล่อยโคมลอยขอพร (฿50)',
     sublabel: 'ลอยโคมสีทองขึ้นฟ้า · ลุ้นรับพรโชคลาภ +฿120–฿320',
   });
+
+  // 9b. Interactive Thai Roadside Street Food Stalls (v88: Durian, Somtum, Boat Noodles!)
+  const foodStalls: Array<{ id: string; z: number; offsetX: number; label: string; color: number }> = [
+    { id: 'durian_stall', z: 420, offsetX: -11.2, label: 'แผงทุเรียนหมอนทองสุก (฿60)', color: 0xe6b82e },
+    { id: 'somtum_stall', z: 810, offsetX: 11.4, label: 'รถเข็นส้มตำปูปลาร้า (฿60)', color: 0xc85a32 },
+    { id: 'noodle_cart', z: 1320, offsetX: -11.2, label: 'ก๋วยเตี๋ยวเรืออยุธยา (฿60)', color: 0x1e563b },
+  ];
+  for (const st of foodStalls) {
+    const fx = getRoadCenterX(st.z) + st.offsetX;
+    const fy = Math.max(0.05, getTerrainHeight(fx, st.z));
+    const cart = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.92, 0.95), mats.warmTimber);
+    base.position.y = 0.56;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.25, 8), mats.darkSteel);
+    pole.position.y = 1.45;
+    const umb = new THREE.Mesh(
+      new THREE.ConeGeometry(1.45, 0.55, 8),
+      new THREE.MeshStandardMaterial({ color: st.color, roughness: 0.72 })
+    );
+    umb.position.y = 2.6;
+    cart.add(base, pole, umb);
+    cart.position.set(fx, fy, st.z);
+    farGroup.add(cart);
+    hotspots.push({
+      id: st.id,
+      type: 'street_food',
+      position: new THREE.Vector3(fx, fy, st.z),
+      radius: 4.5,
+      label: st.label,
+      sublabel: 'ซื้อแล้วถือขึ้นมากิน 3D ร้อนๆ ได้เลย!',
+    });
+  }
 
   // 9. Beachcombing Seashell & Sea-Glass Hunt Hotspot near Lighthouse Beach (Z = 1690)
   const bcZ = 1690;
