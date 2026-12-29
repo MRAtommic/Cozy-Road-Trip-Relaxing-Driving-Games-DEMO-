@@ -27,6 +27,7 @@ import { NPCManager } from './entities/NPCManager';
 import { VehicleController } from './entities/VehicleController';
 import { PlayerController } from './entities/PlayerController';
 import { GirlfriendCompanion } from './entities/GirlfriendCompanion';
+import { FriendCompanion } from './entities/FriendCompanions';
 import { GameHUD } from './ui/HUD';
 import { TouchControls } from './ui/TouchControls';
 
@@ -157,17 +158,21 @@ const playNongMinVoice = (mp3File: string, lineText: string, force = false, allo
   }
 };
 
-// Cinematic Landmark Check-In Photo Cutscene State (Solo Pose vs. Romantic Couple Photo with Nong Min!)
+// Cinematic Landmark Check-In Photo Cutscene State (Solo, Couple with Nong Min, OR Full Road-Trip Gang!)
 interface LandmarkPhotoCutscene {
   active: boolean;
   timer: number;
   snapped: boolean;
   withGf: boolean;
+  withBas: boolean;
+  withMay: boolean;
   title: string;
   camPos: THREE.Vector3;
   lookAt: THREE.Vector3;
   playerPosePos: THREE.Vector3;
   gfPosePos: THREE.Vector3;
+  basPosePos: THREE.Vector3;
+  mayPosePos: THREE.Vector3;
   faceYaw: number;
 }
 const landmarkPhoto: LandmarkPhotoCutscene = {
@@ -175,11 +180,15 @@ const landmarkPhoto: LandmarkPhotoCutscene = {
   timer: 0,
   snapped: false,
   withGf: false,
+  withBas: false,
+  withMay: false,
   title: '',
   camPos: new THREE.Vector3(),
   lookAt: new THREE.Vector3(),
   playerPosePos: new THREE.Vector3(),
   gfPosePos: new THREE.Vector3(),
+  basPosePos: new THREE.Vector3(),
+  mayPosePos: new THREE.Vector3(),
   faceYaw: 0,
 };
 
@@ -188,10 +197,13 @@ window.addEventListener('roadtrip:landmark-checkin', (ev) => {
   if (!detail || landmarkPhoto.active) return;
 
   const withGf = girlfriend.isAccompanyingOnFoot(player.position);
+  const withBas = friendBas.isAccompanyingOnFoot(player.position);
+  const withMay = friendMay.isAccompanyingOnFoot(player.position);
+  const partyCount = 1 + (withGf ? 1 : 0) + (withBas ? 1 : 0) + (withMay ? 1 : 0);
+
   const pPos = player.position.clone();
   const lmPos = new THREE.Vector3(detail.pos.x, detail.pos.y, detail.pos.z);
 
-  // Place camera ~3.5m toward open side so BOTH character(s) face camera & Landmark towers behind!
   const toLm = new THREE.Vector3(lmPos.x - pPos.x, 0, lmPos.z - pPos.z);
   if (toLm.lengthSq() < 0.25) {
     toLm.set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
@@ -201,25 +213,38 @@ window.addEventListener('roadtrip:landmark-checkin', (ev) => {
   const camDir = toLm.clone().negate();
   const rightVec = new THREE.Vector3(-camDir.z, 0, camDir.x).normalize();
 
-  const groundY = Math.max(0, getTerrainHeight(pPos.x, pPos.z));
-  const playerPose = pPos.clone();
-  playerPose.y = groundY;
-  const gfPose = pPos.clone().addScaledVector(rightVec, 0.66);
-  gfPose.y = Math.max(0, getTerrainHeight(gfPose.x, gfPose.z));
+  const groundAt = (v: THREE.Vector3) => {
+    v.y = Math.max(0, getTerrainHeight(v.x, v.z));
+    return v;
+  };
+  const playerPose = groundAt(pPos.clone());
+  const gfPose = groundAt(pPos.clone().addScaledVector(rightVec, 0.66));
+  const basPose = groundAt(pPos.clone().addScaledVector(rightVec, -0.78));
+  const mayPose = groundAt(pPos.clone().addScaledVector(rightVec, withGf ? 1.38 : 0.76));
 
-  const center = withGf ? playerPose.clone().add(gfPose).multiplyScalar(0.5) : playerPose.clone();
-  const camP = center.clone().addScaledVector(camDir, withGf ? 3.5 : 3.2);
-  camP.y = Math.max(center.y + 1.48, getTerrainHeight(camP.x, camP.z) + 1.35);
+  const center = playerPose.clone();
+  if (withGf) center.add(gfPose);
+  if (withBas) center.add(basPose);
+  if (withMay) center.add(mayPose);
+  center.divideScalar(partyCount);
+
+  const camDist = partyCount >= 3 ? 4.35 : partyCount === 2 ? 3.55 : 3.2;
+  const camP = center.clone().addScaledVector(camDir, camDist);
+  camP.y = Math.max(center.y + 1.52, getTerrainHeight(camP.x, camP.z) + 1.38);
 
   landmarkPhoto.active = true;
   landmarkPhoto.timer = 0;
   landmarkPhoto.snapped = false;
   landmarkPhoto.withGf = withGf;
+  landmarkPhoto.withBas = withBas;
+  landmarkPhoto.withMay = withMay;
   landmarkPhoto.title = detail.title;
   landmarkPhoto.camPos.copy(camP);
   landmarkPhoto.lookAt.set(center.x, center.y + 1.24, center.z);
   landmarkPhoto.playerPosePos.copy(playerPose);
   landmarkPhoto.gfPosePos.copy(gfPose);
+  landmarkPhoto.basPosePos.copy(basPose);
+  landmarkPhoto.mayPosePos.copy(mayPose);
   landmarkPhoto.faceYaw = Math.atan2(camDir.x, camDir.z);
 
   input.exitPointerLock();
@@ -416,6 +441,10 @@ const npcManager = new NPCManager(scene);
 const vehicle = new VehicleController(scene);
 const player = new PlayerController(scene, starterHome.spawnPoint);
 const girlfriend = new GirlfriendCompanion(scene);
+const friendBas = new FriendCompanion(scene, 'bas');
+const friendMay = new FriendCompanion(scene, 'may');
+const allFriends = [friendBas, friendMay];
+let friendBanterTimer = 38.0;
 const camp = new CampSystem(scene);
 
 // Subscribe to live 360° vehicle customization & Thai 3D license plate changes
@@ -671,6 +700,30 @@ const handleExitPoliceDuty = () => {
 
 window.addEventListener('roadtrip:police-duty-start', () => {
   handleStartPoliceDuty();
+});
+
+window.addEventListener('roadtrip:call-friends', () => {
+  const alreadyAllIn = friendBas.isSeatedInCar() && friendMay.isSeatedInCar();
+  if (alreadyAllIn) {
+    gameStore.getState().setDialogue({
+      name: 'ไอ้บาส & พี่เมย์',
+      role: 'นั่งอยู่เบาะหลัง · พร้อมลุย!',
+      speakerId: 'bas',
+      audioUrl: '/audio/story/friend_bas_chat.mp3',
+      text: 'พวกกูนั่งอยู่เบาะหลังครบแล้วเพื่อน! เปิดเพลงแล้วซิ่งขึ้นดอยกันเลย!',
+    });
+    return;
+  }
+  friendBas.callToBoardCar(vehicle.root.position);
+  friendMay.callToBoardCar(vehicle.root.position);
+  gameStore.getState().setDialogue({
+    name: 'ไอ้บาส & พี่เมย์',
+    role: 'กำลังเดินมาขึ้นเบาะหลัง...',
+    speakerId: 'bas',
+    audioUrl: '/audio/story/friend_bas_join.mp3',
+    text: 'เย้! ไปเที่ยวด้วยกันเลยเพื่อน เดี๋ยวไอ้บาสกับพี่เมย์เดินตามขึ้นเบาะหลังรถเลยนะ!',
+  });
+  gameStore.getState().showToast('ชวนไอ้บาส & พี่เมย์ขึ้นรถแล้ว!', 'เพื่อนกำลังเดินมาขึ้นนั่งเบาะหลังรถ');
 });
 
 hud.setGrand2Callbacks(
@@ -1122,6 +1175,31 @@ input.onKeyDown((code) => {
       }
       return;
     }
+    // Check nearby house friends (ไอ้บาส / พี่เมย์) to invite onto the road trip!
+    for (const fr of allFriends) {
+      if (fr.isNearPlayer(player.position)) {
+        if (fr.state === 'idle_home') {
+          fr.inviteToFollow();
+          s.setDialogue({
+            name: fr.spec.name,
+            role: fr.spec.role,
+            speakerId: fr.id,
+            audioUrl: fr.spec.joinAudio,
+            text: fr.spec.joinLine,
+          });
+          s.showToast(`ชวน ${fr.spec.name} ร่วมทริปแล้ว!`, 'เดินไปขึ้นรถ [F] ได้เลย เดี๋ยวเพื่อนเดินตามขึ้นเบาะหลัง');
+        } else {
+          s.setDialogue({
+            name: fr.spec.name,
+            role: 'เดินเที่ยวไปด้วยกัน',
+            speakerId: fr.id,
+            audioUrl: fr.spec.chatAudio,
+            text: fr.spec.chatLine,
+          });
+        }
+        return;
+      }
+    }
     player.triggerInteract();
     return;
   }
@@ -1152,9 +1230,12 @@ input.onKeyDown((code) => {
       s.setDialogue(null);
       input.exitPointerLock();
       const gfComing = girlfriend.onPlayerEnterCar();
+      const basComing = friendBas.onPlayerEnterCar();
+      const mayComing = friendMay.onPlayerEnterCar();
+      const anyCrew = gfComing || basComing || mayComing;
       s.showToast(
         `ขึ้นขับ ${vehName}`,
-        gfComing ? 'น้องมินกำลังเดินอ้อมมาขึ้นนั่งเบาะข้างคนขับ!' : 'ขับขึ้นเหนือผ่านปั๊มน้ำมัน → ภูเขาป่าสน → ชายทะเล'
+        anyCrew ? 'แก๊งเพื่อนและแฟนกำลังเดินตามขึ้นมาขึ้นรถแล้ว!' : 'ขับขึ้นเหนือผ่านปั๊มน้ำมัน → ภูเขาป่าสน → ชายทะเล'
       );
     } else if (s.controlMode === 'driving') {
       if (Math.abs(vehicle.speed) > 2.2) {
@@ -1162,9 +1243,13 @@ input.onKeyDown((code) => {
         return;
       }
       const exitPos = vehicle.getExitPosition();
+      const passDoor = vehicle.getPassengerDoorWorldPos();
       player.setPosition(exitPos, vehicle.root.position);
-      girlfriend.onPlayerExitCar(vehicle.getPassengerDoorWorldPos());
+      girlfriend.onPlayerExitCar(passDoor);
+      friendBas.onPlayerExitCar(exitPos);
+      friendMay.onPlayerExitCar(passDoor);
       vehicle.setGirlfriendSeated(false);
+      vehicle.setFriendsSeated(false, false);
       s.setControlMode('foot');
       input.requestPointerLock();
     }
@@ -1248,11 +1333,17 @@ function animate(): void {
     const inCarWash = state.activeModal === 'carwash';
     const inPhotoStudio = state.activeModal === 'photostudio';
     if (landmarkPhoto.active) {
-      // Cinematic 3-second Solo / Couple Landmark Check-In Photo Moment!
+      // Cinematic 3-second Solo / Couple / Full Gang Landmark Check-In Photo Moment!
       landmarkPhoto.timer += dt;
       player.setPhotoPose(landmarkPhoto.playerPosePos, landmarkPhoto.faceYaw, dt);
       if (landmarkPhoto.withGf) {
         girlfriend.setCouplePhotoPose(landmarkPhoto.gfPosePos, landmarkPhoto.faceYaw, elapsed);
+      }
+      if (landmarkPhoto.withBas) {
+        friendBas.setGroupPhotoPose(landmarkPhoto.basPosePos, landmarkPhoto.faceYaw, elapsed);
+      }
+      if (landmarkPhoto.withMay) {
+        friendMay.setGroupPhotoPose(landmarkPhoto.mayPosePos, landmarkPhoto.faceYaw, elapsed);
       }
       camera.position.lerp(landmarkPhoto.camPos, Math.min(1, dt * 8));
       camera.lookAt(landmarkPhoto.lookAt);
@@ -1265,14 +1356,23 @@ function animate(): void {
         const h = Math.floor(st.timeHours) % 24;
         const m = Math.floor((st.timeHours - Math.floor(st.timeHours)) * 60);
         const tStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-        const caption = landmarkPhoto.withGf
-          ? `ถ่ายรูปคู่กับน้องมิน · ${landmarkPhoto.title}`
-          : `เช็กอินคนเดียว · ${landmarkPhoto.title}`;
+        const hasFriends = landmarkPhoto.withBas || landmarkPhoto.withMay;
+        const caption =
+          landmarkPhoto.withGf && hasFriends
+            ? `ถ่ายรูปยกแก๊งกับแฟนและเพื่อน · ${landmarkPhoto.title}`
+            : hasFriends
+            ? `ถ่ายรูปแก๊งเพื่อน · ${landmarkPhoto.title}`
+            : landmarkPhoto.withGf
+            ? `ถ่ายรูปคู่กับน้องมิน · ${landmarkPhoto.title}`
+            : `เช็กอินคนเดียว · ${landmarkPhoto.title}`;
         st.addPhoto(url, caption, tStr);
         hud.flashCamera();
         hud.showPolaroidPreview(url, `${caption} · ${tStr}`);
-        audio.playChime(landmarkPhoto.withGf ? 880 : 760);
-        if (landmarkPhoto.withGf) {
+        audio.playChime(landmarkPhoto.withGf || hasFriends ? 880 : 760);
+        if (hasFriends) {
+          gameStore.setState((cur) => ({ energy: Math.min(100, cur.energy + 25) }));
+          st.grantBonus(250, `ถ่ายรูปแก๊งเพื่อนที่ "${landmarkPhoto.title}"! (+฿250)`, 'เก็บภาพยกแก๊งลงอัลบั้ม [I] แล้ว · +25% พลังใจ');
+        } else if (landmarkPhoto.withGf) {
           gameStore.setState((cur) => ({ energy: Math.min(100, cur.energy + 15) }));
           st.grantBonus(150, `ถ่ายรูปคู่กับน้องมินที่ "${landmarkPhoto.title}"! (+฿150)`, 'เก็บภาพคู่ลงอัลบั้ม [I] แล้ว · +15% พลังใจ');
           playNongMinVoice(
@@ -1479,14 +1579,15 @@ function animate(): void {
     vehicle.updateGhostVisuals(elapsed, ghostVis.backseatVisible, ghostVis.crawlerProgress, inCockpitNow);
     hud.setGhostChill(ghostManager.activeKind !== 'none');
 
-    // Update Interactive Girlfriend Companion ("น้องมิน") — waves at home, walks behind you & boards passenger seat!
+    // Update Interactive Girlfriend ("น้องมิน") & Friends ("ไอ้บาส", "พี่เมย์")!
     if (!landmarkPhoto.active) {
+      const passDoorPos = vehicle.getPassengerDoorWorldPos();
       girlfriend.update(
         dt,
         elapsed,
         isDriving,
         player.position,
-        vehicle.getPassengerDoorWorldPos(),
+        passDoorPos,
         () => {
           vehicle.setGirlfriendSeated(true);
           audio.playChime(740);
@@ -1500,25 +1601,72 @@ function animate(): void {
           gameStore.getState().showToast('น้องมินขึ้นมานั่งข้างคนขับแล้ว!', 'หันไปมองด้านซ้ายในมุมคนขับได้เลย');
         }
       );
+      for (const fr of allFriends) {
+        fr.update(dt, elapsed, isDriving, player.position, passDoorPos, () => {
+          audio.playChime(700);
+          gameStore.getState().showToast(`${fr.spec.name} ขึ้นนั่งเบาะหลังแล้ว!`, 'หันมองด้านหลังหรือกระจกมองหลังได้เลย');
+        });
+      }
     }
     vehicle.setGirlfriendSeated(girlfriend.isSeatedInCar());
-    // ONLY show "คุยกับแฟน" prompt when she hasn't been invited at home yet, OR when NO landmark/shop/item hotspot is active!
+    vehicle.setFriendsSeated(friendBas.isSeatedInCar(), friendMay.isSeatedInCar());
+
+    // Spontaneous Backseat Friend Banter when Bas or May are riding with you!
+    if (isDriving && liveState.activeModal === 'none' && (friendBas.isSeatedInCar() || friendMay.isSeatedInCar())) {
+      friendBanterTimer -= dt;
+      if (friendBanterTimer <= 0 && gfVoiceCooldown <= 0) {
+        friendBanterTimer = 42 + Math.random() * 18;
+        const seatedList = allFriends.filter((f) => f.isSeatedInCar());
+        const speaker = seatedList[Math.floor(Math.random() * seatedList.length)];
+        if (speaker) {
+          gfVoiceCooldown = 9.0;
+          gameStore.getState().showToast(`${speaker.spec.name}: "${speaker.spec.chatLine}"`, 'เพื่อนกำลังนั่งเบาะหลัง');
+          if (!gameStore.getState().settings.muted) {
+            try {
+              const fa = new Audio(assetUrl(speaker.spec.chatAudio));
+              fa.volume = Math.min(1, gameStore.getState().settings.masterVolume * 0.9);
+              fa.play().catch(() => {});
+            } catch {
+              // ignore
+            }
+          }
+        }
+      }
+    }
+
+    // ONLY show Friend/Girlfriend prompt when NO landmark/shop/item hotspot is active!
     if (
       !landmarkPhoto.active &&
       !isDriving &&
-      girlfriend.isNearPlayer(player.position) &&
       state.activeModal === 'none' &&
       !player.hasNearbyAction() &&
       !gameStore.getState().interactionPrompt
     ) {
-      gameStore.getState().setInteractionPrompt({
-        key: 'E',
-        label: girlfriend.state === 'idle_home' ? 'คุยกับแฟน (น้องมิน) · ชวนออกทริปขึ้นรถ!' : 'คุยกับน้องมิน',
-        sublabel:
-          girlfriend.state === 'idle_home'
-            ? 'ชวนน้องมินเดินตามขึ้นรถมานั่งข้างคนขับ'
-            : 'เดินพาไปเช็กอินแลนด์มาร์คเพื่อถ่ายรูปคู่กันได้เลย',
-      });
+      if (girlfriend.isNearPlayer(player.position)) {
+        gameStore.getState().setInteractionPrompt({
+          key: 'E',
+          label: girlfriend.state === 'idle_home' ? 'คุยกับแฟน (น้องมิน) · ชวนออกทริปขึ้นรถ!' : 'คุยกับน้องมิน',
+          sublabel:
+            girlfriend.state === 'idle_home'
+              ? 'ชวนน้องมินเดินตามขึ้นรถมานั่งข้างคนขับ'
+              : 'เดินพาไปเช็กอินแลนด์มาร์คเพื่อถ่ายรูปคู่กันได้เลย',
+        });
+      } else {
+        const nearFr = allFriends.find((f) => f.isNearPlayer(player.position));
+        if (nearFr) {
+          gameStore.getState().setInteractionPrompt({
+            key: 'E',
+            label:
+              nearFr.state === 'idle_home'
+                ? `ชวน ${nearFr.spec.name} ออกทริปขึ้นรถ!`
+                : `คุยกับ ${nearFr.spec.name}`,
+            sublabel:
+              nearFr.state === 'idle_home'
+                ? 'ชวนเพื่อนเดินตามขึ้นนั่งเบาะหลัง ไปเที่ยวด้วยกัน'
+                : 'เดินพาไปเช็กอินแลนด์มาร์คเพื่อถ่ายรูปยกแก๊งได้เลย',
+          });
+        }
+      }
     }
 
     // Lifelike Girlfriend ("น้องมิน") Real-Time Situational & Spontaneous Thai Voice Reactions!

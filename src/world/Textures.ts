@@ -24,7 +24,8 @@ const managedPBRList: ManagedPBR[] = [];
  * selects Medium or High graphics in Settings [O]!
  */
 export function setTextureQuality(quality: GraphicsQuality): void {
-  const aniso = quality === 'high' ? 4 : quality === 'medium' ? 2 : 1;
+  // High anisotropic filtering (16x / 8x / 4x) keeps highway asphalt, rock cliffs & timber razor-sharp into the distance!
+  const aniso = quality === 'high' ? 16 : quality === 'medium' ? 8 : 4;
   const loadHD = quality === 'high' || quality === 'medium';
 
   for (const item of managedPBRList) {
@@ -45,7 +46,7 @@ export function setTextureQuality(quality: GraphicsQuality): void {
           tex.repeat.set(item.repeatX, item.repeatY);
           tex.anisotropy = aniso;
           item.mat.normalMap = tex;
-          item.mat.normalScale.set(item.normalScale, item.normalScale);
+          item.mat.normalScale.set(item.normalScale * 1.18, item.normalScale * 1.18);
           item.mat.needsUpdate = true;
         },
         undefined,

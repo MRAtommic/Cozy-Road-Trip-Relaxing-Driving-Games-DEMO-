@@ -4,6 +4,7 @@ import { getInteriorPBRSet } from '../graphics/InteriorPBR';
 import { buildThaiGhostMesh } from './ThaiGhostSystem';
 import { displaceRockGeometry } from '../graphics/Noise';
 import { buildGirlfriendRig, GirlfriendRig } from '../entities/GirlfriendCompanion';
+import { buildFriendRig, FriendRig } from '../entities/FriendCompanions';
 
 /**
  * Lightweight, zero-lag procedural 3D vehicles for #4 Adventure Camper Van & #5 Adventure Touring Motorcycle
@@ -540,6 +541,8 @@ export interface CockpitRig {
   rightArmIK: DriverArmIK | null;
   pedals: CockpitPedalRig | null;
   passengerGirlfriend: GirlfriendRig | null;
+  backseatBas: FriendRig | null;
+  backseatMay: FriendRig | null;
   policeKitGroup: THREE.Group | null;
   policeVisorRedMat: THREE.MeshStandardMaterial | null;
   policeVisorBlueMat: THREE.MeshStandardMaterial | null;
@@ -1121,6 +1124,8 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
       rightArmIK: null,
       pedals: null,
       passengerGirlfriend: null,
+      backseatBas: null,
+      backseatMay: null,
       policeKitGroup: null,
       policeVisorRedMat: null,
       policeVisorBlueMat: null,
@@ -1477,6 +1482,15 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
   passengerGirlfriend.root.position.set(0.74, -0.435, -0.04);
   passengerGirlfriend.root.visible = false;
   group.add(passengerGirlfriend.root);
+
+  // Backseat Friends ("ไอ้บาส" behind driver & "พี่เมย์" behind passenger — visible when turning back or in Rearview Mirror!)
+  const backseatBas = buildFriendRig('bas', true);
+  backseatBas.root.position.set(0.04, -0.41, -0.60);
+  backseatBas.root.visible = false;
+  const backseatMay = buildFriendRig('may', true);
+  backseatMay.root.position.set(0.68, -0.41, -0.60);
+  backseatMay.root.visible = false;
+  group.add(backseatBas.root, backseatMay.root);
 
   // =========================================================
   // CUSTOM THAI HIGHWAY POLICE PATROL COCKPIT INTERIOR KIT!
@@ -2262,6 +2276,8 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
     rightArmIK,
     pedals,
     passengerGirlfriend,
+    backseatBas,
+    backseatMay,
     policeKitGroup,
     policeVisorRedMat,
     policeVisorBlueMat,

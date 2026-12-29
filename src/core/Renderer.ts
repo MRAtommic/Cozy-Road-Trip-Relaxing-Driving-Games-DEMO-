@@ -15,11 +15,13 @@ import { ColorPreset, GraphicsQuality } from '../state/gameStore';
 const ColorGradingShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uSaturation: { value: 1.08 },
-    uContrast: { value: 1.06 },
-    uWarmth: { value: 0.03 },
+    uTexelSize: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
+    uSharpness: { value: 0.42 },
+    uSaturation: { value: 1.12 },
+    uContrast: { value: 1.07 },
+    uWarmth: { value: 0.04 },
     uNightAmount: { value: 0.0 },
-    uVignette: { value: 0.22 },
+    uVignette: { value: 0.18 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -30,6 +32,8 @@ const ColorGradingShader = {
   `,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
+    uniform vec2 uTexelSize;
+    uniform float uSharpness;
     uniform float uSaturation;
     uniform float uContrast;
     uniform float uWarmth;
@@ -37,30 +41,48 @@ const ColorGradingShader = {
     uniform float uVignette;
     varying vec2 vUv;
 
+    vec3 safeTex(vec2 uv) {
+      vec3 s = texture2D(tDiffuse, uv).rgb;
+      s.r = (s.r >= 0.0 && s.r < 64.0) ? s.r : 0.0;
+      s.g = (s.g >= 0.0 && s.g < 64.0) ? s.g : 0.0;
+      s.b = (s.b >= 0.0 && s.b < 64.0) ? s.b : 0.0;
+      return clamp(s, vec3(0.0), vec3(4.0));
+    }
+
     void main() {
       vec4 texel = texture2D(tDiffuse, vUv);
-      vec3 c = texel.rgb;
-      // GLSL 1.00-safe NaN/Inf guard (prevents Bloom/ColorGrading spreading black across the entire screen!)
-      c.r = (c.r >= 0.0 && c.r < 64.0) ? c.r : 0.0;
-      c.g = (c.g >= 0.0 && c.g < 64.0) ? c.g : 0.0;
-      c.b = (c.b >= 0.0 && c.b < 64.0) ? c.b : 0.0;
-      c = clamp(c, vec3(0.0), vec3(4.0));
+      vec3 c = safeTex(vUv);
 
-      // Safe GLSL ES pow (never pass 0.0 into pow -> undefined NaN on mobile GPUs!)
+      // 5-Tap Contrast-Adaptive Sharpening (CAS) -> razor-crisp foliage, asphalt grain, cars & horizon!
+      vec3 n = safeTex(vUv + vec2(0.0, uTexelSize.y));
+      vec3 s = safeTex(vUv - vec2(0.0, uTexelSize.y));
+      vec3 e = safeTex(vUv + vec2(uTexelSize.x, 0.0));
+      vec3 w = safeTex(vUv - vec2(uTexelSize.x, 0.0));
+      vec3 avg = (n + s + e + w) * 0.25;
+      vec3 detail = clamp(c - avg, vec3(-0.14), vec3(0.14));
+      c = max(vec3(0.0001), c + detail * uSharpness);
+
+      // Safe GLSL ES Filmic S-Curve micro-contrast + depth lift
       c = pow(max(c, vec3(0.0001)), vec3(uContrast));
-
-      // Saturation adjustment
       float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(vec3(luma), c, uSaturation);
+      float sCurve = luma * luma * (3.0 - 2.0 * clamp(luma, 0.0, 1.0));
+      c = mix(c, c * (sCurve / max(luma, 0.001)), 0.16);
 
-      // Warm golden hour / sunrise-sunset lift OR cool night shadows
-      vec3 warmTint = vec3(1.0 + uWarmth * 1.15, 1.0 + uWarmth * 0.35, 1.0 - uWarmth * 0.95);
-      vec3 nightTint = vec3(0.82, 0.90, 1.12);
-      c *= mix(warmTint, nightTint, uNightAmount * 0.55);
+      // Saturation balance
+      float l2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(l2), c, uSaturation);
 
-      // Soft analog optical vignette
+      // Split-Toning: Warm sunlit amber highlights + deep cool atmospheric shadows!
+      float hiW = smoothstep(0.45, 0.92, l2);
+      float shW = 1.0 - smoothstep(0.05, 0.52, l2);
+      vec3 shadowTint = mix(vec3(0.92, 0.96, 1.05), vec3(0.84, 0.90, 1.12), uNightAmount);
+      vec3 hiTint = vec3(1.0 + uWarmth * 1.25, 1.0 + uWarmth * 0.45, 1.0 - uWarmth * 0.85);
+      c *= mix(vec3(1.0), shadowTint, shW * 0.42);
+      c *= mix(vec3(1.0), hiTint, hiW * 0.75);
+
+      // Subtle natural optical vignette
       vec2 centered = vUv - 0.5;
-      float vig = 1.0 - smoothstep(0.42, 0.92, length(centered)) * uVignette;
+      float vig = 1.0 - smoothstep(0.46, 0.94, length(centered)) * uVignette;
       c *= vig;
 
       gl_FragColor = vec4(clamp(c, vec3(0.0), vec3(1.0)), texel.a);
@@ -121,12 +143,12 @@ export class GameRenderer {
     const composer = new EffectComposer(this.renderer);
     composer.addPass(new RenderPass(this.scene, this.camera));
 
-    // Half-res subtle UnrealBloomPass -> crisp glow ONLY on emissive lamps, sun glints, fireflies & headlights!
+    // Half-res selective UnrealBloomPass -> crisp natural glow ONLY on emissive lamps, sun glints & headlights!
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2))),
-      0.16, // subtle strength (prevents bright morning sky washout!)
-      0.38, // radius
-      0.98  // high threshold so only true emissives & bright speculars bloom
+      0.15,
+      0.42,
+      0.92
     );
     composer.addPass(bloom);
 
@@ -152,13 +174,14 @@ export class GameRenderer {
     const presetWarm = preset === 'warm_film' ? 0.04 : preset === 'cinematic_dusk' ? -0.02 : 0.0;
     const speedVig = Math.max(0, Math.min(1, (speedKmh - 85) / 80)) * 0.14;
 
-    this.gradePass.uniforms.uWarmth.value = presetWarm + golden * 0.06;
+    this.gradePass.uniforms.uWarmth.value = presetWarm + golden * 0.07;
     this.gradePass.uniforms.uNightAmount.value = 1.0 - daylight;
-    this.gradePass.uniforms.uSaturation.value = presetSat + golden * 0.08 - (1 - daylight) * 0.08;
+    this.gradePass.uniforms.uSaturation.value = presetSat + golden * 0.09 - (1 - daylight) * 0.06;
     this.gradePass.uniforms.uContrast.value = presetContrast + (1 - daylight) * 0.04;
-    this.gradePass.uniforms.uVignette.value = 0.16 + speedVig;
-    // Subtle emissive bloom at dusk/night, clean sky during bright daytime!
-    this.bloomPass.strength = 0.10 + golden * 0.08 + (1 - daylight) * 0.24;
+    this.gradePass.uniforms.uVignette.value = 0.14 + speedVig;
+    this.gradePass.uniforms.uSharpness.value = 0.44;
+    // Selective emissive bloom at dusk/night, crisp sunlit specular pop during day!
+    this.bloomPass.strength = 0.13 + golden * 0.10 + (1 - daylight) * 0.28;
   }
 
   public applyQuality(quality: GraphicsQuality, sunLight?: THREE.DirectionalLight): void {
@@ -220,6 +243,13 @@ export class GameRenderer {
       this.bloomPass.resolution.set(
         Math.max(1, Math.floor(width / 2)),
         Math.max(1, Math.floor(height / 2))
+      );
+    }
+    if (this.gradePass) {
+      const pr = this.renderer.getPixelRatio();
+      this.gradePass.uniforms.uTexelSize.value.set(
+        1 / Math.max(1, width * pr),
+        1 / Math.max(1, height * pr)
       );
     }
   }

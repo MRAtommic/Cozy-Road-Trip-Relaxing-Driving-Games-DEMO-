@@ -25,6 +25,7 @@ import { drawInstrumentCluster, getInteriorPBRSet } from '../graphics/InteriorPB
 import { NPCManager } from './NPCManager';
 import { AudioEngine } from '../core/AudioEngine';
 import { buildGirlfriendRig, GirlfriendRig, solveGirlfriendArmIK } from './GirlfriendCompanion';
+import { buildFriendRig, FriendRig } from './FriendCompanions';
 
 const GEAR_SPEED_THRESHOLDS = [0, 7.2, 13.8, 21.5, 30.5, 50.0]; // m/s per gear 1..5
 const GEAR_TORQUE_MULT = [0, 1.55, 1.18, 0.94, 0.76, 0.62];
@@ -137,6 +138,10 @@ export class VehicleController {
   private driverHead!: THREE.Object3D;
   private exteriorGirlfriend!: GirlfriendRig;
   public girlfriendSeated = false;
+  private exteriorBas!: FriendRig;
+  private exteriorMay!: FriendRig;
+  public basSeated = false;
+  public maySeated = false;
   private kissAnimTimer = 0;
   private gfActivity: 'idle' | 'makeup' | 'snack' | 'hair_tuck' = 'idle';
   private gfActivityTimer = 0;
@@ -266,6 +271,11 @@ export class VehicleController {
     this.exteriorGirlfriend = buildGirlfriendRig(true);
     this.exteriorGirlfriend.root.visible = false;
     this.chassisGroup.add(this.exteriorGirlfriend.root);
+    this.exteriorBas = buildFriendRig('bas', true);
+    this.exteriorBas.root.visible = false;
+    this.exteriorMay = buildFriendRig('may', true);
+    this.exteriorMay.root.visible = false;
+    this.chassisGroup.add(this.exteriorBas.root, this.exteriorMay.root);
     this.buildDirtOverlay();
     this.buildGrand2VehicleFX();
 
@@ -978,6 +988,12 @@ export class VehicleController {
       );
       this.exteriorGirlfriend.root.scale.setScalar(spec.isMoto ? 0.92 : 0.98);
     }
+    if (this.exteriorBas && this.exteriorMay) {
+      this.exteriorBas.root.position.set(hx + 0.04, hy - 0.40, hz - 0.68);
+      this.exteriorBas.root.scale.setScalar(0.95);
+      this.exteriorMay.root.position.set(hx + 0.68, hy - 0.40, hz - 0.68);
+      this.exteriorMay.root.scale.setScalar(0.95);
+    }
     if (this.dirtOverlayGroup) {
       this.dirtOverlayGroup.scale.set(spec.isMoto ? 0.42 : 1.0, 1.0, spec.isMoto ? 0.44 : 1.0);
     }
@@ -1078,6 +1094,17 @@ export class VehicleController {
     this.girlfriendSeated = seated;
     if (this.cockpitRig?.passengerGirlfriend) {
       this.cockpitRig.passengerGirlfriend.root.visible = seated;
+    }
+  }
+
+  public setFriendsSeated(bas: boolean, may: boolean): void {
+    this.basSeated = bas;
+    this.maySeated = may;
+    if (this.cockpitRig?.backseatBas) {
+      this.cockpitRig.backseatBas.root.visible = bas;
+    }
+    if (this.cockpitRig?.backseatMay) {
+      this.cockpitRig.backseatMay.root.visible = may;
     }
   }
 
@@ -1643,6 +1670,11 @@ export class VehicleController {
         );
       }
     }
+    if (this.exteriorBas && this.exteriorMay) {
+      const showBack = !showCockpit && !spec.isMoto;
+      this.exteriorBas.root.visible = this.basSeated && showBack;
+      this.exteriorMay.root.visible = this.maySeated && showBack;
+    }
 
     // Visible 3D Mud & Dust Overlay Splatters scaled dynamically by dirtLevel (0..100) — visibly scrubs off live during Car Wash!
     if (this.dirtMat) {
@@ -1789,6 +1821,26 @@ export class VehicleController {
         if (this.cockpitRig.ambientStripMat) {
           const isDark = state.timeHours >= 18.2 || state.timeHours <= 6.0;
           this.cockpitRig.ambientStripMat.opacity = isDark ? 0.65 : 0.0;
+        }
+
+        // Animated Backseat Friends ("ไอ้บาส" & "พี่เมย์") bobbing to road-trip vibes & leaning into turns!
+        if (this.cockpitRig.backseatBas) {
+          this.cockpitRig.backseatBas.root.visible = this.basSeated;
+          if (this.basSeated) {
+            const tNow = performance.now() * 0.001;
+            const sw = THREE.MathUtils.clamp(-lateralG * 0.014, -0.12, 0.12);
+            this.cockpitRig.backseatBas.bodyPivot.rotation.z = THREE.MathUtils.lerp(this.cockpitRig.backseatBas.bodyPivot.rotation.z, sw, Math.min(1, dt * 6));
+            this.cockpitRig.backseatBas.headPivot.rotation.set(Math.sin(tNow * 3.1) * 0.06, Math.sin(tNow * 0.7) * 0.22, sw * 0.4);
+          }
+        }
+        if (this.cockpitRig.backseatMay) {
+          this.cockpitRig.backseatMay.root.visible = this.maySeated;
+          if (this.maySeated) {
+            const tNow = performance.now() * 0.001;
+            const sw = THREE.MathUtils.clamp(-lateralG * 0.014, -0.12, 0.12);
+            this.cockpitRig.backseatMay.bodyPivot.rotation.z = THREE.MathUtils.lerp(this.cockpitRig.backseatMay.bodyPivot.rotation.z, sw, Math.min(1, dt * 6));
+            this.cockpitRig.backseatMay.headPivot.rotation.set(Math.sin(tNow * 2.4 + 1) * 0.04, Math.sin(tNow * 0.65 + 1.2) * 0.24, sw * 0.4);
+          }
         }
 
         // Live Animated Seated Girlfriend Companion in Passenger Seat (smiles & leans in sweetly to KISS when clicked!)

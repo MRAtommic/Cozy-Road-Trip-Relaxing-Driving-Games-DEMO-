@@ -1078,10 +1078,17 @@ export class GameHUD {
                     </button>
                     <button class="atlas-row" id="phone-call-gf">
                       <span class="atlas-row-copy">
-                        <span class="atlas-row-title">เรียกน้องมินขึ้นรถ</span>
+                        <span class="atlas-row-title">เรียกน้องมินขึ้นรถ (แฟนสาว)</span>
                         <span class="atlas-row-sub">มานั่งเบาะข้างคนขับ · แตะที่ตัวแฟนเพื่อจุ๊บได้</span>
                       </span>
                       <span class="atlas-row-tag">ขึ้นรถ</span>
+                    </button>
+                    <button class="atlas-row" id="phone-call-friends">
+                      <span class="atlas-row-copy">
+                        <span class="atlas-row-title">ชวนเพื่อนออกทริป (ไอ้บาส &amp; พี่เมย์)</span>
+                        <span class="atlas-row-sub">รับเพื่อนที่บ้านขึ้นเบาะหลัง ไปเที่ยวถ่ายรูปยกแก๊ง</span>
+                      </span>
+                      <span class="atlas-row-tag">ชวนแก๊ง</span>
                     </button>
                     <button class="atlas-row" id="phone-fuel-rescue">
                       <span class="atlas-row-copy">
@@ -1484,6 +1491,10 @@ export class GameHUD {
     document.getElementById('phone-call-gf')?.addEventListener('click', () => {
       gameStore.getState().closeModal();
       this.onCallGirlfriend?.();
+    });
+    document.getElementById('phone-call-friends')?.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+      window.dispatchEvent(new CustomEvent('roadtrip:call-friends'));
     });
 
     // Mount crisp printed-directory Thai destination rows inside Highway 104 Atlas!

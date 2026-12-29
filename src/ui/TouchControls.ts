@@ -88,6 +88,7 @@ export class TouchControls {
         <div class="touch-menu-drawer hidden" id="t-drawer">
           <button class="t-pill t-pill-police" id="t-police-duty">สมัครตำรวจ 191</button>
           <button class="t-pill t-pill-gf" id="t-call-gf">เรียกแฟนขึ้นรถ</button>
+          <button class="t-pill" id="t-call-friends">ชวนเพื่อนขึ้นรถ</button>
           <button class="t-pill t-pill-gf" id="t-kiss-gf">จุ๊บแฟน</button>
           <button class="t-pill" id="t-weather">สลับสภาพอากาศ</button>
           <button class="t-pill" id="t-tow-car">ลากรถกลับถนน</button>
@@ -282,6 +283,7 @@ export class TouchControls {
 
     tap('#t-police-duty', () => this.onPoliceDuty?.(), true);
     tap('#t-call-gf', () => this.onCallGirlfriend?.(), true);
+    tap('#t-call-friends', () => window.dispatchEvent(new CustomEvent('roadtrip:call-friends')), true);
     tap('#t-kiss-gf', () => this.onKissGirlfriend?.(), true);
     tap('#t-weather', () => {
       const order: Array<'sunny' | 'cloudy' | 'rain' | 'storm' | 'mist' | 'snow'> = [

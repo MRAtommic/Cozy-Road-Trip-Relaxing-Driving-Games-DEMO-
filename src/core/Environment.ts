@@ -58,26 +58,26 @@ export class WorldEnvironment {
     skyUniforms['mieCoefficient'].value = 0.003;
     skyUniforms['mieDirectionalG'].value = 0.78;
 
-    this.sunLight = new THREE.DirectionalLight(0xfff1db, 3.3);
+    this.sunLight = new THREE.DirectionalLight(0xfff1db, 3.65);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(512, 512);
+    this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.camera.near = 1;
-    this.sunLight.shadow.camera.far = 190;
-    const d = 56;
+    this.sunLight.shadow.camera.far = 185;
+    const d = 44;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.04;
+    this.sunLight.shadow.bias = -0.00035;
+    this.sunLight.shadow.normalBias = 0.028;
     scene.add(this.sunLight);
     scene.add(this.sunLight.target);
 
-    this.fillLight = new THREE.DirectionalLight(0x9bc4f0, 0.55);
+    this.fillLight = new THREE.DirectionalLight(0x8bb8ea, 0.42);
     this.fillLight.position.set(-55, 35, -40);
     scene.add(this.fillLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0xb8d8f8, 0x706854, 0.95);
+    this.hemiLight = new THREE.HemisphereLight(0xa8d0f8, 0x4a4236, 0.72);
     scene.add(this.hemiLight);
 
     this.fog = new THREE.FogExp2(0xcde0f0, 0.0009);
@@ -266,7 +266,7 @@ export class WorldEnvironment {
     });
   }
 
-  private activeShadowD = 56;
+  private activeShadowD = 44;
 
   public update(
     timeHours: number,
@@ -275,8 +275,8 @@ export class WorldEnvironment {
     weather: 'sunny' | 'cloudy' | 'rain' | 'storm' | 'mist' | 'snow' = 'sunny',
     lightningFlash = 0
   ): void {
-    // Tight dynamic shadow frustum: crisp close shadows on foot (d=28), wider vista while driving (d=58)!
-    const wantD = isDriving ? 58 : 28;
+    // Tighter dynamic shadow frustum -> 2x sharper, higher-contrast shadows around car, trees & buildings!
+    const wantD = isDriving ? 44 : 24;
     if (Math.abs(this.activeShadowD - wantD) > 2) {
       this.activeShadowD = wantD;
       this.sunLight.shadow.camera.left = -wantD;
@@ -336,10 +336,10 @@ export class WorldEnvironment {
       this.sunLight.color.lerp(new THREE.Color(0xdbeafe), lightningFlash * 0.85);
     }
     this.sunLight.intensity =
-      (daylight > 0.05 ? 1.1 + daylight * 2.4 : 0.38) * weatherDim + lightningFlash * 4.8;
+      (daylight > 0.05 ? 1.35 + daylight * 2.65 : 0.42) * weatherDim + lightningFlash * 4.8;
 
-    this.fillLight.intensity = (0.16 + daylight * 0.56) * (isWetWeather || isSnow ? 1.15 : 1.0) + lightningFlash * 2.2;
-    this.hemiLight.intensity = (0.28 + daylight * 0.72) * (isWetWeather ? 0.82 : isSnow ? 1.08 : 1.0) + lightningFlash * 1.4;
+    this.fillLight.intensity = (0.14 + daylight * 0.36) * (isWetWeather || isSnow ? 1.12 : 1.0) + lightningFlash * 2.2;
+    this.hemiLight.intensity = (0.24 + daylight * 0.52) * (isWetWeather ? 0.86 : isSnow ? 1.08 : 1.0) + lightningFlash * 1.4;
 
     const weatherFogTint =
       weather === 'storm'
@@ -410,9 +410,9 @@ export class WorldEnvironment {
       }
     }
 
-    this.scene.backgroundIntensity = isNight ? 0.15 : isSunset ? 0.88 : 0.92;
-    this.scene.environmentIntensity = isNight ? 0.16 : 0.82;
-    this.renderer.toneMappingExposure = isNight ? 0.86 : isSunset ? 0.96 : 0.96;
+    this.scene.backgroundIntensity = isNight ? 0.16 : isSunset ? 0.92 : 0.96;
+    this.scene.environmentIntensity = isNight ? 0.18 : 0.96;
+    this.renderer.toneMappingExposure = isNight ? 0.88 : isSunset ? 1.02 : 1.01;
 
     // Sync Starfield, Glowing Moon & Drifting Clouds to follow player seamlessly!
     const starOp = isNight && !isWetWeather ? 0.92 : Math.max(0, (0.35 - daylight) * 2.2);
