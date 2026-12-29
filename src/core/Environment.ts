@@ -7,6 +7,7 @@ export class WorldEnvironment {
   public readonly sky: Sky;
   public readonly sunLight: THREE.DirectionalLight;
   public readonly fillLight: THREE.DirectionalLight;
+  public readonly bounceLight: THREE.DirectionalLight;
   public readonly hemiLight: THREE.HemisphereLight;
   public readonly fog: THREE.FogExp2;
 
@@ -58,49 +59,90 @@ export class WorldEnvironment {
     skyUniforms['mieCoefficient'].value = 0.003;
     skyUniforms['mieDirectionalG'].value = 0.78;
 
-    this.sunLight = new THREE.DirectionalLight(0xfff1db, 4.15);
+    this.sunLight = new THREE.DirectionalLight(0xfff1db, 4.35);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 1;
     this.sunLight.shadow.camera.far = 165;
-    const d = 32;
+    const d = 30;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.00022;
-    this.sunLight.shadow.normalBias = 0.018;
-    this.sunLight.shadow.radius = 2.2;
+    this.sunLight.shadow.bias = -0.00018;
+    this.sunLight.shadow.normalBias = 0.014;
+    this.sunLight.shadow.radius = 2.6;
     scene.add(this.sunLight);
     scene.add(this.sunLight.target);
 
-    this.fillLight = new THREE.DirectionalLight(0x7eb5f0, 0.68);
+    // Cool atmospheric sky fill + warm sunlit ground bounce light -> rich 3D depth on cars, cliffs & Thai temples!
+    this.fillLight = new THREE.DirectionalLight(0x88c0ff, 0.78);
     this.fillLight.position.set(-55, 35, -40);
     scene.add(this.fillLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0x9fd0ff, 0x3b382a, 0.64);
+    this.bounceLight = new THREE.DirectionalLight(0xffcf96, 0.48);
+    this.bounceLight.position.set(35, -18, 45);
+    scene.add(this.bounceLight);
+
+    this.hemiLight = new THREE.HemisphereLight(0xa6d6ff, 0x463d2d, 0.72);
     scene.add(this.hemiLight);
+
+    // Instant Procedural Sky-Dome PMREM Environment (Frame-0 glossy clearcoat reflections before 2K HDRI finishes!)
+    const bootEnvScene = new THREE.Scene();
+    const bootSkyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(20, 16, 12),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        vertexShader: `varying vec3 vPos; void main() { vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `varying vec3 vPos; void main() {
+          float h = clamp(normalize(vPos).y * 0.5 + 0.5, 0.0, 1.0);
+          vec3 ground = vec3(0.28, 0.25, 0.20);
+          vec3 horizon = vec3(0.95, 0.88, 0.76);
+          vec3 zenith = vec3(0.36, 0.62, 0.92);
+          vec3 col = h < 0.5 ? mix(ground, horizon, h * 2.0) : mix(horizon, zenith, (h - 0.5) * 2.0);
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+      })
+    );
+    bootEnvScene.add(bootSkyDome);
+    const bootEnvRT = this.pmremGenerator.fromScene(bootEnvScene, 0.04);
+    this.scene.environment = bootEnvRT.texture;
+    this.scene.environmentIntensity = 1.15;
 
     this.fog = new THREE.FogExp2(0xcde0f0, 0.0009);
     this.fog = this.fog;
     scene.fog = this.fog;
 
-    // 1. Twinkling 1,400-Star Night Sky Dome + Warm Glowing Moon (Transforms night camping & driving into magic!)
-    const starCount = 1400;
+    // 1. Twinkling 1,800-Star Multi-Color Night Sky Dome + Milky Way Band + Warm Glowing Moon!
+    const starCount = 1800;
     const starPos = new Float32Array(starCount * 3);
+    const starCol = new Float32Array(starCount * 3);
+    const starPalette = [
+      new THREE.Color(0xfff6dc),
+      new THREE.Color(0xdbeafe),
+      new THREE.Color(0xffdfba),
+      new THREE.Color(0xe0f2fe),
+    ];
     for (let i = 0; i < starCount; i++) {
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(0.08 + Math.random() * 0.92);
+      const inBand = i < 420;
+      const theta = inBand ? (Math.random() - 0.5) * 0.45 + Math.PI * 0.35 : Math.random() * Math.PI * 2;
+      const phi = inBand ? Math.acos(0.18 + Math.random() * 0.78) : Math.acos(0.08 + Math.random() * 0.92);
       const r = 1150;
       starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
       starPos[i * 3 + 1] = r * Math.cos(phi);
       starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+      const sc = starPalette[i % starPalette.length];
+      const br = inBand ? 0.65 + Math.random() * 0.35 : 0.75 + Math.random() * 0.25;
+      starCol[i * 3] = sc.r * br;
+      starCol[i * 3 + 1] = sc.g * br;
+      starCol[i * 3 + 2] = sc.b * br;
     }
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
     const starMat = new THREE.PointsMaterial({
-      color: 0xfff6dc,
-      size: 2.6,
+      vertexColors: true,
+      size: 2.8,
       sizeAttenuation: true,
       transparent: true,
       opacity: 0.0,
@@ -229,15 +271,17 @@ export class WorldEnvironment {
       side: THREE.DoubleSide,
       fog: false,
     });
-    for (let i = 0; i < 18; i++) {
-      const w = 130 + (i % 5) * 45;
-      const cm = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.45), cloudMat);
-      const bx = -580 + ((i * 173) % 1160);
-      const bz = -200 + ((i * 239) % 1400);
-      cm.position.set(bx, 185 + (i % 4) * 28, bz);
+    for (let i = 0; i < 28; i++) {
+      const highLayer = i >= 18;
+      const w = highLayer ? 220 + (i % 4) * 65 : 140 + (i % 5) * 48;
+      const cm = new THREE.Mesh(new THREE.PlaneGeometry(w, w * (highLayer ? 0.30 : 0.46)), cloudMat);
+      const bx = -640 + ((i * 173) % 1280);
+      const bz = -240 + ((i * 239) % 1650);
+      cm.position.set(bx, (highLayer ? 295 : 182) + (i % 4) * 26, bz);
       cm.rotation.x = Math.PI / 2;
+      cm.rotation.z = highLayer ? 0.35 : 0;
       this.cloudGroup.add(cm);
-      this.clouds.push({ mesh: cm, speed: 3.5 + (i % 4) * 1.4, baseX: bx, baseZ: bz });
+      this.clouds.push({ mesh: cm, speed: (highLayer ? 6.2 : 3.4) + (i % 4) * 1.3, baseX: bx, baseZ: bz });
     }
     scene.add(this.cloudGroup);
 
@@ -276,8 +320,8 @@ export class WorldEnvironment {
     weather: 'sunny' | 'cloudy' | 'rain' | 'storm' | 'mist' | 'snow' = 'sunny',
     lightningFlash = 0
   ): void {
-    // Tighter dynamic shadow frustum -> 2x sharper, higher-contrast shadows around car, trees & buildings!
-    const wantD = isDriving ? 44 : 24;
+    // Tighter dynamic shadow frustum -> ultra-sharp, crisp contact shadows around car, trees & Thai buildings!
+    const wantD = isDriving ? 38 : 22;
     if (Math.abs(this.activeShadowD - wantD) > 2) {
       this.activeShadowD = wantD;
       this.sunLight.shadow.camera.left = -wantD;
@@ -339,8 +383,10 @@ export class WorldEnvironment {
     this.sunLight.intensity =
       (daylight > 0.05 ? 1.55 + daylight * 3.1 : 0.48) * weatherDim + lightningFlash * 4.8;
 
-    this.fillLight.intensity = (0.20 + daylight * 0.48) * (isWetWeather || isSnow ? 1.15 : 1.0) + lightningFlash * 2.2;
-    this.hemiLight.intensity = (0.22 + daylight * 0.48) * (isWetWeather ? 0.88 : isSnow ? 1.08 : 1.0) + lightningFlash * 1.4;
+    this.fillLight.intensity = (0.24 + daylight * 0.56) * (isWetWeather || isSnow ? 1.15 : 1.0) + lightningFlash * 2.2;
+    this.bounceLight.intensity = (0.14 + daylight * 0.36 + golden * 0.28) * weatherDim;
+    this.bounceLight.color.setHex(golden > 0.35 ? 0xffb36b : daylight < 0.2 ? 0x3b5998 : 0xffe4b8);
+    this.hemiLight.intensity = (0.26 + daylight * 0.52) * (isWetWeather ? 0.88 : isSnow ? 1.08 : 1.0) + lightningFlash * 1.4;
 
     const weatherFogTint =
       weather === 'storm'
@@ -411,9 +457,9 @@ export class WorldEnvironment {
       }
     }
 
-    this.scene.backgroundIntensity = isNight ? 0.16 : isSunset ? 0.94 : 0.98;
-    this.scene.environmentIntensity = isNight ? 0.22 : 1.12;
-    this.renderer.toneMappingExposure = isNight ? 0.92 : isSunset ? 1.08 : 1.07;
+    this.scene.backgroundIntensity = isNight ? 0.18 : isSunset ? 0.96 : 1.0;
+    this.scene.environmentIntensity = isNight ? 0.28 : isSunset ? 1.32 : 1.26;
+    this.renderer.toneMappingExposure = isNight ? 0.96 : isSunset ? 1.12 : 1.09;
 
     // Sync Starfield, Glowing Moon & Drifting Clouds to follow player seamlessly!
     const starOp = isNight && !isWetWeather ? 0.92 : Math.max(0, (0.35 - daylight) * 2.2);

@@ -841,10 +841,12 @@ export class VehicleController {
         if (obj.name.startsWith('Glass_')) {
           obj.material = new THREE.MeshPhysicalMaterial({
             color: 0x16242f,
-            roughness: 0.05,
-            metalness: 0.2,
+            roughness: 0.04,
+            metalness: 0.18,
             clearcoat: 1.0,
-            clearcoatRoughness: 0.03,
+            clearcoatRoughness: 0.02,
+            reflectivity: 0.98,
+            envMapIntensity: 1.95,
             transparent: true,
             opacity: 0.56,
           });
@@ -919,8 +921,10 @@ export class VehicleController {
     const isPolicePickup = vehicleId === 'police_pickup';
     const paintColor = new THREE.Color(isPolicePickup ? '#6e1423' : custom.paintHex);
     const rimColor = new THREE.Color(isPolicePickup ? '#d4dce4' : custom.rimHex);
-    const metalness = isPolicePickup ? 0.55 : custom.finish === 'metallic' ? 0.65 : custom.finish === 'gloss' ? 0.18 : 0.05;
-    const roughness = isPolicePickup ? 0.20 : custom.finish === 'matte' ? 0.82 : custom.finish === 'gloss' ? 0.14 : 0.28;
+    const metalness = isPolicePickup ? 0.62 : custom.finish === 'metallic' ? 0.72 : custom.finish === 'gloss' ? 0.24 : 0.06;
+    const roughness = isPolicePickup ? 0.18 : custom.finish === 'matte' ? 0.78 : custom.finish === 'gloss' ? 0.12 : 0.24;
+    const clearcoat = !isPolicePickup && custom.finish === 'matte' ? 0.10 : 1.0;
+    const clearcoatRoughness = !isPolicePickup && custom.finish === 'matte' ? 0.65 : 0.055;
 
     // Suspension Lift Kit height offset (skipped on motorcycle)
     this.chassisGroup.position.y = custom.liftKit && !this.activeSpec.isMoto ? 0.14 : 0;
@@ -928,9 +932,10 @@ export class VehicleController {
     if (this.activeModel) {
       this.activeModel.traverse((obj) => {
         if (!(obj instanceof THREE.Mesh)) return;
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (const m of mats) {
-          if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+        const origMats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        let upgraded = false;
+        const nextMats = origMats.map((m) => {
+          if (!(m instanceof THREE.MeshStandardMaterial)) return m;
           const mName = m.name || '';
           const oName = obj.name || '';
           if (
@@ -943,15 +948,45 @@ export class VehicleController {
             oName.startsWith('Door_')
           ) {
             if (!oName.includes('Glass') && !oName.includes('Light') && !oName.includes('Trim') && !oName.includes('CargoSlot')) {
-              m.color.copy(paintColor);
-              m.metalness = metalness;
-              m.roughness = roughness;
-              m.needsUpdate = true;
+              // Upgrade standard car paint to Showroom Multi-Layer Clearcoat MeshPhysicalMaterial!
+              if (m instanceof THREE.MeshPhysicalMaterial) {
+                m.color.copy(paintColor);
+                m.metalness = metalness;
+                m.roughness = roughness;
+                m.clearcoat = clearcoat;
+                m.clearcoatRoughness = clearcoatRoughness;
+                m.envMapIntensity = 1.78;
+                m.needsUpdate = true;
+                return m;
+              }
+              upgraded = true;
+              const phys = new THREE.MeshPhysicalMaterial({
+                name: m.name || 'CarPaint_Clearcoat',
+                color: paintColor.clone(),
+                map: m.map,
+                normalMap: m.normalMap,
+                roughnessMap: m.roughnessMap,
+                metalness,
+                roughness,
+                clearcoat,
+                clearcoatRoughness,
+                reflectivity: 0.96,
+                ior: 1.52,
+                envMapIntensity: 1.78,
+              });
+              return phys;
             }
           } else if (mName.includes('Rim') || oName.endsWith('_Rim') || oName.includes('Spoke')) {
             m.color.copy(rimColor);
+            m.metalness = Math.max(m.metalness, 0.90);
+            m.roughness = Math.min(m.roughness, 0.18);
+            m.envMapIntensity = 1.72;
             m.needsUpdate = true;
           }
+          return m;
+        });
+        if (upgraded) {
+          obj.material = Array.isArray(obj.material) ? nextMats : nextMats[0];
         }
       });
     }

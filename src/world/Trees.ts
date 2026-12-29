@@ -1,38 +1,121 @@
 import * as THREE from 'three';
+import { GLOBAL_VISUAL_UNIFORMS } from './Textures';
+
+function makeBarkTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#4e3b29';
+  ctx.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 64; i++) {
+    const x = (i * 19) % 128;
+    const w = 2 + (i % 4);
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(30,20,12,0.55)' : 'rgba(110,86,62,0.38)';
+    ctx.fillRect(x, 0, w, 256);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
 
 /**
- * Painterly Procedural Foliage Card Texture (Alpha-Cutout Organic Leaf Cluster!)
+ * High-Detail 256px Painterly Procedural Foliage Card Texture (Alpha-Cutout Organic Leaf Cluster!)
  * Replaces rigid geometric cones/spheres with soft sunlit Ghibli/Firewatch tropical Thai canopies at 60 FPS!
  */
 function makeFoliageCardTexture(baseRgb: string, hiRgb: string, darkRgb: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext('2d')!;
-  ctx.clearRect(0, 0, 128, 128);
+  ctx.clearRect(0, 0, 256, 256);
 
-  // Layered organic leaf dabs (dark underside -> lush mid -> sunlit top tips)
+  // Layered organic individual leaf blades (deep underside -> rich mid -> sunlit backlit leaf tips!)
   const drawCluster = (count: number, rMin: number, rMax: number, yBias: number, color: string) => {
     ctx.fillStyle = color;
     for (let i = 0; i < count; i++) {
-      const ang = (i / count) * Math.PI * 2 + (i * 1.37);
-      const dist = 12 + ((i * 29) % 36);
-      const x = 64 + Math.cos(ang) * dist;
-      const y = 64 + yBias + Math.sin(ang) * dist * 0.86;
-      const r = rMin + ((i * 17) % (rMax - rMin));
+      const ang = (i / count) * Math.PI * 2 + i * 1.37;
+      const dist = 20 + ((i * 57) % 78);
+      const x = 128 + Math.cos(ang) * dist;
+      const y = 128 + yBias + Math.sin(ang) * dist * 0.86;
+      const r = rMin + ((i * 29) % (rMax - rMin));
       ctx.beginPath();
-      ctx.ellipse(x, y, r * 1.15, r * 0.85, ang, 0, Math.PI * 2);
+      ctx.ellipse(x, y, r * 1.25, r * 0.78, ang, 0, Math.PI * 2);
       ctx.fill();
     }
   };
 
-  drawCluster(18, 12, 22, 8, darkRgb);
-  drawCluster(22, 11, 20, 0, baseRgb);
-  drawCluster(16, 8, 15, -10, hiRgb);
+  drawCluster(30, 18, 34, 16, darkRgb);
+  drawCluster(38, 16, 30, 0, baseRgb);
+  drawCluster(28, 12, 22, -18, hiRgb);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
+}
+
+/**
+ * Injects GPU Real-Time Tropical Wind Sway + Golden Sunlit Leaf Subsurface Scattering (SSS)!
+ */
+function applyFoliageWindAndSSS(mat: THREE.MeshStandardMaterial, sssTintHex: number): void {
+  const sssColor = new THREE.Color(sssTintHex);
+  mat.customProgramCacheKey = () => `foliage-wind-sss-${sssTintHex}`;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = GLOBAL_VISUAL_UNIFORMS.uTime;
+    shader.uniforms.uWindStrength = GLOBAL_VISUAL_UNIFORMS.uWindStrength;
+    shader.uniforms.uSunDir = GLOBAL_VISUAL_UNIFORMS.uSunDir;
+    shader.uniforms.uSssColor = { value: sssColor };
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uTime;
+        uniform float uWindStrength;
+        varying vec3 vLeafWorldPos;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vec3 instOffset = vec3(0.0);
+        #ifdef USE_INSTANCING
+          instOffset = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+        #endif
+        float leafFlex = clamp((position.y + 2.2) * 0.28, 0.0, 1.4);
+        float phase = instOffset.x * 0.17 + instOffset.z * 0.13;
+        float swayX = sin(uTime * 1.65 + phase + position.y * 0.7) * 0.14 * uWindStrength * leafFlex;
+        float swayZ = cos(uTime * 1.28 + phase * 1.3 + position.x * 0.6) * 0.09 * uWindStrength * leafFlex;
+        transformed.x += swayX;
+        transformed.z += swayZ;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vec4 _leafWp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          _leafWp = instanceMatrix * _leafWp;
+        #endif
+        vLeafWorldPos = (modelMatrix * _leafWp).xyz;`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 uSunDir;
+        uniform vec3 uSssColor;
+        varying vec3 vLeafWorldPos;`
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `// Backlit Golden-Green Sun Subsurface Translucency through tropical leaves!
+        vec3 leafView = normalize(cameraPosition - vLeafWorldPos);
+        float backLit = pow(max(dot(leafView, -normalize(uSunDir)), 0.0001), 3.2);
+        float sunUp = smoothstep(0.02, 0.25, uSunDir.y);
+        gl_FragColor.rgb += uSssColor * backLit * sunUp * 0.34;
+        #include <dithering_fragment>`
+      );
+  };
 }
 
 function createCrossedCanopyGeo(radius: number): THREE.BufferGeometry {
@@ -98,29 +181,35 @@ export function buildInstancedTrees(
 ): THREE.Group {
   const group = new THREE.Group();
 
-  const barkMat = new THREE.MeshStandardMaterial({ color: 0x4f3b28, roughness: 0.94 });
-  const highlandTex = makeFoliageCardTexture('#2f5a32', '#528044', '#1d3b22');
-  const shadeTex = makeFoliageCardTexture('#3e6d36', '#6da14c', '#264723');
-  const goldenShowerTex = makeFoliageCardTexture('#e6b82e', '#ffe066', '#b88218');
+  const barkMat = new THREE.MeshStandardMaterial({
+    map: makeBarkTexture(),
+    roughness: 0.94,
+  });
+  const highlandTex = makeFoliageCardTexture('#2f5a32', '#5b8d47', '#1c3a20');
+  const shadeTex = makeFoliageCardTexture('#3e6d36', '#76ab4e', '#244521');
+  const goldenShowerTex = makeFoliageCardTexture('#e6b82e', '#ffe473', '#b88218');
 
   const highlandMat = new THREE.MeshStandardMaterial({
     map: highlandTex,
     alphaTest: 0.42,
     side: THREE.DoubleSide,
-    roughness: 0.86,
+    roughness: 0.84,
   });
   const shadeMat = new THREE.MeshStandardMaterial({
     map: shadeTex,
     alphaTest: 0.42,
     side: THREE.DoubleSide,
-    roughness: 0.84,
+    roughness: 0.82,
   });
   const goldenMat = new THREE.MeshStandardMaterial({
     map: goldenShowerTex,
     alphaTest: 0.42,
     side: THREE.DoubleSide,
-    roughness: 0.78,
+    roughness: 0.76,
   });
+  applyFoliageWindAndSSS(highlandMat, 0x7cb844);
+  applyFoliageWindAndSSS(shadeMat, 0x94cc4f);
+  applyFoliageWindAndSSS(goldenMat, 0xffd24c);
 
   const clusterGeo = createCrossedCanopyGeo(2.35);
   const dummy = new THREE.Object3D();

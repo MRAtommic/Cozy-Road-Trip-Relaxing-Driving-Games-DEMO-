@@ -6,7 +6,7 @@ import { InputManager } from './core/InputManager';
 import { AudioEngine } from './core/AudioEngine';
 import { assetUrl } from './core/assets';
 import { gameStore, OUTFIT_CATALOG, VEHICLE_CATALOG, VehicleId } from './state/gameStore';
-import { createPBRMaterials, setTextureQuality } from './world/Textures';
+import { createPBRMaterials, setTextureQuality, updateGlobalVisualUniforms } from './world/Textures';
 import { buildStarterHome } from './world/StarterHome';
 import { buildCityZone } from './world/CityZone';
 import { buildOpenWorld } from './world/OpenWorld';
@@ -1486,11 +1486,19 @@ function animate(): void {
   if (vehicle.updateHazardBlink(dt) && state.controlMode === 'driving') {
     audio.playHazardTick();
   }
+  const isRainNow = state.weather === 'rain' || state.weather === 'storm';
+  const windForce =
+    state.weather === 'storm' ? 2.45 : state.weather === 'rain' ? 1.55 : state.weather === 'cloudy' ? 1.2 : 0.92;
+  updateGlobalVisualUniforms(dt, elapsed, isRainNow, windForce, environment.sunPos);
+
   gameRenderer.updateColorGrading(
     environment.golden,
     environment.daylight,
     state.settings.colorPreset,
-    state.speedKmh
+    state.speedKmh,
+    environment.sunPos,
+    state.weather,
+    elapsed
   );
 
   if (state.gameMode === 'title') {

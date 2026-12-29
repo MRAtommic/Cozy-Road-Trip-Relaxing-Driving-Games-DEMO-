@@ -13,14 +13,18 @@ export function createVolumetricConeMaterial(colorHex: number, baseOpacity = 0.2
     uniforms: {
       uColor: { value: new THREE.Color(colorHex) },
       uOpacity: { value: baseOpacity },
+      uTime: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
       varying vec3 vNormalView;
       varying vec3 vViewPos;
+      varying vec3 vWorldPos;
       void main() {
         vUv = uv;
-        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vec4 mvPos = viewMatrix * wp;
         vViewPos = -mvPos.xyz;
         vNormalView = normalize(normalMatrix * normal);
         gl_Position = projectionMatrix * mvPos;
@@ -29,17 +33,22 @@ export function createVolumetricConeMaterial(colorHex: number, baseOpacity = 0.2
     fragmentShader: /* glsl */ `
       uniform vec3 uColor;
       uniform float uOpacity;
+      uniform float uTime;
       varying vec2 vUv;
       varying vec3 vNormalView;
       varying vec3 vViewPos;
+      varying vec3 vWorldPos;
       void main() {
         // Axial fade from bright apex (vUv.y = 1) to soft zero tail (vUv.y = 0)
-        float axial = smoothstep(0.0, 0.72, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
+        float axial = smoothstep(0.0, 0.72, vUv.y) * smoothstep(1.0, 0.86, vUv.y);
         // Edge softness using view-normal grazing fade (no hard cone silhouette!)
         vec3 V = normalize(vViewPos + vec3(0.0, 0.0, 0.0001));
         vec3 N = normalize(vNormalView + vec3(0.0, 0.0, 0.0001));
         float edge = pow(max(abs(dot(N, V)), 0.0001), 1.65);
-        float alpha = axial * edge * uOpacity;
+        // Subtle animated drifting atmospheric dust-mote shimmer inside sun shafts!
+        float shimmer = 0.86 + 0.14 * sin(vWorldPos.y * 0.45 - uTime * 1.1 + vUv.x * 12.56)
+                             * cos(vWorldPos.x * 0.25 + uTime * 0.7);
+        float alpha = axial * edge * uOpacity * shimmer;
         gl_FragColor = vec4(uColor * alpha, alpha);
       }
     `,
@@ -82,9 +91,12 @@ export function buildVolumetricEffects(
   addSunShaft(templePos, 2.2, 10.5, 42, 0.13);
   addSunShaft(templePos.clone().add(new THREE.Vector3(-4.5, 0, 5)), 1.4, 7.0, 36, 0.09);
 
-  // Mountain Pine Forest morning sunbeams over the Overlook deck
-  addSunShaft(mountainPos, 2.8, 13.0, 48, 0.11);
-  addSunShaft(mountainPos.clone().add(new THREE.Vector3(6, 0, -14)), 2.2, 10.0, 44, 0.09);
+  // Mountain Pine Forest morning sunbeams over the Overlook deck + expanded highway landmarks!
+  addSunShaft(mountainPos, 2.8, 13.0, 48, 0.13);
+  addSunShaft(mountainPos.clone().add(new THREE.Vector3(6, 0, -14)), 2.2, 10.0, 44, 0.11);
+  addSunShaft(new THREE.Vector3(mountainPos.x - 14, mountainPos.y - 2, 815), 2.6, 12.0, 46, 0.11);
+  addSunShaft(new THREE.Vector3(24, 14, 3550), 3.2, 15.0, 52, 0.12);
+  addSunShaft(new THREE.Vector3(18, 18, 4600), 3.0, 14.0, 50, 0.11);
 
   // Low Drifting Mountain Valley Mist Banks (Zone 3 — ethereal morning/dusk haze!)
   const mistCanvas = document.createElement('canvas');
@@ -139,13 +151,15 @@ export function buildVolumetricEffects(
       s.rotation.x = tiltX;
     }
     for (const m of rayMats) {
-      m.uniforms.uOpacity.value = 0.11 * shaftStrength;
+      m.uniforms.uTime.value = elapsed;
+      m.uniforms.uOpacity.value = 0.13 * shaftStrength;
       m.uniforms.uColor.value.setRGB(
         1.0,
         0.84 - golden * 0.12,
         0.58 - golden * 0.18
       );
     }
+    beamMat.uniforms.uTime.value = elapsed;
     // Mountain mist glows softest during early morning & golden hour!
     mistMat.opacity = 0.12 + golden * 0.36;
     mistBanks.forEach((b, i) => {

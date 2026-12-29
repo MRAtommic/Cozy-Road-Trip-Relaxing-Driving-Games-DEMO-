@@ -7,21 +7,27 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ColorPreset, GraphicsQuality } from '../state/gameStore';
 
 /**
- * Custom Time-of-Day Color Grading ShaderPass:
- * - Warm sunlit filmic contrast during golden hour & day
- * - Cool atmospheric indigo shadows & warm amber highlights at night
- * - Subtle edge vignette & gentle saturation balance (zero neon AI slop!)
+ * Next-Gen Cinematic Optical Post-Processing & Color Grading Shader (v95):
+ * - Edge-protected 5-tap Contrast-Adaptive Sharpening (CAS)
+ * - Subtle high-speed peripheral lens chromatic aberration (> 92 km/h)
+ * - Real-time Screen-Space Anamorphic Sun Flare & Atmospheric Solar Scatter
+ * - AgX-inspired creamy highlight roll-off + rich split-tone shadow depth
+ * - Ultra-fine anti-banding micro film grain (zero 8-bit sky banding!)
  */
 const ColorGradingShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTexelSize: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
-    uSharpness: { value: 0.42 },
-    uSaturation: { value: 1.12 },
-    uContrast: { value: 1.07 },
-    uWarmth: { value: 0.04 },
+    uSharpness: { value: 0.56 },
+    uSaturation: { value: 1.14 },
+    uContrast: { value: 1.06 },
+    uWarmth: { value: 0.045 },
     uNightAmount: { value: 0.0 },
-    uVignette: { value: 0.18 },
+    uVignette: { value: 0.16 },
+    uSunScreenPos: { value: new THREE.Vector2(0.5, 0.72) },
+    uSunVis: { value: 0.0 },
+    uSpeedFX: { value: 0.0 },
+    uTime: { value: 0.0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -39,51 +45,101 @@ const ColorGradingShader = {
     uniform float uWarmth;
     uniform float uNightAmount;
     uniform float uVignette;
+    uniform vec2 uSunScreenPos;
+    uniform float uSunVis;
+    uniform float uSpeedFX;
+    uniform float uTime;
     varying vec2 vUv;
 
     vec3 safeTex(vec2 uv) {
-      vec3 s = texture2D(tDiffuse, uv).rgb;
+      vec3 s = texture2D(tDiffuse, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
       s.r = (s.r >= 0.0 && s.r < 64.0) ? s.r : 0.0;
       s.g = (s.g >= 0.0 && s.g < 64.0) ? s.g : 0.0;
       s.b = (s.b >= 0.0 && s.b < 64.0) ? s.b : 0.0;
       return clamp(s, vec3(0.0), vec3(4.0));
     }
 
+    float hashGrain(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+
     void main() {
       vec4 texel = texture2D(tDiffuse, vUv);
-      vec3 c = safeTex(vUv);
+      vec2 centered = vUv - 0.5;
+      float edgeDist = length(centered);
 
-      // 5-Tap Contrast-Adaptive Sharpening (CAS) -> razor-crisp foliage, asphalt grain, cars & horizon!
+      // Subtle high-speed peripheral optical chromatic dispersion (strictly outer edges, center stays razor-clean!)
+      vec3 c = safeTex(vUv);
+      if (uSpeedFX > 0.01) {
+        float ca = smoothstep(0.28, 0.72, edgeDist) * uSpeedFX * 0.0032;
+        vec2 caOff = normalize(centered + vec2(0.0001)) * ca;
+        c.r = safeTex(vUv + caOff).r;
+        c.b = safeTex(vUv - caOff).b;
+      }
+
+      // 5-Tap Edge-Protected Contrast-Adaptive Sharpening (CAS) -> ultra-crisp asphalt, leaves, signs & chrome!
       vec3 n = safeTex(vUv + vec2(0.0, uTexelSize.y));
       vec3 s = safeTex(vUv - vec2(0.0, uTexelSize.y));
       vec3 e = safeTex(vUv + vec2(uTexelSize.x, 0.0));
       vec3 w = safeTex(vUv - vec2(uTexelSize.x, 0.0));
+      vec3 mn = min(c, min(min(n, s), min(e, w)));
+      vec3 mx = max(c, max(max(n, s), max(e, w)));
       vec3 avg = (n + s + e + w) * 0.25;
-      vec3 detail = clamp(c - avg, vec3(-0.22), vec3(0.22));
-      c = max(vec3(0.0001), c + detail * uSharpness);
+      float localContrast = max(max(mx.r - mn.r, mx.g - mn.g), mx.b - mn.b);
+      float casWeight = uSharpness * (1.0 - smoothstep(0.25, 0.72, localContrast) * 0.55);
+      vec3 detail = clamp(c - avg, vec3(-0.18), vec3(0.18));
+      c = max(vec3(0.0001), c + detail * casWeight);
 
-      // Safe GLSL ES Filmic S-Curve micro-contrast + depth lift
+      // Screen-Space Anamorphic Sun Flare & Golden Atmospheric Scatter when driving into sun!
+      if (uSunVis > 0.01) {
+        vec2 aspectFix = vec2(1.0 / max(uTexelSize.x, 0.0001) * uTexelSize.y, 1.0);
+        vec2 dSun = (vUv - uSunScreenPos) * vec2(min(aspectFix.x, 2.2), 1.0);
+        float distSun = length(dSun);
+        // Soft atmospheric sun bloom halo
+        float halo = exp(-distSun * 3.1) * 0.24 + exp(-distSun * 9.5) * 0.16;
+        // Delicate horizontal anamorphic lens streak
+        float anamorphic = exp(-abs(vUv.y - uSunScreenPos.y) * 34.0) * exp(-abs(vUv.x - uSunScreenPos.x) * 3.6) * 0.16;
+        // Subtle opposing optical lens ghost ring
+        vec2 ghostPos = vec2(1.0) - uSunScreenPos;
+        float dGhost = length((vUv - mix(uSunScreenPos, ghostPos, 0.68)) * vec2(min(aspectFix.x, 2.2), 1.0));
+        float ghost = smoothstep(0.11, 0.04, abs(dGhost - 0.07)) * 0.055;
+        vec3 sunTint = mix(vec3(1.0, 0.88, 0.66), vec3(1.0, 0.62, 0.32), clamp(uWarmth * 6.5, 0.0, 1.0));
+        c += sunTint * (halo + anamorphic) * uSunVis;
+        c += vec3(0.68, 0.86, 1.0) * ghost * uSunVis;
+      }
+
+      // AgX-Inspired Creamy Highlight Roll-Off + Deep Filmic S-Curve Contrast
       c = pow(max(c, vec3(0.0001)), vec3(uContrast));
       float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
       float sCurve = luma * luma * (3.0 - 2.0 * clamp(luma, 0.0, 1.0));
-      c = mix(c, c * (sCurve / max(luma, 0.001)), 0.24);
+      c = mix(c, c * (sCurve / max(luma, 0.001)), 0.26);
+      // Creamy highlight desaturation near peak luminance (stops clipped neon highlights!)
+      float hiDesat = smoothstep(0.76, 1.15, luma) * 0.24;
+      c = mix(c, vec3(luma), hiDesat);
 
-      // Saturation balance
+      // Vibrance-aware saturation (boosts muted greens/teals naturally without oversaturating red/yellow!)
       float l2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(vec3(l2), c, uSaturation);
+      float maxC = max(c.r, max(c.g, c.b));
+      float minC = min(c.r, min(c.g, c.b));
+      float satCur = maxC - minC;
+      float vibSat = mix(uSaturation + 0.08, uSaturation, clamp(satCur * 1.4, 0.0, 1.0));
+      c = mix(vec3(l2), c, vibSat);
 
-      // Split-Toning: Warm sunlit amber highlights + deep cool atmospheric shadows!
-      float hiW = smoothstep(0.45, 0.92, l2);
-      float shW = 1.0 - smoothstep(0.05, 0.52, l2);
-      vec3 shadowTint = mix(vec3(0.92, 0.96, 1.05), vec3(0.84, 0.90, 1.12), uNightAmount);
-      vec3 hiTint = vec3(1.0 + uWarmth * 1.25, 1.0 + uWarmth * 0.45, 1.0 - uWarmth * 0.85);
-      c *= mix(vec3(1.0), shadowTint, shW * 0.42);
-      c *= mix(vec3(1.0), hiTint, hiW * 0.75);
+      // Cinematic Split-Toning: Warm sunlit amber highlights + rich cool atmospheric shadows
+      float hiW = smoothstep(0.44, 0.92, l2);
+      float shW = 1.0 - smoothstep(0.04, 0.50, l2);
+      vec3 shadowTint = mix(vec3(0.91, 0.96, 1.06), vec3(0.82, 0.89, 1.14), uNightAmount);
+      vec3 hiTint = vec3(1.0 + uWarmth * 1.35, 1.0 + uWarmth * 0.48, 1.0 - uWarmth * 0.90);
+      c *= mix(vec3(1.0), shadowTint, shW * 0.46);
+      c *= mix(vec3(1.0), hiTint, hiW * 0.80);
 
-      // Subtle natural optical vignette
-      vec2 centered = vUv - 0.5;
-      float vig = 1.0 - smoothstep(0.46, 0.94, length(centered)) * uVignette;
+      // Natural optical lens vignette
+      float vig = 1.0 - smoothstep(0.46, 0.94, edgeDist) * uVignette;
       c *= vig;
+
+      // Ultra-fine organic anti-banding micro-grain
+      float grain = (hashGrain(vUv * 960.0 + vec2(fract(uTime * 17.3), fract(uTime * 29.1))) - 0.5) * 0.014;
+      c += vec3(grain);
 
       gl_FragColor = vec4(clamp(c, vec3(0.0), vec3(1.0)), texel.a);
     }
@@ -100,6 +156,8 @@ export class GameRenderer {
   private postEnabled = false;
   private contextLost = false;
   private shadowFrameCounter = 0;
+  private readonly sunProjTmp = new THREE.Vector3();
+  private readonly camFwdTmp = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
     this.scene = scene;
@@ -114,9 +172,8 @@ export class GameRenderer {
 
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    // Manual shadow throttle cuts shadow-map GPU load by 66%!
     this.renderer.shadowMap.autoUpdate = false;
 
     canvas.addEventListener('webglcontextlost', (e) => {
@@ -143,12 +200,12 @@ export class GameRenderer {
     const composer = new EffectComposer(this.renderer);
     composer.addPass(new RenderPass(this.scene, this.camera));
 
-    // Half-res selective UnrealBloomPass -> crisp natural glow ONLY on emissive lamps, sun glints & headlights!
+    // Half-res selective UnrealBloomPass -> luminous natural glow on headlights, streetlamps, neon & ocean sun glints!
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2))),
-      0.15,
-      0.42,
-      0.92
+      0.18,
+      0.52,
+      0.86
     );
     composer.addPass(bloom);
 
@@ -166,22 +223,46 @@ export class GameRenderer {
     golden: number,
     daylight: number,
     preset: ColorPreset = 'warm_film',
-    speedKmh = 0
+    speedKmh = 0,
+    sunDir?: THREE.Vector3,
+    weather: 'sunny' | 'cloudy' | 'rain' | 'storm' | 'mist' | 'snow' = 'sunny',
+    elapsed = 0
   ): void {
     if (!this.gradePass || !this.bloomPass) return;
-    const presetSat = preset === 'warm_film' ? 1.08 : preset === 'cinematic_dusk' ? 0.96 : 1.0;
-    const presetContrast = preset === 'cinematic_dusk' ? 1.06 : preset === 'warm_film' ? 1.02 : 1.0;
-    const presetWarm = preset === 'warm_film' ? 0.04 : preset === 'cinematic_dusk' ? -0.02 : 0.0;
-    const speedVig = Math.max(0, Math.min(1, (speedKmh - 85) / 80)) * 0.14;
+    const presetSat = preset === 'warm_film' ? 1.12 : preset === 'cinematic_dusk' ? 0.98 : 1.03;
+    const presetContrast = preset === 'cinematic_dusk' ? 1.08 : preset === 'warm_film' ? 1.04 : 1.01;
+    const presetWarm = preset === 'warm_film' ? 0.045 : preset === 'cinematic_dusk' ? -0.015 : 0.0;
+    const speedFactor = Math.max(0, Math.min(1, (speedKmh - 88) / 72));
 
-    this.gradePass.uniforms.uWarmth.value = presetWarm + golden * 0.08;
+    this.gradePass.uniforms.uWarmth.value = presetWarm + golden * 0.09;
     this.gradePass.uniforms.uNightAmount.value = 1.0 - daylight;
-    this.gradePass.uniforms.uSaturation.value = presetSat + golden * 0.10 - (1 - daylight) * 0.04;
+    this.gradePass.uniforms.uSaturation.value = presetSat + golden * 0.12 - (1 - daylight) * 0.03;
     this.gradePass.uniforms.uContrast.value = presetContrast + 0.03 + (1 - daylight) * 0.04;
-    this.gradePass.uniforms.uVignette.value = 0.16 + speedVig;
-    this.gradePass.uniforms.uSharpness.value = 0.64;
-    // Selective emissive bloom at dusk/night, crisp sunlit specular pop during day!
-    this.bloomPass.strength = 0.14 + golden * 0.12 + (1 - daylight) * 0.28;
+    this.gradePass.uniforms.uVignette.value = 0.16 + speedFactor * 0.14;
+    this.gradePass.uniforms.uSharpness.value = 0.58;
+    this.gradePass.uniforms.uSpeedFX.value = speedFactor;
+    this.gradePass.uniforms.uTime.value = elapsed;
+
+    // Project 3D sun direction into screen-space UV for cinematic anamorphic lens flare!
+    let sunVis = 0;
+    if (sunDir && sunDir.y > 0.01 && weather !== 'rain' && weather !== 'storm') {
+      this.camera.getWorldDirection(this.camFwdTmp);
+      const facing = this.camFwdTmp.dot(sunDir);
+      if (facing > 0.25) {
+        this.sunProjTmp.copy(this.camera.position).addScaledVector(sunDir, 500);
+        this.sunProjTmp.project(this.camera);
+        const sx = this.sunProjTmp.x * 0.5 + 0.5;
+        const sy = this.sunProjTmp.y * 0.5 + 0.5;
+        this.gradePass.uniforms.uSunScreenPos.value.set(sx, sy);
+        const weatherAtten = weather === 'cloudy' ? 0.28 : weather === 'mist' ? 0.45 : weather === 'snow' ? 0.35 : 1.0;
+        const edgeFade = 1.0 - THREE.MathUtils.smoothstep(Math.hypot(sx - 0.5, sy - 0.5), 0.45, 0.95);
+        sunVis = THREE.MathUtils.clamp((facing - 0.25) / 0.55, 0, 1) * edgeFade * weatherAtten * (0.48 + golden * 0.62) * daylight;
+      }
+    }
+    this.gradePass.uniforms.uSunVis.value = sunVis;
+
+    // Selective emissive bloom: glowing headlights/lanterns at dusk/night, crisp golden highlights during sunset!
+    this.bloomPass.strength = 0.16 + golden * 0.16 + (1 - daylight) * 0.32;
   }
 
   public applyQuality(quality: GraphicsQuality, sunLight?: THREE.DirectionalLight): void {
@@ -195,11 +276,11 @@ export class GameRenderer {
       this.renderer.setPixelRatio(Math.min(dpr, 1.0));
       this.renderer.shadowMap.enabled = false;
       if (sunLight) sunLight.castShadow = false;
-      this.camera.far = 360;
+      this.camera.far = 380;
     } else if (quality === 'medium') {
       // On mobile GPUs, use crisp direct ACESFilmic forward render (zero EffectComposer FBO blackout!)
       this.postEnabled = !isMobile;
-      this.renderer.setPixelRatio(Math.min(dpr, isMobile ? 1.5 : 1.35));
+      this.renderer.setPixelRatio(Math.min(dpr, isMobile ? 1.55 : 1.45));
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       if (sunLight) {
@@ -208,22 +289,21 @@ export class GameRenderer {
         sunLight.shadow.map?.dispose();
         sunLight.shadow.map = null;
       }
-      this.camera.far = 580;
+      this.camera.far = 620;
     } else {
-      // High tier: sharp 2.0x DPR + 4096px razor-crisp PC shadows (1024 mobile) + full PBR normal/roughness maps!
-      // Skips multi-pass float EffectComposer FBOs on mobile so screen NEVER turns black while driving!
+      // High tier: sharp 2.0x DPR + 4096px razor-crisp PC shadows (1536 mobile) + full PBR normal/roughness maps!
       this.postEnabled = !isMobile;
       this.renderer.setPixelRatio(Math.min(dpr, 2.0));
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       if (sunLight) {
         sunLight.castShadow = true;
-        const sSize = isMobile ? 1024 : 4096;
+        const sSize = isMobile ? 1536 : 4096;
         sunLight.shadow.mapSize.set(sSize, sSize);
         sunLight.shadow.map?.dispose();
         sunLight.shadow.map = null;
       }
-      this.camera.far = 880;
+      this.camera.far = 960;
     }
     this.camera.updateProjectionMatrix();
     if (this.postEnabled) {
@@ -272,6 +352,6 @@ export class GameRenderer {
 
   public captureSnapshotDataUrl(): string {
     this.render();
-    return this.renderer.domElement.toDataURL('image/jpeg', 0.78);
+    return this.renderer.domElement.toDataURL('image/jpeg', 0.84);
   }
 }

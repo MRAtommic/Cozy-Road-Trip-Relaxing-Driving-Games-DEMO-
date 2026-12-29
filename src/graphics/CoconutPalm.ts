@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLOBAL_VISUAL_UNIFORMS } from '../world/Textures';
 
 export interface PalmPlacement {
   x: number;
@@ -279,15 +280,47 @@ export function buildInstancedCoconutPalms(
   if (windUniform) {
     frondMat.onBeforeCompile = (shader) => {
       shader.uniforms.uWindTime = windUniform;
-      shader.vertexShader = `uniform float uWindTime;\n` + shader.vertexShader;
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-         float tipFlex = clamp(position.z * 0.25, 0.0, 1.2);
-         float wave = sin(uWindTime * 1.7 + position.z * 0.65) * 0.16 * tipFlex;
-         transformed.y += wave;
-         transformed.x += cos(uWindTime * 1.3 + position.z * 0.5) * 0.09 * tipFlex;`
-      );
+      shader.uniforms.uWindStrength = GLOBAL_VISUAL_UNIFORMS.uWindStrength;
+      shader.uniforms.uSunDir = GLOBAL_VISUAL_UNIFORMS.uSunDir;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uWindTime;
+          uniform float uWindStrength;
+          varying vec3 vPalmWorldPos;`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           float tipFlex = clamp(position.z * 0.25, 0.0, 1.25);
+           float wave = sin(uWindTime * 1.7 + position.z * 0.65) * 0.18 * tipFlex * uWindStrength;
+           transformed.y += wave;
+           transformed.x += cos(uWindTime * 1.3 + position.z * 0.5) * 0.11 * tipFlex * uWindStrength;`
+        )
+        .replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+          vec4 _palmWp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            _palmWp = instanceMatrix * _palmWp;
+          #endif
+          vPalmWorldPos = (modelMatrix * _palmWp).xyz;`
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform vec3 uSunDir;
+          varying vec3 vPalmWorldPos;`
+        )
+        .replace(
+          '#include <dithering_fragment>',
+          `vec3 palmV = normalize(cameraPosition - vPalmWorldPos);
+          float palmSss = pow(max(dot(palmV, -normalize(uSunDir)), 0.0001), 3.0);
+          gl_FragColor.rgb += vec3(0.45, 0.68, 0.18) * palmSss * smoothstep(0.02, 0.24, uSunDir.y) * 0.36;
+          #include <dithering_fragment>`
+        );
     };
   }
 

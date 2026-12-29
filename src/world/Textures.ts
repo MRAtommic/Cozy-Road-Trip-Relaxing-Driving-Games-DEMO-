@@ -4,6 +4,97 @@ import { GraphicsQuality } from '../state/gameStore';
 
 const loader = new THREE.TextureLoader();
 
+/**
+ * Shared Real-Time GPU Environment Uniforms driving wet-road puddle mirror reflections,
+ * rain-soaked cliffs, wind-swaying tropical foliage & golden backlit leaf translucency!
+ */
+export const GLOBAL_VISUAL_UNIFORMS = {
+  uWetness: { value: 0.0 },
+  uTime: { value: 0.0 },
+  uWindStrength: { value: 1.0 },
+  uSunDir: { value: new THREE.Vector3(0.4, 0.7, -0.5).normalize() },
+};
+
+export function updateGlobalVisualUniforms(
+  dt: number,
+  elapsed: number,
+  isRaining: boolean,
+  windStrength: number,
+  sunDir: THREE.Vector3
+): void {
+  const targetWet = isRaining ? 1.0 : 0.0;
+  const speed = isRaining ? 0.55 : 0.09; // wets smoothly in rain, stays gleaming wet ~15s after rain stops!
+  GLOBAL_VISUAL_UNIFORMS.uWetness.value +=
+    (targetWet - GLOBAL_VISUAL_UNIFORMS.uWetness.value) * Math.min(1, dt * speed);
+  GLOBAL_VISUAL_UNIFORMS.uTime.value = elapsed;
+  GLOBAL_VISUAL_UNIFORMS.uWindStrength.value = windStrength;
+  GLOBAL_VISUAL_UNIFORMS.uSunDir.value.copy(sunDir).normalize();
+}
+
+/**
+ * Injects photorealistic World-Space Wet Asphalt, Tire-Wear Tracks, Mirror Rain Puddles
+ * & Animated Raindrop Concentric Ripple Glints onto any highway/concrete MeshStandardMaterial!
+ */
+export function applyWetPuddleShader(mat: THREE.MeshStandardMaterial, puddleScale = 1.0): void {
+  mat.customProgramCacheKey = () => `wet-puddle-${puddleScale}`;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWetness = GLOBAL_VISUAL_UNIFORMS.uWetness;
+    shader.uniforms.uTime = GLOBAL_VISUAL_UNIFORMS.uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vWetWorldPos;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vWetWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uWetness;
+        uniform float uTime;
+        varying vec3 vWetWorldPos;
+        float wetPuddleField(vec2 p) {
+          float n1 = sin(p.x * 0.24 + sin(p.y * 0.13) * 1.4) * cos(p.y * 0.17 + cos(p.x * 0.21));
+          float n2 = sin(p.x * 0.62 - p.y * 0.41) * 0.5 + cos(p.x * 0.37 + p.y * 0.55) * 0.5;
+          return clamp((n1 * 0.6 + n2 * 0.4) * 0.5 + 0.5, 0.0, 1.0);
+        }`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        // Macro organic asphalt wear variation + subtle polished wheel-track patina
+        float macroVar = 0.92 + 0.14 * sin(vWetWorldPos.z * 0.09 + sin(vWetWorldPos.x * 0.25));
+        float puddleF = wetPuddleField(vWetWorldPos.xz * ${puddleScale.toFixed(2)});
+        float puddleMask = smoothstep(0.46, 0.72, puddleF) * uWetness;
+        // Porous wet stone darkens richly when soaked with rain!
+        diffuseColor.rgb *= macroVar * mix(1.0, 0.52, uWetness * 0.72 + puddleMask * 0.28);
+        // Subtle animated raindrop ripple highlights inside gleaming puddles
+        if (puddleMask > 0.05) {
+          vec2 cell = fract(vWetWorldPos.xz * 1.35) - 0.5;
+          float rDist = length(cell);
+          float phase = fract(uTime * 1.65 + sin(dot(floor(vWetWorldPos.xz * 1.35), vec2(12.9, 78.2))) * 43.0);
+          float ring = smoothstep(0.055, 0.0, abs(rDist - phase * 0.42)) * (1.0 - phase) * puddleMask;
+          diffuseColor.rgb += vec3(0.24, 0.28, 0.34) * ring;
+        }`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        if (uWetness > 0.005) {
+          float pFieldR = wetPuddleField(vWetWorldPos.xz * ${puddleScale.toFixed(2)});
+          float pMaskR = smoothstep(0.46, 0.72, pFieldR);
+          float dampRough = mix(roughnessFactor, 0.28, uWetness * 0.85);
+          roughnessFactor = mix(dampRough, 0.055, pMaskR * uWetness);
+        }`
+      );
+  };
+}
+
 const isMobileDevice =
   typeof window !== 'undefined' &&
   (window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)').matches);
@@ -210,23 +301,29 @@ export interface PBRMaterialSet {
 }
 
 export function createPBRMaterials(): PBRMaterialSet {
+  const asphaltRoad = makePBR('asphalt', 2, 48, {
+    color: 0xc2c6cc,
+    fallbackHex: 0x52565c,
+    noiseAmt: 18,
+    pattern: 'asphalt',
+    roughness: 0.90,
+    metalness: 0.05,
+    normalScale: 1.15,
+  });
+  applyWetPuddleShader(asphaltRoad, 1.0);
+
+  const concrete = makePBR('concrete', 4, 4, {
+    color: 0xe6e2d8,
+    fallbackHex: 0xc4bfb2,
+    noiseAmt: 14,
+    roughness: 0.92,
+    normalScale: 0.95,
+  });
+  applyWetPuddleShader(concrete, 0.85);
+
   return {
-    asphaltRoad: makePBR('asphalt', 2, 48, {
-      color: 0xc2c6cc,
-      fallbackHex: 0x52565c,
-      noiseAmt: 16,
-      pattern: 'asphalt',
-      roughness: 0.92,
-      metalness: 0.04,
-      normalScale: 1.0,
-    }),
-    concrete: makePBR('concrete', 4, 4, {
-      color: 0xe6e2d8,
-      fallbackHex: 0xc4bfb2,
-      noiseAmt: 14,
-      roughness: 0.94,
-      normalScale: 0.85,
-    }),
+    asphaltRoad,
+    concrete,
     grass: makePBR('grass', 38, 38, {
       color: 0xa6be82,
       fallbackHex: 0x628043,

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PBRMaterialSet } from './Textures';
+import { applyWetPuddleShader, GLOBAL_VISUAL_UNIFORMS, PBRMaterialSet } from './Textures';
 import { spawnModel } from './ModelLibrary';
 import { buildInstancedTrees } from './Trees';
 import { buildThaiTempleComplex, buildTraditionalThaiHouse } from './ThaiLandmarks';
@@ -156,6 +156,7 @@ function buildCurvedHighwayRibbon(mats: PBRMaterialSet): THREE.Group {
     roadMat.map.repeat.set(1, 1);
     roadMat.map.needsUpdate = true;
   }
+  applyWetPuddleShader(roadMat, 1.0);
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
   roadMesh.receiveShadow = true;
   g.add(roadMesh);
@@ -330,9 +331,10 @@ function buildSculptedTerrain(): THREE.Mesh {
     metalness: 0.0,
   });
 
-  // Inject True Multi-Layer Slope-Aware Tri-Planar Cliff Strata & Grass Blending into MeshStandardMaterial!
+  // Inject True Multi-Layer Slope-Aware Tri-Planar Cliff Strata, Macro Meadow Variation & Wet Rain Sheen!
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uRockTex = { value: rockTex };
+    shader.uniforms.uWetness = GLOBAL_VISUAL_UNIFORMS.uWetness;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -351,12 +353,17 @@ function buildSculptedTerrain(): THREE.Mesh {
         '#include <common>',
         `#include <common>
         uniform sampler2D uRockTex;
+        uniform float uWetness;
         varying vec3 vTerrainWorldPos;
         varying vec3 vTerrainWorldNorm;`
       )
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
+        // Macro organic meadow/soil patch variation -> eliminates visible texture tiling across 5.6 km!
+        float macroGrass = 0.88 + 0.22 * (sin(vTerrainWorldPos.x * 0.032 + sin(vTerrainWorldPos.z * 0.024) * 1.6) * 0.5 + 0.5);
+        diffuseColor.rgb *= mix(vec3(0.94, 0.96, 0.88), vec3(1.06, 1.05, 0.96), macroGrass);
+
         // True Multi-Layer Mountain Blending: Lush Grass on flat terrain -> Stratified Cliff Rock on steep slopes & peaks!
         float slopeAmt = clamp(1.0 - vTerrainWorldNorm.y, 0.0, 1.0);
         float rockWeight = smoothstep(0.14, 0.42, slopeAmt) + smoothstep(16.0, 38.0, vTerrainWorldPos.y) * 0.45;
@@ -368,9 +375,21 @@ function buildSculptedTerrain(): THREE.Mesh {
         vec3 rockZ = texture2D(uRockTex, rockUvZ).rgb;
         float blendXZ = abs(vTerrainWorldNorm.x) / (abs(vTerrainWorldNorm.x) + abs(vTerrainWorldNorm.z) + 0.001);
         vec3 rockLayer = mix(rockZ, rockX, blendXZ);
-        // Subtle geological horizontal strata band modulation + crevice depth
-        float strataBand = 0.86 + 0.14 * sin(vTerrainWorldPos.y * 1.15 + vTerrainWorldPos.z * 0.05);
-        diffuseColor.rgb = mix(diffuseColor.rgb, rockLayer * vec3(0.76, 0.74, 0.69) * strataBand, rockWeight);`
+        // Subtle geological horizontal strata band modulation + lush mossy cliff crevice depth
+        float strataBand = 0.84 + 0.16 * sin(vTerrainWorldPos.y * 1.18 + vTerrainWorldPos.z * 0.05);
+        float mossRim = smoothstep(0.16, 0.34, vTerrainWorldNorm.y) * rockWeight * 0.26;
+        vec3 rockFinal = mix(rockLayer * vec3(0.76, 0.74, 0.69) * strataBand, vec3(0.24, 0.38, 0.20), mossRim);
+        diffuseColor.rgb = mix(diffuseColor.rgb, rockFinal, rockWeight);
+        // Rich rain-soaked darkening on cliffs & soil
+        diffuseColor.rgb *= mix(1.0, 0.72, uWetness * (0.45 + rockWeight * 0.55));`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        // Coastal wet-sand mirror glint near shoreline + glossy wet rock sheen during rain/storm!
+        float shoreWet = step(1185.0, vTerrainWorldPos.z) * (1.0 - smoothstep(0.0, 1.35, vTerrainWorldPos.y));
+        float rainSheen = uWetness * 0.48;
+        roughnessFactor = mix(roughnessFactor, 0.16, clamp(shoreWet * 0.85 + rainSheen, 0.0, 0.88));`
       );
   };
 
