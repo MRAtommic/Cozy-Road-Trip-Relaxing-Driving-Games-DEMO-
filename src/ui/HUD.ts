@@ -56,6 +56,7 @@ import { MAP_DESTINATIONS, PhoneGPSController } from './PhoneMap';
 import { CarWashMiniGame, WashTool } from './CarWashMiniGame';
 import { COOLER_CATALOG, CoolerItemDef, CoolerPlacedItem, getCoolerDef } from './CoolerOrganizer';
 import { mountCooler3DStage } from './Cooler3DStage';
+import { GrillCook3DHandle, mountGrillCook3DStage } from './GrillCook3DStage';
 import { OPENING_STORY_SCENES, StoryPortrait3D, StorySpeakerId } from './StoryPortrait3D';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -253,6 +254,18 @@ export class GameHUD {
   private socialBodyEl!: HTMLElement;
   private socialTab: 'bank' | 'gram' | 'radar' = 'bank';
   private lastSocialSig = '';
+  private grill3D: GrillCook3DHandle | null = null;
+  private homePan3D: GrillCook3DHandle | null = null;
+  private homePanRaf = 0;
+  private homePanState: {
+    recipeId: string;
+    name: string;
+    pack: boolean;
+    sideA: number;
+    sideB: number;
+    faceDown: 'A' | 'B';
+    seasoned: boolean;
+  } | null = null;
 
   private dashCluster!: HTMLElement;
   private speedNeedle!: SVGElement;
@@ -503,6 +516,7 @@ export class GameHUD {
     this.grillFlipTurns += 1;
     this.onFlipMeat?.();
     this.onPlaySizzle?.();
+    this.grill3D?.triggerFlip(this.grillFaceDown);
     const card = document.getElementById('flip-meat-card');
     if (card) {
       card.style.transform = `rotateX(${this.grillFlipTurns * 180}deg)`;
@@ -550,6 +564,8 @@ export class GameHUD {
       cancelAnimationFrame(this.grillRafId);
       this.grillRafId = 0;
     }
+    this.grill3D?.dispose();
+    this.grill3D = null;
     this.activeGrillItemId = null;
     this.grillSideA = 0;
     this.grillSideB = 0;
@@ -2889,12 +2905,7 @@ export class GameHUD {
             คีบพลิกย่างให้ <b>ทั้ง 2 ด้าน</b> อยู่ในโซนสีเขียว (55%–88%) แล้วกดคีบขึ้นจาน!
           </div>
 
-          <div class="flip-meat-stage">
-            <div class="flip-meat-card" id="flip-meat-card" style="transform: rotateX(${this.grillFlipTurns * 180}deg);">
-              <div class="flip-meat-face front" id="flip-face-a" style="background:${hexStr};">ด้าน 1</div>
-              <div class="flip-meat-face back" id="flip-face-b" style="background:${hexStr};">ด้าน 2</div>
-            </div>
-          </div>
+          <div id="grill-3d-host" style="width:100%; margin:8px 0; border:1px solid rgba(27,30,34,0.22); border-radius:2px; overflow:hidden;"></div>
 
           <div class="dual-grill-bars">
             <div class="grill-side-row">
@@ -2937,9 +2948,24 @@ export class GameHUD {
         this.grillSeasoned = true;
         seasonBtn.disabled = true;
         seasonBtn.textContent = 'โรยเครื่องปรุงแล้ว ✓';
+        this.grill3D?.triggerSeason();
         this.onSeasonMeat?.();
         this.onPlaySizzle?.();
       });
+      const grillHost = document.getElementById('grill-3d-host');
+      if (grillHost) {
+        this.grill3D?.dispose();
+        const isPork = this.activeGrillItemId?.includes('pork') || this.activeGrillItemId?.includes('หมู');
+        const isShrimp = this.activeGrillItemId?.includes('shrimp') || this.activeGrillItemId?.includes('กุ้ง');
+        this.grill3D = mountGrillCook3DStage(grillHost, {
+          mode: 'grill',
+          label: rec.label,
+          rawHex: this.grillRawHex,
+          foodKind: isShrimp ? 'shrimp' : isPork ? 'pork' : 'meat',
+        });
+        this.grill3D.updateProgress(this.grillSideA, this.grillSideB, this.grillFaceDown);
+        if (this.grillSeasoned) this.grill3D.triggerSeason();
+      }
       document.getElementById('btn-pull-meat')!.addEventListener('click', () => {
         const bothPerfect =
           this.grillSideA >= 0.55 &&
@@ -3059,6 +3085,7 @@ export class GameHUD {
           if (faceA) faceA.style.background = colorFor(this.grillSideA);
           if (faceB) faceB.style.background = colorFor(this.grillSideB);
 
+          this.grill3D?.updateProgress(this.grillSideA, this.grillSideB, this.grillFaceDown);
           this.onGrillVisual?.(true, this.grillRawHex, this.grillSideA, this.grillSideB);
           if (this.grillSideA >= 1 || this.grillSideB >= 1) {
             const doneId = this.activeGrillItemId;
@@ -3705,6 +3732,8 @@ export class GameHUD {
     }
     if (s.activeModal === 'home_cook' && (this.lastModalState !== 'home_cook' || homeSig !== this.lastHomeSig)) {
       this.renderHomeCookModal(s);
+    } else if (s.activeModal !== 'home_cook' && this.lastModalState === 'home_cook') {
+      this.stopHomePanLoop();
     }
     const lifeSig =
       s.money +
@@ -4183,8 +4212,94 @@ export class GameHUD {
     });
   }
 
+  private stopHomePanLoop(): void {
+    if (this.homePanRaf) {
+      cancelAnimationFrame(this.homePanRaf);
+      this.homePanRaf = 0;
+    }
+    this.homePan3D?.dispose();
+    this.homePan3D = null;
+    this.homePanState = null;
+  }
+
   private renderHomeCookModal(s: GameState): void {
     const hasPro = s.homeUpgrades.kitchenPro;
+    if (this.homePanState) {
+      const hp = this.homePanState;
+      this.homeCookBodyEl.innerHTML = `
+        <div class="grill-stage">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div style="font-weight:700; font-size:15px;">กำลังผัด/ทอดบนกระทะ: ${hp.name}</div>
+            <span id="hpan-face" style="font-size:11px; font-weight:700; color:#1e563b;">${hp.faceDown === 'A' ? 'ด้านที่ 1 แนบกระทะร้อน' : 'ด้านที่ 2 แนบกระทะร้อน'}</span>
+          </div>
+          <div style="font-size:11.5px; color:#5a5f64; margin-top:2px;">ดูอาหารค่อยๆ สุกเปลี่ยนสีในกระทะ แล้วพลิกกลับด้านให้สุกหอมทั้งสองฝั่ง (55%–88%)!</div>
+          <div id="hpan-3d-host" style="width:100%; margin:8px 0; border:1px solid rgba(27,30,34,0.22); border-radius:2px; overflow:hidden;"></div>
+          <div class="dual-grill-bars">
+            <div class="grill-side-row">
+              <span class="grill-side-lbl">ด้าน 1</span>
+              <div class="grill-side-bar"><div class="grill-sweet-zone"></div><div class="grill-side-fill" id="hpan-fill-a" style="width:${(hp.sideA * 100).toFixed(1)}%"></div></div>
+              <span class="grill-side-pct" id="hpan-pct-a">${Math.round(hp.sideA * 100)}%</span>
+            </div>
+            <div class="grill-side-row">
+              <span class="grill-side-lbl">ด้าน 2</span>
+              <div class="grill-side-bar"><div class="grill-sweet-zone"></div><div class="grill-side-fill" id="hpan-fill-b" style="width:${(hp.sideB * 100).toFixed(1)}%"></div></div>
+              <span class="grill-side-pct" id="hpan-pct-b">${Math.round(hp.sideB * 100)}%</span>
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-top:10px;">
+            <button class="btn-checkout" id="btn-hpan-flip" style="margin-top:0; background:#c85a32;">พลิกกระทะ / คีบกลับด้าน!</button>
+            <button class="modal-close-btn" id="btn-hpan-season" style="color:#1e563b; border-color:#1e563b; font-weight:700;">${hp.seasoned ? 'ปรุงรสแล้ว ✓' : 'โรยเครื่องปรุง (+หอม)'}</button>
+          </div>
+          <div style="display:flex; gap:8px; margin-top:7px;">
+            <button class="btn-checkout" id="btn-hpan-serve" style="margin-top:0; flex:1;">ตักใส่จานเสิร์ฟ!</button>
+            <button class="modal-close-btn" id="btn-hpan-cancel" style="color:#1b1e22;">ยกเลิก</button>
+          </div>
+        </div>
+      `;
+      const host = document.getElementById('hpan-3d-host');
+      if (host) {
+        this.homePan3D?.dispose();
+        const isEgg = hp.recipeId.includes('omelet') || hp.name.includes('ไข่');
+        const isPork = hp.recipeId.includes('pork') || hp.name.includes('หมู');
+        const isNoodle = hp.recipeId.includes('noodle') || hp.name.includes('ก๋วยเตี๋ยว');
+        this.homePan3D = mountGrillCook3DStage(host, {
+          mode: 'pan',
+          label: hp.name,
+          rawHex: isEgg ? 0xf5d68a : isNoodle ? 0xd9a05b : isPork ? 0xd87a72 : 0xb84a3c,
+          foodKind: isEgg ? 'egg' : isPork ? 'pork' : isNoodle ? 'noodle' : 'meat',
+        });
+        this.homePan3D.updateProgress(hp.sideA, hp.sideB, hp.faceDown);
+      }
+      document.getElementById('btn-hpan-flip')?.addEventListener('click', () => {
+        if (!this.homePanState) return;
+        this.homePanState.faceDown = this.homePanState.faceDown === 'A' ? 'B' : 'A';
+        this.homePan3D?.triggerFlip(this.homePanState.faceDown);
+        this.onPlaySizzle?.();
+        const faceEl = document.getElementById('hpan-face');
+        if (faceEl) faceEl.textContent = this.homePanState.faceDown === 'A' ? 'ด้านที่ 1 แนบกระทะร้อน' : 'ด้านที่ 2 แนบกระทะร้อน';
+      });
+      document.getElementById('btn-hpan-season')?.addEventListener('click', (e) => {
+        if (!this.homePanState || this.homePanState.seasoned) return;
+        this.homePanState.seasoned = true;
+        this.homePan3D?.triggerSeason();
+        this.onPlaySizzle?.();
+        const btn = e.currentTarget as HTMLButtonElement;
+        btn.disabled = true;
+        btn.textContent = 'ปรุงรสแล้ว ✓';
+      });
+      document.getElementById('btn-hpan-serve')?.addEventListener('click', () => {
+        if (!this.homePanState) return;
+        const { recipeId, pack } = this.homePanState;
+        this.stopHomePanLoop();
+        gameStore.getState().cookHomeMeal(recipeId, pack);
+      });
+      document.getElementById('btn-hpan-cancel')?.addEventListener('click', () => {
+        this.stopHomePanLoop();
+        this.renderHomeCookModal(gameStore.getState());
+      });
+      return;
+    }
+
     this.homeCookBodyEl.innerHTML = `
       <div class="home-summary-bar">
         <span>${hasPro ? 'ครัวเชฟมือโปร (+25% ความอิ่ม & พลังงาน)' : 'ครัวพื้นฐาน (อัปเกรดครัวเพื่อเพิ่มความอิ่ม +25%)'}</span>
@@ -4199,7 +4314,7 @@ export class GameHUD {
               <div class="home-up-buff">อิ่ม +${Math.round(r.hunger * (hasPro ? 1.25 : 1))}% · พลังงาน +${Math.round(r.energy * (hasPro ? 1.25 : 1))}% · อารมณ์ +${r.mood}%</div>
             </div>
             <div class="home-cook-actions">
-              <button class="home-up-btn" data-hcook="${r.id}" data-pack="0">กินที่บ้าน</button>
+              <button class="home-up-btn" data-hcook="${r.id}" data-pack="0">ลงกระทะทำกิน</button>
               <button class="home-up-btn secondary" data-hcook="${r.id}" data-pack="1">ห่อข้าวกล่อง</button>
             </div>
           </div>
@@ -4210,7 +4325,46 @@ export class GameHUD {
       btn.addEventListener('click', () => {
         const id = btn.dataset.hcook!;
         const pack = btn.dataset.pack === '1';
-        gameStore.getState().cookHomeMeal(id, pack);
+        const rec = HOME_RECIPES.find((r) => r.id === id);
+        if (!rec) return;
+        this.homePanState = { recipeId: id, name: rec.name, pack, sideA: 0.05, sideB: 0.02, faceDown: 'A', seasoned: false };
+        this.renderHomeCookModal(gameStore.getState());
+        this.onPlaySizzle?.();
+        let lastTs = performance.now();
+        const tick = (ts: number) => {
+          if (!this.homePanState) return;
+          const dt = Math.min(0.05, (ts - lastTs) / 1000);
+          lastTs = ts;
+          const rate = hasPro ? 0.145 : 0.125;
+          if (this.homePanState.faceDown === 'A') {
+            this.homePanState.sideA = Math.min(1, this.homePanState.sideA + dt * rate);
+          } else {
+            this.homePanState.sideB = Math.min(1, this.homePanState.sideB + dt * rate);
+          }
+          const fa = document.getElementById('hpan-fill-a');
+          const fb = document.getElementById('hpan-fill-b');
+          const pa = document.getElementById('hpan-pct-a');
+          const pb = document.getElementById('hpan-pct-b');
+          if (fa) {
+            fa.style.width = `${(this.homePanState.sideA * 100).toFixed(1)}%`;
+            fa.style.background = this.homePanState.sideA >= 0.55 && this.homePanState.sideA <= 0.88 ? '#1e563b' : this.homePanState.sideA > 0.88 ? '#7a2016' : '#c85a32';
+          }
+          if (fb) {
+            fb.style.width = `${(this.homePanState.sideB * 100).toFixed(1)}%`;
+            fb.style.background = this.homePanState.sideB >= 0.55 && this.homePanState.sideB <= 0.88 ? '#1e563b' : this.homePanState.sideB > 0.88 ? '#7a2016' : '#c85a32';
+          }
+          if (pa) pa.textContent = `${Math.round(this.homePanState.sideA * 100)}%`;
+          if (pb) pb.textContent = `${Math.round(this.homePanState.sideB * 100)}%`;
+          this.homePan3D?.updateProgress(this.homePanState.sideA, this.homePanState.sideB, this.homePanState.faceDown);
+          if (this.homePanState.sideA >= 1 || this.homePanState.sideB >= 1) {
+            const { recipeId, pack: pk } = this.homePanState;
+            this.stopHomePanLoop();
+            gameStore.getState().cookHomeMeal(recipeId, pk);
+            return;
+          }
+          this.homePanRaf = requestAnimationFrame(tick);
+        };
+        this.homePanRaf = requestAnimationFrame(tick);
       });
     });
   }
