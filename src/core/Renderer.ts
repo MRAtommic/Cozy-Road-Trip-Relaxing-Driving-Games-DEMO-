@@ -59,14 +59,14 @@ const ColorGradingShader = {
       vec3 e = safeTex(vUv + vec2(uTexelSize.x, 0.0));
       vec3 w = safeTex(vUv - vec2(uTexelSize.x, 0.0));
       vec3 avg = (n + s + e + w) * 0.25;
-      vec3 detail = clamp(c - avg, vec3(-0.14), vec3(0.14));
+      vec3 detail = clamp(c - avg, vec3(-0.22), vec3(0.22));
       c = max(vec3(0.0001), c + detail * uSharpness);
 
       // Safe GLSL ES Filmic S-Curve micro-contrast + depth lift
       c = pow(max(c, vec3(0.0001)), vec3(uContrast));
       float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
       float sCurve = luma * luma * (3.0 - 2.0 * clamp(luma, 0.0, 1.0));
-      c = mix(c, c * (sCurve / max(luma, 0.001)), 0.16);
+      c = mix(c, c * (sCurve / max(luma, 0.001)), 0.24);
 
       // Saturation balance
       float l2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -174,14 +174,14 @@ export class GameRenderer {
     const presetWarm = preset === 'warm_film' ? 0.04 : preset === 'cinematic_dusk' ? -0.02 : 0.0;
     const speedVig = Math.max(0, Math.min(1, (speedKmh - 85) / 80)) * 0.14;
 
-    this.gradePass.uniforms.uWarmth.value = presetWarm + golden * 0.07;
+    this.gradePass.uniforms.uWarmth.value = presetWarm + golden * 0.08;
     this.gradePass.uniforms.uNightAmount.value = 1.0 - daylight;
-    this.gradePass.uniforms.uSaturation.value = presetSat + golden * 0.09 - (1 - daylight) * 0.06;
-    this.gradePass.uniforms.uContrast.value = presetContrast + (1 - daylight) * 0.04;
-    this.gradePass.uniforms.uVignette.value = 0.14 + speedVig;
-    this.gradePass.uniforms.uSharpness.value = 0.44;
+    this.gradePass.uniforms.uSaturation.value = presetSat + golden * 0.10 - (1 - daylight) * 0.04;
+    this.gradePass.uniforms.uContrast.value = presetContrast + 0.03 + (1 - daylight) * 0.04;
+    this.gradePass.uniforms.uVignette.value = 0.16 + speedVig;
+    this.gradePass.uniforms.uSharpness.value = 0.64;
     // Selective emissive bloom at dusk/night, crisp sunlit specular pop during day!
-    this.bloomPass.strength = 0.13 + golden * 0.10 + (1 - daylight) * 0.28;
+    this.bloomPass.strength = 0.14 + golden * 0.12 + (1 - daylight) * 0.28;
   }
 
   public applyQuality(quality: GraphicsQuality, sunLight?: THREE.DirectionalLight): void {
@@ -204,13 +204,13 @@ export class GameRenderer {
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       if (sunLight) {
         sunLight.castShadow = true;
-        sunLight.shadow.mapSize.set(1024, 1024);
+        sunLight.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048);
         sunLight.shadow.map?.dispose();
         sunLight.shadow.map = null;
       }
       this.camera.far = 580;
     } else {
-      // High tier: sharp 2.0x DPR + 1024/2048 soft shadows + full PBR normal/roughness maps!
+      // High tier: sharp 2.0x DPR + 4096px razor-crisp PC shadows (1024 mobile) + full PBR normal/roughness maps!
       // Skips multi-pass float EffectComposer FBOs on mobile so screen NEVER turns black while driving!
       this.postEnabled = !isMobile;
       this.renderer.setPixelRatio(Math.min(dpr, 2.0));
@@ -218,7 +218,7 @@ export class GameRenderer {
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       if (sunLight) {
         sunLight.castShadow = true;
-        const sSize = isMobile ? 1024 : 2048;
+        const sSize = isMobile ? 1024 : 4096;
         sunLight.shadow.mapSize.set(sSize, sSize);
         sunLight.shadow.map?.dispose();
         sunLight.shadow.map = null;

@@ -26,10 +26,13 @@ export function mountCooler3DStage(
   const height = 310;
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
   renderer.setSize(width, height);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.domElement.style.width = '100%';
   renderer.domElement.style.height = 'auto';
   renderer.domElement.style.display = 'block';
@@ -38,6 +41,28 @@ export function mountCooler3DStage(
   host.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
+
+  // Lightweight Procedural Studio Softbox Environment Map -> gleaming glass bottles, beer caps & chrome trim!
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(mode === 'fridge' ? 0xdbeafe : 0xfff7e6);
+  const sb1 = new THREE.Mesh(
+    new THREE.PlaneGeometry(8, 4),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+  );
+  sb1.position.set(0, 5, 3);
+  sb1.lookAt(0, 0, 0);
+  const sb2 = new THREE.Mesh(
+    new THREE.PlaneGeometry(6, 3),
+    new THREE.MeshBasicMaterial({ color: mode === 'fridge' ? 0xbae6fd : 0xfde68a, side: THREE.DoubleSide })
+  );
+  sb2.position.set(-4, 2, -2);
+  sb2.lookAt(0, 0, 0);
+  envScene.add(sb1, sb2);
+  const envRT = pmrem.fromScene(envScene, 0.04);
+  scene.environment = envRT.texture;
+  scene.environmentIntensity = 0.85;
+  pmrem.dispose();
   const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 20);
   let topView = false;
   const applyCamPose = () => {
@@ -54,15 +79,25 @@ export function mountCooler3DStage(
   };
   applyCamPose();
 
-  // Soft studio lighting so bottles gleam & meats look appetizing
-  const hemi = new THREE.HemisphereLight(mode === 'fridge' ? 0xf0f9ff : 0xfff8eb, 0x3b444f, 1.35);
+  // Commercial-grade 3-point studio lighting with crisp 1024px soft shadows!
+  const hemi = new THREE.HemisphereLight(mode === 'fridge' ? 0xf0f9ff : 0xfff8eb, 0x2c3440, 0.82);
   scene.add(hemi);
-  const key = new THREE.DirectionalLight(0xffffff, 1.6);
-  key.position.set(2.2, 4.2, 2.8);
+  const key = new THREE.DirectionalLight(0xffffff, 2.25);
+  key.position.set(2.4, 4.4, 2.9);
   key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.near = 0.5;
+  key.shadow.camera.far = 12;
+  key.shadow.camera.left = -2.2;
+  key.shadow.camera.right = 2.2;
+  key.shadow.camera.top = 2.2;
+  key.shadow.camera.bottom = -2.2;
+  key.shadow.bias = -0.0004;
+  key.shadow.normalBias = 0.015;
+  key.shadow.radius = 2.4;
   scene.add(key);
-  const rim = new THREE.DirectionalLight(mode === 'fridge' ? 0xbae6fd : 0xfde68a, 0.65);
-  rim.position.set(-2.5, 2.0, -2.0);
+  const rim = new THREE.DirectionalLight(mode === 'fridge' ? 0x93d5ff : 0xfcd34d, 0.95);
+  rim.position.set(-2.6, 2.2, -2.0);
   scene.add(rim);
 
   // Dimensions of the 3D tray cavity (mapped 1:1 from COOLER_W x COOLER_H!)
@@ -295,6 +330,7 @@ export function mountCooler3DStage(
           for (const m of mats) m?.dispose?.();
         }
       });
+      envRT.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     },

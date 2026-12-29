@@ -156,28 +156,28 @@ export function createConsumableProp3D(kind: ConsumablePropKind): THREE.Group {
 
   if (kind === 'water') {
     const glass = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.055, 0.058, 0.24, 14),
-      new THREE.MeshStandardMaterial({ color: 0x93d5ff, transparent: true, opacity: 0.72, roughness: 0.12, metalness: 0.08 })
+      new THREE.CylinderGeometry(0.055, 0.058, 0.24, 20),
+      new THREE.MeshPhysicalMaterial({ color: 0xb8e6ff, transparent: true, opacity: 0.66, roughness: 0.06, metalness: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.05 })
     );
     glass.position.y = 0.12;
     const liquid = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.048, 0.05, 0.19, 12),
-      new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55, roughness: 0.1 })
+      new THREE.CylinderGeometry(0.048, 0.05, 0.19, 18),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.58, roughness: 0.08 })
     );
     liquid.position.y = 0.105;
     const lbl = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.058, 0.058, 0.075, 14, 1, true),
-      new THREE.MeshStandardMaterial({ map: makeBottleLabel('#0284c7', '#e0f2fe', 'น้ำดื่ม', 'ทล.104'), side: THREE.DoubleSide })
+      new THREE.CylinderGeometry(0.058, 0.058, 0.075, 20, 1, true),
+      new THREE.MeshStandardMaterial({ map: makeBottleLabel('#0284c7', '#e0f2fe', 'น้ำดื่ม', 'ทล.104'), side: THREE.DoubleSide, roughness: 0.28 })
     );
     lbl.position.y = 0.12;
     const neck = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.022, 0.052, 0.06, 12),
-      new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.75, roughness: 0.12 })
+      new THREE.CylinderGeometry(0.022, 0.052, 0.06, 18),
+      new THREE.MeshPhysicalMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.72, roughness: 0.07, clearcoat: 1.0, clearcoatRoughness: 0.05 })
     );
     neck.position.y = 0.27;
     const cap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.024, 0.024, 0.032, 10),
-      new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.3 })
+      new THREE.CylinderGeometry(0.024, 0.024, 0.032, 16),
+      new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.24 })
     );
     cap.position.y = 0.312;
     g.add(glass, liquid, lbl, neck, cap);
@@ -185,24 +185,19 @@ export function createConsumableProp3D(kind: ConsumablePropKind): THREE.Group {
   }
 
   if (kind === 'beer') {
-    const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.058, 0.06, 0.22, 14),
-      new THREE.MeshStandardMaterial({ color: 0x165b33, roughness: 0.14, metalness: 0.22 })
-    );
+    const beerGlass = new THREE.MeshPhysicalMaterial({ color: 0x165b33, roughness: 0.08, metalness: 0.16, clearcoat: 1.0, clearcoatRoughness: 0.06 });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.06, 0.22, 20), beerGlass);
     body.position.y = 0.11;
-    const neck = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.02, 0.052, 0.11, 12),
-      new THREE.MeshStandardMaterial({ color: 0x165b33, roughness: 0.14, metalness: 0.22 })
-    );
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.052, 0.11, 18), beerGlass);
     neck.position.y = 0.275;
     const lbl = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.061, 0.061, 0.088, 14, 1, true),
-      new THREE.MeshStandardMaterial({ map: makeBottleLabel('#14532d', '#facc15', 'BEER', 'CHILLED'), side: THREE.DoubleSide })
+      new THREE.CylinderGeometry(0.061, 0.061, 0.088, 20, 1, true),
+      new THREE.MeshStandardMaterial({ map: makeBottleLabel('#14532d', '#facc15', 'BEER', 'CHILLED'), side: THREE.DoubleSide, roughness: 0.32 })
     );
     lbl.position.y = 0.115;
     const cap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.022, 0.022, 0.02, 10),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.78, roughness: 0.25 })
+      new THREE.CylinderGeometry(0.022, 0.022, 0.02, 14),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.88, roughness: 0.18 })
     );
     cap.position.y = 0.338;
     g.add(body, neck, lbl, cap);
@@ -210,22 +205,22 @@ export function createConsumableProp3D(kind: ConsumablePropKind): THREE.Group {
   }
 
   if (kind === 'liquor') {
-    const amber = new THREE.MeshStandardMaterial({ color: 0x7c3310, roughness: 0.14, metalness: 0.28 });
+    const amber = new THREE.MeshPhysicalMaterial({ color: 0x7c3310, roughness: 0.08, metalness: 0.22, clearcoat: 1.0, clearcoatRoughness: 0.05 });
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.23, 0.095), amber);
     body.position.y = 0.115;
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.042, 0.12, 12), amber);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.042, 0.12, 18), amber);
     neck.position.y = 0.29;
     const lbl = new THREE.Mesh(
       new THREE.PlaneGeometry(0.105, 0.11),
-      new THREE.MeshStandardMaterial({ map: makeBottleLabel('#3b1808', '#f4d37e', 'เหล้า', 'RESERVE') })
+      new THREE.MeshStandardMaterial({ map: makeBottleLabel('#3b1808', '#f4d37e', 'เหล้า', 'RESERVE'), roughness: 0.28 })
     );
     lbl.position.set(0, 0.12, 0.049);
     const lblBack = lbl.clone();
     lblBack.rotation.y = Math.PI;
     lblBack.position.z = -0.049;
     const cap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.025, 0.036, 12),
-      new THREE.MeshStandardMaterial({ color: 0xd4a338, metalness: 0.85, roughness: 0.2 })
+      new THREE.CylinderGeometry(0.025, 0.025, 0.036, 16),
+      new THREE.MeshStandardMaterial({ color: 0xd4a338, metalness: 0.92, roughness: 0.16 })
     );
     cap.position.y = 0.365;
     g.add(body, neck, lbl, lblBack, cap);

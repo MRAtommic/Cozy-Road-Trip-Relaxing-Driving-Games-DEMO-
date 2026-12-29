@@ -46,7 +46,7 @@ export function setTextureQuality(quality: GraphicsQuality): void {
           tex.repeat.set(item.repeatX, item.repeatY);
           tex.anisotropy = aniso;
           item.mat.normalMap = tex;
-          item.mat.normalScale.set(item.normalScale * 1.18, item.normalScale * 1.18);
+          item.mat.normalScale.set(item.normalScale * 1.48, item.normalScale * 1.48);
           item.mat.needsUpdate = true;
         },
         undefined,
@@ -80,7 +80,7 @@ function makeProceduralTile(
   repeatY: number,
   pattern: 'noise' | 'asphalt' | 'brick' | 'wood' = 'noise'
 ): THREE.CanvasTexture {
-  const s = 128;
+  const s = 256;
   const c = document.createElement('canvas');
   c.width = s;
   c.height = s;

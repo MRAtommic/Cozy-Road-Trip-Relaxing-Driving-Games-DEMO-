@@ -58,26 +58,27 @@ export class WorldEnvironment {
     skyUniforms['mieCoefficient'].value = 0.003;
     skyUniforms['mieDirectionalG'].value = 0.78;
 
-    this.sunLight = new THREE.DirectionalLight(0xfff1db, 3.65);
+    this.sunLight = new THREE.DirectionalLight(0xfff1db, 4.15);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 1;
-    this.sunLight.shadow.camera.far = 185;
-    const d = 44;
+    this.sunLight.shadow.camera.far = 165;
+    const d = 32;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.00035;
-    this.sunLight.shadow.normalBias = 0.028;
+    this.sunLight.shadow.bias = -0.00022;
+    this.sunLight.shadow.normalBias = 0.018;
+    this.sunLight.shadow.radius = 2.2;
     scene.add(this.sunLight);
     scene.add(this.sunLight.target);
 
-    this.fillLight = new THREE.DirectionalLight(0x8bb8ea, 0.42);
+    this.fillLight = new THREE.DirectionalLight(0x7eb5f0, 0.68);
     this.fillLight.position.set(-55, 35, -40);
     scene.add(this.fillLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0xa8d0f8, 0x4a4236, 0.72);
+    this.hemiLight = new THREE.HemisphereLight(0x9fd0ff, 0x3b382a, 0.64);
     scene.add(this.hemiLight);
 
     this.fog = new THREE.FogExp2(0xcde0f0, 0.0009);
@@ -336,10 +337,10 @@ export class WorldEnvironment {
       this.sunLight.color.lerp(new THREE.Color(0xdbeafe), lightningFlash * 0.85);
     }
     this.sunLight.intensity =
-      (daylight > 0.05 ? 1.35 + daylight * 2.65 : 0.42) * weatherDim + lightningFlash * 4.8;
+      (daylight > 0.05 ? 1.55 + daylight * 3.1 : 0.48) * weatherDim + lightningFlash * 4.8;
 
-    this.fillLight.intensity = (0.14 + daylight * 0.36) * (isWetWeather || isSnow ? 1.12 : 1.0) + lightningFlash * 2.2;
-    this.hemiLight.intensity = (0.24 + daylight * 0.52) * (isWetWeather ? 0.86 : isSnow ? 1.08 : 1.0) + lightningFlash * 1.4;
+    this.fillLight.intensity = (0.20 + daylight * 0.48) * (isWetWeather || isSnow ? 1.15 : 1.0) + lightningFlash * 2.2;
+    this.hemiLight.intensity = (0.22 + daylight * 0.48) * (isWetWeather ? 0.88 : isSnow ? 1.08 : 1.0) + lightningFlash * 1.4;
 
     const weatherFogTint =
       weather === 'storm'
@@ -410,9 +411,9 @@ export class WorldEnvironment {
       }
     }
 
-    this.scene.backgroundIntensity = isNight ? 0.16 : isSunset ? 0.92 : 0.96;
-    this.scene.environmentIntensity = isNight ? 0.18 : 0.96;
-    this.renderer.toneMappingExposure = isNight ? 0.88 : isSunset ? 1.02 : 1.01;
+    this.scene.backgroundIntensity = isNight ? 0.16 : isSunset ? 0.94 : 0.98;
+    this.scene.environmentIntensity = isNight ? 0.22 : 1.12;
+    this.renderer.toneMappingExposure = isNight ? 0.92 : isSunset ? 1.08 : 1.07;
 
     // Sync Starfield, Glowing Moon & Drifting Clouds to follow player seamlessly!
     const starOp = isNight && !isWetWeather ? 0.92 : Math.max(0, (0.35 - daylight) * 2.2);
