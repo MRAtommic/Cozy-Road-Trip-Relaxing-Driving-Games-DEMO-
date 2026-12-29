@@ -193,13 +193,14 @@ export function mountCarnivalDart3D(
   reticle.position.set(0, 0.12, 0.22);
   scene.add(reticle);
 
-  const stuckDarts: THREE.Group[] = [];
-  let flyingDart: { mesh: THREE.Group; start: THREE.Vector3; target: THREE.Vector3; t: number } | null = null;
+  const stuckDarts: Array<{ mesh: THREE.Group; quiver: number; baseRotX: number; baseRotY: number }> = [];
+  let flyingDart: { mesh: THREE.Group; pos: THREE.Vector3; vel: THREE.Vector3; active: boolean } | null = null;
   let dartsLeft = 3;
   let hits = 0;
   let aimX = 0;
   let aimY = 0.12;
   let shake = 0;
+  const gravity = 4.6;
 
   const updateAimFromPointer = (e: PointerEvent) => {
     const rect = renderer.domElement.getBoundingClientRect();
@@ -218,10 +219,17 @@ export function mountCarnivalDart3D(
     const m = makeDartMesh();
     const start = aimDart.position.clone();
     const target = new THREE.Vector3(aimX, aimY, -0.04);
+    const flightTime = 0.32;
+    // Exact ballistic launch velocity v0 = (target - start - 0.5 * a * t^2) / t
+    const vel = new THREE.Vector3(
+      (target.x - start.x) / flightTime,
+      (target.y - start.y + 0.5 * gravity * flightTime * flightTime) / flightTime,
+      (target.z - start.z) / flightTime
+    );
     m.position.copy(start);
-    m.lookAt(target);
+    m.lookAt(start.clone().add(vel));
     scene.add(m);
-    flyingDart = { mesh: m, start, target, t: 0 };
+    flyingDart = { mesh: m, pos: start, vel, active: true };
     aimDart.visible = false;
   };
 
@@ -258,19 +266,19 @@ export function mountCarnivalDart3D(
       b.mesh.rotation.z = Math.sin(tSec * 1.8 + b.phase) * 0.07;
     }
 
-    // Parabolic 3D dart flight & real collision detection!
+    // TRUE Ballistic Gravity Flight + Velocity Tangent Alignment!
     if (flyingDart) {
-      flyingDart.t += dt * 4.2;
-      const u = Math.min(1, flyingDart.t);
-      flyingDart.mesh.position.lerpVectors(flyingDart.start, flyingDart.target, u);
-      flyingDart.mesh.position.y += Math.sin(u * Math.PI) * 0.24; // true throwing arc!
-      if (u >= 1) {
-        const hitPos = flyingDart.target;
+      flyingDart.vel.y -= gravity * dt;
+      flyingDart.pos.addScaledVector(flyingDart.vel, dt);
+      flyingDart.mesh.position.copy(flyingDart.pos);
+      flyingDart.mesh.lookAt(flyingDart.pos.clone().add(flyingDart.vel));
+      if (flyingDart.pos.z <= -0.04) {
+        const hitPos = flyingDart.pos;
         let hitBalloon: BalloonEntry | null = null;
         for (const b of balloons) {
           if (b.popped) continue;
           const dist = Math.hypot(hitPos.x - b.mesh.position.x, hitPos.y - b.mesh.position.y);
-          if (dist < 0.30) {
+          if (dist < 0.32) {
             hitBalloon = b;
             break;
           }
@@ -279,22 +287,36 @@ export function mountCarnivalDart3D(
           hitBalloon.popped = true;
           hitBalloon.mesh.visible = false;
           hits += 1;
-          shake = 0.08;
+          shake = 0.085;
           spawnConfetti(hitBalloon.mesh.position.x, hitBalloon.mesh.position.y, 0.05, hitBalloon.color);
           scene.remove(flyingDart.mesh);
           callbacks.onPlayPop();
           callbacks.onThrowResult(true, dartsLeft, hits);
         } else {
-          // Embed dart into wooden board!
+          // Embed dart into wooden board with physical spring quiver vibration!
           flyingDart.mesh.position.z = -0.18;
-          stuckDarts.push(flyingDart.mesh);
-          shake = 0.04;
+          stuckDarts.push({
+            mesh: flyingDart.mesh,
+            quiver: 1.0,
+            baseRotX: flyingDart.mesh.rotation.x,
+            baseRotY: flyingDart.mesh.rotation.y,
+          });
+          shake = 0.045;
           callbacks.onPlayThunk();
           callbacks.onThrowResult(false, dartsLeft, hits);
         }
         flyingDart = null;
         aimDart.visible = dartsLeft > 0;
         reticle.visible = dartsLeft > 0;
+      }
+    }
+
+    // Damped elastic quiver on stuck darts after hitting wood!
+    for (const sd of stuckDarts) {
+      if (sd.quiver > 0.01) {
+        sd.quiver *= Math.pow(0.03, dt);
+        sd.mesh.rotation.x = sd.baseRotX + Math.sin(tSec * 52) * 0.14 * sd.quiver;
+        sd.mesh.rotation.y = sd.baseRotY + Math.cos(tSec * 44) * 0.08 * sd.quiver;
       }
     }
 
@@ -334,7 +356,7 @@ export function mountCarnivalDart3D(
       dartsLeft = 3;
       hits = 0;
       flyingDart = null;
-      for (const sd of stuckDarts) scene.remove(sd);
+      for (const sd of stuckDarts) scene.remove(sd.mesh);
       stuckDarts.length = 0;
       buildBalloons();
       aimDart.visible = true;

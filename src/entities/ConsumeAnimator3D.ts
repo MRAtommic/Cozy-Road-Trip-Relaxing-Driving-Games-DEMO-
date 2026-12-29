@@ -143,36 +143,35 @@ export class ConsumeAnimator3D {
     this.holder.visible = showFpHand;
     if (!showFpHand) return;
 
-    // Smooth ease-in raise -> sip/bite hold -> ease-out lower
+    // Smooth ease-in raise -> sip/bite hold -> ease-out lower with organic breathing inertia!
     const raise = p < 0.22 ? THREE.MathUtils.smoothstep(p, 0, 0.22) : p > 0.78 ? 1 - THREE.MathUtils.smoothstep(p, 0.78, 1) : 1;
+    const breath = Math.sin(this.elapsed * 3.1) * 0.006;
 
     if (this.isDrink) {
-      // CORRECTED MATH: Right-hand rule around +X rotates +Y (bottle neck/straw) BACK toward +Z (YOUR MOUTH), bottom UP!
-      const sip = Math.sin(Math.max(0, p - 0.18) * 14.0) * 0.10 * raise;
-      this.holder.position.set(
+      // Critically damped natural sip wrist arc (+X tilts neck BACK toward your lips, bottom UP!)
+      const sip = Math.sin(Math.max(0, p - 0.18) * 14.0) * 0.085 * raise;
+      const targetPos = new THREE.Vector3(
         THREE.MathUtils.lerp(0.28, 0.08, raise),
-        THREE.MathUtils.lerp(-0.46, -0.15, raise) + sip * 0.04,
+        THREE.MathUtils.lerp(-0.46, -0.15, raise) + sip * 0.03 + breath,
         THREE.MathUtils.lerp(-0.64, -0.49, raise)
       );
-      this.holder.rotation.set(
-        raise * 1.12 + sip, // +X tilts neck BACK toward your lips!
-        THREE.MathUtils.lerp(-0.18, 0.08, raise),
-        THREE.MathUtils.lerp(0.06, 0.18, raise)
-      );
+      this.holder.position.lerp(targetPos, Math.min(1, dt * 14));
+      this.holder.rotation.x = THREE.MathUtils.lerp(this.holder.rotation.x, raise * 1.12 + sip, Math.min(1, dt * 12));
+      this.holder.rotation.y = THREE.MathUtils.lerp(this.holder.rotation.y, THREE.MathUtils.lerp(-0.18, 0.08, raise), Math.min(1, dt * 12));
+      this.holder.rotation.z = THREE.MathUtils.lerp(this.holder.rotation.z, THREE.MathUtils.lerp(0.06, 0.18, raise), Math.min(1, dt * 12));
       if (this.propMesh) this.propMesh.scale.setScalar(0.72);
     } else {
-      // Raise food toward lips & gently bite down (shrinking realistically!)
-      const bite = Math.sin(Math.max(0, p - 0.15) * 16.0) * 0.03 * raise;
-      this.holder.position.set(
+      // Natural chomp inertia + progressive shrink!
+      const bite = Math.sin(Math.max(0, p - 0.15) * 16.0) * 0.028 * raise;
+      const targetPos = new THREE.Vector3(
         THREE.MathUtils.lerp(0.28, 0.07, raise),
-        THREE.MathUtils.lerp(-0.46, -0.17, raise) + bite,
+        THREE.MathUtils.lerp(-0.46, -0.17, raise) + bite + breath,
         THREE.MathUtils.lerp(-0.64, -0.50, raise)
       );
-      this.holder.rotation.set(
-        raise * 0.34 + bite * 2.0, // gentle tilt toward mouth
-        THREE.MathUtils.lerp(-0.22, 0.10, raise),
-        THREE.MathUtils.lerp(0.04, -0.04, raise)
-      );
+      this.holder.position.lerp(targetPos, Math.min(1, dt * 14));
+      this.holder.rotation.x = THREE.MathUtils.lerp(this.holder.rotation.x, raise * 0.34 + bite * 2.0, Math.min(1, dt * 12));
+      this.holder.rotation.y = THREE.MathUtils.lerp(this.holder.rotation.y, THREE.MathUtils.lerp(-0.22, 0.10, raise), Math.min(1, dt * 12));
+      this.holder.rotation.z = THREE.MathUtils.lerp(this.holder.rotation.z, THREE.MathUtils.lerp(0.04, -0.04, raise), Math.min(1, dt * 12));
       if (this.propMesh) {
         const shrink = THREE.MathUtils.lerp(0.68, 0.38, THREE.MathUtils.smoothstep(p, 0.22, 0.92));
         this.propMesh.scale.setScalar(shrink);

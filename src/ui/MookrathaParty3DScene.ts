@@ -213,6 +213,8 @@ export function mountMookrathaParty3D(host: HTMLElement): MookrathaParty3DHandle
     scene.add(sp);
   }
 
+  let cheersSpring = 0;
+  let cheersVel = 0;
   let cheersTimer = 0;
   let lastTs = performance.now();
   let rafId = 0;
@@ -233,14 +235,17 @@ export function mountMookrathaParty3D(host: HTMLElement): MookrathaParty3DHandle
     potFire.intensity = 3.5 + Math.sin(t * 7.2) * 0.65;
 
     if (cheersTimer > 0) cheersTimer = Math.max(0, cheersTimer - dt);
-    const cheersRaise = cheersTimer > 0 ? Math.sin((cheersTimer / 1.4) * Math.PI) : 0;
+    const cheerTarget = cheersTimer > 0 ? 1.0 : 0.0;
+    cheersVel += ((cheerTarget - cheersSpring) * 48 - cheersVel * 7.2) * dt;
+    cheersSpring = THREE.MathUtils.clamp(cheersSpring + cheersVel * dt, 0, 1.25);
 
-    // Animate friends happily picking meat, swaying & raising glasses to clink ("ชนแก้ว!")
+    // Animate friends happily picking meat, organic breathing & spring-damped glass clink!
     for (const f of friends) {
-      f.grp.rotation.z = Math.sin(t * 1.8 + f.phase) * 0.03;
+      f.grp.rotation.z = Math.sin(t * 1.65 + f.phase) * 0.032;
+      f.grp.position.y = Math.sin(t * 2.1 + f.phase * 1.3) * 0.012;
       const dip = Math.sin(t * 2.4 + f.phase) * 0.22;
-      f.armR.rotation.x = -cheersRaise * 0.68 + dip * (1 - cheersRaise);
-      f.armR.position.z = 0.08 + cheersRaise * 0.28;
+      f.armR.rotation.x = -cheersSpring * 0.72 + dip * Math.max(0, 1 - cheersSpring);
+      f.armR.position.z = 0.08 + cheersSpring * 0.28;
     }
 
     // Rising fragrant steam from hot Mookratha dome

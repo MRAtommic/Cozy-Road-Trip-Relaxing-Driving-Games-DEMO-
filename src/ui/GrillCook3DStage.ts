@@ -301,9 +301,14 @@ export function mountGrillCook3DStage(host: HTMLElement, opts: GrillCook3DOption
 
   let curA = 0;
   let curB = 0;
-  let targetFlipAngle = 0; // multiples of Math.PI
+  let targetFlipAngle = 0;
   let flipAngle = 0;
-  let flipAnimTimer = 0;
+  let flipVel = 0;
+  let meatY = 0.13;
+  let meatVy = 0;
+  let squashY = 1.0;
+  let squashVel = 0;
+  let tongsTimer = 0;
   let lastTs = performance.now();
   let rafId = 0;
   let disposed = false;
@@ -315,25 +320,46 @@ export function mountGrillCook3DStage(host: HTMLElement, opts: GrillCook3DOption
     lastTs = ts;
     const t = ts * 0.001;
 
-    // Gentle sizzling meat micro-vibration on hot grate
-    const sizzle = Math.sin(t * 28) * 0.004;
-    if (flipAnimTimer > 0) {
-      flipAnimTimer = Math.max(0, flipAnimTimer - dt);
-      const u = 1 - flipAnimTimer / 0.48;
-      const lift = Math.sin(u * Math.PI) * 0.42;
-      meatPivot.position.y = 0.13 + lift;
-      // Smoothly flip meat 180° through the air!
-      flipAngle = THREE.MathUtils.lerp(flipAngle, targetFlipAngle, Math.min(1, dt * 13));
-      meatPivot.rotation.x = flipAngle;
-      // Tongs swoop in, grab, twist & retreat!
+    // TRUE Parabolic Gravity Toss + Squash-and-Stretch Landing Bounce + Spring-Damper Flip!
+    if (meatY > 0.131 || meatVy > 0) {
+      meatVy -= 11.8 * dt;
+      meatY += meatVy * dt;
+      if (meatY <= 0.13) {
+        meatY = 0.13;
+        if (Math.abs(meatVy) > 0.8) {
+          // Physical thud squash & tiny elastic bounce!
+          squashVel = -Math.min(4.5, Math.abs(meatVy) * 1.4);
+          meatVy = Math.abs(meatVy) * 0.18;
+        } else {
+          meatVy = 0;
+        }
+      }
+    }
+    // Spring-damper rotational torque for silky 180° flip
+    const angErr = targetFlipAngle - flipAngle;
+    flipVel += (angErr * 58 - flipVel * 9.5) * dt;
+    flipAngle += flipVel * dt;
+
+    // Spring-damper squash & stretch volume conservation
+    const sqErr = 1.0 - squashY;
+    squashVel += (sqErr * 165 - squashVel * 14) * dt;
+    squashY = THREE.MathUtils.clamp(squashY + squashVel * dt, 0.72, 1.24);
+    const invXz = 1 / Math.sqrt(squashY);
+
+    const sizzle = meatY <= 0.132 ? Math.sin(t * 28) * 0.003 : 0;
+    meatPivot.position.y = meatY + sizzle;
+    meatPivot.rotation.x = flipAngle;
+    meatPivot.scale.set(invXz, squashY, invXz);
+
+    // Tongs swoop in smoothly during toss
+    if (tongsTimer > 0) {
+      tongsTimer = Math.max(0, tongsTimer - dt);
+      const u = 1 - tongsTimer / 0.56;
       tongs.visible = true;
-      tongs.position.set(THREE.MathUtils.lerp(1.45, 0.35, Math.sin(u * Math.PI)), 0.13 + lift, 0);
-      tongs.rotation.z = Math.sin(u * Math.PI) * 0.14;
+      tongs.position.set(THREE.MathUtils.lerp(1.48, 0.36, Math.sin(u * Math.PI)), meatY + 0.04, 0);
+      tongs.rotation.z = Math.sin(u * Math.PI) * 0.16;
     } else {
       tongs.visible = false;
-      flipAngle = targetFlipAngle;
-      meatPivot.rotation.x = flipAngle;
-      meatPivot.position.y = 0.13 + sizzle;
     }
 
     // Pulse live glowing charcoal embers / gas stove heat
@@ -346,7 +372,7 @@ export function mountGrillCook3DStage(host: HTMLElement, opts: GrillCook3DOption
       emberLight.intensity = 1.7 + Math.sin(t * 12) * 0.22;
     }
 
-    // Animate rising sizzling steam / smoke (turns darker gray if burning > 88%!)
+    // Buoyant convective smoke/steam (accelerates slightly & drifts laterally as it rises!)
     const maxCook = Math.max(curA, curB);
     const burning = maxCook > 0.85;
     for (const p of puffs) {
@@ -356,13 +382,13 @@ export function mountGrillCook3DStage(host: HTMLElement, opts: GrillCook3DOption
         p.sprite.position.set((Math.random() - 0.5) * 0.85, 0.22, (Math.random() - 0.5) * 0.5);
       }
       const k = p.age / p.life;
-      p.sprite.position.y += p.vy * dt;
-      p.sprite.position.x += p.vx * dt;
-      const sc = 0.22 + k * (burning ? 0.85 : 0.52);
+      p.sprite.position.y += (p.vy * (0.75 + k * 0.7)) * dt;
+      p.sprite.position.x += (p.vx + Math.sin(t * 2.2 + p.age * 4) * 0.08) * dt;
+      const sc = 0.22 + k * (burning ? 0.88 : 0.56);
       p.sprite.scale.set(sc, sc, 1);
       const sm = p.sprite.material as THREE.SpriteMaterial;
       sm.color.setHex(burning ? 0x45454a : 0xfff8f0);
-      sm.opacity = Math.sin(k * Math.PI) * (burning ? 0.55 : 0.32);
+      sm.opacity = Math.sin(k * Math.PI) * (burning ? 0.55 : 0.34);
     }
 
     renderer.render(scene, camera);
@@ -392,7 +418,9 @@ export function mountGrillCook3DStage(host: HTMLElement, opts: GrillCook3DOption
     },
     triggerFlip: () => {
       targetFlipAngle += Math.PI;
-      flipAnimTimer = 0.48;
+      meatVy = 3.25; // physical upward toss impulse!
+      squashVel = 2.4;
+      tongsTimer = 0.56;
     },
     triggerSeason: () => {
       spiceGroup.visible = true;

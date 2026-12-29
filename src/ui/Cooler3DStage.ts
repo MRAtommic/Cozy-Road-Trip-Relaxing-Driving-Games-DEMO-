@@ -372,6 +372,8 @@ export function mountCooler3DStage(
   const hitPt = new THREE.Vector3();
   let draggingUid: number | null = null;
   let dragOffset = new THREE.Vector3();
+  let lastDragPos = new THREE.Vector3();
+  const dropBounces = new Map<number, { y: number; vy: number }>();
 
   const updatePointer = (e: PointerEvent) => {
     const rect = renderer.domElement.getBoundingClientRect();
@@ -395,6 +397,7 @@ export function mountCooler3DStage(
         const mesh = meshByUid.get(uid);
         if (mesh && raycaster.ray.intersectPlane(dragPlane, hitPt)) {
           dragOffset.copy(mesh.position).sub(hitPt);
+          lastDragPos.copy(mesh.position);
         }
         return;
       }
@@ -413,9 +416,15 @@ export function mountCooler3DStage(
       if (mesh) {
         const halfW = trayW / 2 - 0.18;
         const halfD = trayD / 2 - 0.15;
-        mesh.position.x = THREE.MathUtils.clamp(hitPt.x + dragOffset.x, -halfW, halfW);
-        mesh.position.z = THREE.MathUtils.clamp(hitPt.z + dragOffset.z, -halfD, halfD);
-        mesh.position.y = 0.24; // lifted cleanly off the ice while dragging!
+        const nx = THREE.MathUtils.clamp(hitPt.x + dragOffset.x, -halfW, halfW);
+        const nz = THREE.MathUtils.clamp(hitPt.z + dragOffset.z, -halfD, halfD);
+        // Physical inertia pendulum lag: bottles tilt slightly backward against drag velocity!
+        const vx = (nx - lastDragPos.x);
+        const vz = (nz - lastDragPos.z);
+        mesh.rotation.z = THREE.MathUtils.lerp(mesh.rotation.z, THREE.MathUtils.clamp(-vx * 3.8, -0.32, 0.32), 0.35);
+        mesh.rotation.x = THREE.MathUtils.lerp(mesh.rotation.x, THREE.MathUtils.clamp(vz * 3.8, -0.32, 0.32), 0.35);
+        lastDragPos.set(nx, 0.24, nz);
+        mesh.position.set(nx, 0.24, nz); // lifted cleanly off the ice while dragging!
       }
     }
   };
@@ -432,7 +441,9 @@ export function mountCooler3DStage(
     renderer.domElement.style.cursor = 'grab';
     const mesh = meshByUid.get(uid);
     if (mesh) {
-      mesh.position.y = 0.08;
+      mesh.rotation.x = 0;
+      mesh.rotation.z = 0;
+      dropBounces.set(uid, { y: 0.24, vy: -0.6 }); // physical gravity drop & elastic ice bounce!
       callbacks.onMove(uid, toPixelX(mesh.position.x) - 28, toPixelY(mesh.position.z) - 28);
     }
   };
@@ -447,6 +458,25 @@ export function mountCooler3DStage(
   const renderLoop = (ts: number) => {
     if (disposed) return;
     const t = ts * 0.0025;
+    // Animate physical gravity drop + damped ice-cube bounce on recently moved bottles!
+    for (const [buid, b] of dropBounces.entries()) {
+      const m = meshByUid.get(buid);
+      if (!m) {
+        dropBounces.delete(buid);
+        continue;
+      }
+      b.vy -= 9.8 * 0.016;
+      b.y += b.vy * 0.016;
+      if (b.y <= 0.08) {
+        b.y = 0.08;
+        if (Math.abs(b.vy) > 0.35) {
+          b.vy = Math.abs(b.vy) * 0.32;
+        } else {
+          dropBounces.delete(buid);
+        }
+      }
+      m.position.y = b.y;
+    }
     if (curSel !== null && meshByUid.has(curSel)) {
       const m = meshByUid.get(curSel)!;
       selRing.visible = true;

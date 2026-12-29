@@ -110,8 +110,13 @@ export function mountPitStop3D(host: HTMLElement): PitStop3DHandle {
   oilDrop.visible = false;
   scene.add(oilDrop);
 
+  let wrenchAngle = 0;
+  let wrenchVel = 0;
   let wrenchTimer = 0;
-  let tirePulse = 0;
+  let wheelRotZ = 0;
+  let wheelVel = 0;
+  let tireScale = 1.0;
+  let tireVel = 0;
   let oilTimer = 0;
   let rafId = 0;
   let disposed = false;
@@ -122,26 +127,31 @@ export function mountPitStop3D(host: HTMLElement): PitStop3DHandle {
     const dt = Math.min(0.05, (ts - lastTs) / 1000);
     lastTs = ts;
 
+    // Spring-damper torque wrench impulse + wheel reaction kick!
+    wrenchVel += ((0 - wrenchAngle) * 75 - wrenchVel * 10) * dt;
+    wrenchAngle += wrenchVel * dt;
+    wheelVel *= Math.pow(0.08, dt);
+    wheelRotZ += wheelVel * dt;
+    wheelGrp.rotation.z = wheelRotZ;
+
     if (wrenchTimer > 0) {
       wrenchTimer = Math.max(0, wrenchTimer - dt);
       wrench.visible = true;
-      wrench.rotation.z = -Math.sin((wrenchTimer / 0.5) * Math.PI) * 1.4;
+      wrench.rotation.z = wrenchAngle;
     } else {
       wrench.visible = false;
     }
 
-    if (tirePulse > 0) {
-      tirePulse = Math.max(0, tirePulse - dt);
-      const s = 1 + Math.sin((tirePulse / 0.35) * Math.PI) * 0.045;
-      tire.scale.set(s, s, s);
-    } else {
-      tire.scale.setScalar(1);
-    }
+    // Damped elastic tire radial expansion oscillator!
+    tireVel += ((1.0 - tireScale) * 140 - tireVel * 12) * dt;
+    tireScale = THREE.MathUtils.clamp(tireScale + tireVel * dt, 0.94, 1.12);
+    tire.scale.setScalar(tireScale);
 
     if (oilTimer > 0) {
       oilTimer = Math.max(0, oilTimer - dt);
       oilDrop.visible = true;
-      oilDrop.position.set(0.7, 0.95 - (1 - oilTimer / 0.45) * 1.5, 0.22);
+      const fallT = 1 - oilTimer / 0.45;
+      oilDrop.position.set(0.7, 0.95 - fallT * fallT * 1.9, 0.22); // real g*t^2 drop!
     } else {
       oilDrop.visible = false;
     }
@@ -154,7 +164,10 @@ export function mountPitStop3D(host: HTMLElement): PitStop3DHandle {
 
   return {
     tightenLug: (count) => {
-      wrenchTimer = 0.5;
+      wrenchTimer = 0.52;
+      wrenchAngle = 0.2;
+      wrenchVel = -9.5; // crisp ratchet torque impulse!
+      wheelVel = -1.2;
       lugs.forEach((l, i) => {
         const m = l.material as THREE.MeshStandardMaterial;
         m.color.setHex(i < count ? 0x22c55e : 0xf4a261);
@@ -162,7 +175,7 @@ export function mountPitStop3D(host: HTMLElement): PitStop3DHandle {
       });
     },
     pumpTire: () => {
-      tirePulse = 0.35;
+      tireVel = 2.4; // pressurized bounce!
     },
     pourOil: () => {
       oilTimer = 0.45;
