@@ -57,6 +57,7 @@ import { CarWashMiniGame, WashTool } from './CarWashMiniGame';
 import { COOLER_CATALOG, CoolerItemDef, CoolerPlacedItem, getCoolerDef } from './CoolerOrganizer';
 import { mountCooler3DStage } from './Cooler3DStage';
 import { GrillCook3DHandle, mountGrillCook3DStage } from './GrillCook3DStage';
+import { LifeActivity3DHandle, LifeCutsceneKind, mountLifeActivity3D } from './LifeActivity3DScene';
 import { OPENING_STORY_SCENES, StoryPortrait3D, StorySpeakerId } from './StoryPortrait3D';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -256,6 +257,8 @@ export class GameHUD {
   private lastSocialSig = '';
   private grill3D: GrillCook3DHandle | null = null;
   private homePan3D: GrillCook3DHandle | null = null;
+  private lifeScene3D: LifeActivity3DHandle | null = null;
+  private lastLifeSceneKind = '';
   private homePanRaf = 0;
   private homePanState: {
     recipeId: string;
@@ -1129,8 +1132,9 @@ export class GameHUD {
 
         <!-- Cozy Life-Sim Fullscreen Transition Overlay (Shower / Sofa Movie / Overnight Sleep) -->
         <div class="life-overlay hidden" id="life-activity-overlay">
-          <div class="life-overlay-card">
+          <div class="life-overlay-card" style="max-width:460px; width:92vw;">
             <div class="life-overlay-tag">ชีวิตประจำวัน · บ้านพัก 2 ชั้น</div>
+            <div id="life-3d-host" style="width:100%; margin:8px 0 10px; border:1px solid rgba(255,255,255,0.16); border-radius:2px; overflow:hidden;"></div>
             <div class="life-overlay-title" id="life-overlay-title">กำลังพักผ่อน...</div>
             <div class="life-overlay-sub" id="life-overlay-sub"></div>
           </div>
@@ -3461,14 +3465,35 @@ export class GameHUD {
     this.setBar(this.hygieneFill, s.hygiene);
     this.setBar(this.moodFill, s.mood);
 
-    // Cozy Fullscreen Life Activity Overlay (Shower / Sofa / Sleep)
+    // Cozy Fullscreen Life Activity Overlay w/ Live Animated 3D Shower / Sleep / Sofa Cutscenes!
     if (s.lifeActivity) {
       this.lifeOverlayTitle.textContent = s.lifeActivity.title;
       this.lifeOverlaySub.textContent = s.lifeActivity.sub;
       this.lifeOverlayEl.dataset.kind = s.lifeActivity.kind;
       this.lifeOverlayEl.classList.remove('hidden');
+      const kindKey = `${s.lifeActivity.kind}|${s.lifeActivity.title}`;
+      if (this.lastLifeSceneKind !== kindKey) {
+        this.lastLifeSceneKind = kindKey;
+        this.lifeScene3D?.dispose();
+        const host = document.getElementById('life-3d-host');
+        if (host) {
+          const sceneKind: LifeCutsceneKind =
+            s.lifeActivity.kind === 'shower'
+              ? 'shower'
+              : s.lifeActivity.kind === 'sleep'
+              ? 'sleep'
+              : 'sofa';
+          const withMin = s.lifeActivity.title.includes('น้องมิน') || s.lifeActivity.sub.includes('น้องมิน');
+          this.lifeScene3D = mountLifeActivity3D(host, sceneKind, withMin);
+        }
+      }
     } else {
       this.lifeOverlayEl.classList.add('hidden');
+      if (this.lifeScene3D) {
+        this.lifeScene3D.dispose();
+        this.lifeScene3D = null;
+        this.lastLifeSceneKind = '';
+      }
     }
 
     const driving = s.controlMode === 'driving';

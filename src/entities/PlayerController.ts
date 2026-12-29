@@ -3,6 +3,7 @@ import { InputManager } from '../core/InputManager';
 import { gameStore, VEHICLE_CATALOG } from '../state/gameStore';
 import { getStarterHomeFloorY, WorldItem } from '../world/StarterHome';
 import { createShopItemMesh, WalkInShopItem } from '../world/CityZone';
+import { Consume3DEventDetail, createConsumableProp3D } from '../world/ConsumableProps3D';
 import { VehicleController } from './VehicleController';
 import { getTerrainHeight, getZoneAt } from '../world/RoadSpline';
 import { WorldHotspot } from '../world/OpenWorld';
@@ -26,6 +27,12 @@ export class PlayerController {
   private nearbyAction: (() => void) | null = null;
   private nearbyEnterVehicle = false;
   private heldShopItem: { item: WalkInShopItem; mesh: THREE.Group } | null = null;
+  // Real 3rd-person / 2nd-person world-space eat/drink prop attached directly to the character's mouth!
+  private readonly consumePivot = new THREE.Group();
+  private consumePropMesh: THREE.Group | null = null;
+  private consumeTimer = 0;
+  private consumeDuration = 2.6;
+  private consumeIsDrink = true;
 
   constructor(scene: THREE.Scene, spawnPoint: THREE.Vector3) {
     this.position.copy(spawnPoint);
@@ -35,7 +42,31 @@ export class PlayerController {
       showBackpack: true,
     });
     this.rig.root.position.copy(spawnPoint);
+    this.consumePivot.visible = false;
+    this.rig.root.add(this.consumePivot);
     scene.add(this.rig.root);
+
+    // Small sculpted hand attached inside world-space consumePivot (visible in 3rd & 2nd person!)
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xe2ad87, roughness: 0.6 });
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), skinMat);
+    hand.position.set(0.04, -0.02, -0.01);
+    this.consumePivot.add(hand);
+
+    window.addEventListener('roadtrip:consume-3d', (e: Event) => {
+      const d = (e as CustomEvent<Consume3DEventDetail>).detail;
+      if (!d) return;
+      if (this.consumePropMesh) {
+        this.consumePivot.remove(this.consumePropMesh);
+        this.consumePropMesh = null;
+      }
+      const m = createConsumableProp3D(d.kind);
+      m.scale.setScalar(d.isDrink ? 0.72 : 0.66);
+      m.position.set(0, d.isDrink ? -0.14 : -0.08, 0);
+      this.consumePivot.add(m);
+      this.consumePropMesh = m;
+      this.consumeIsDrink = d.isDrink;
+      this.consumeTimer = this.consumeDuration;
+    });
   }
 
   public setVisible(v: boolean): void {
@@ -178,6 +209,37 @@ export class PlayerController {
       this.rig.setAction('Idle', 1.0);
     }
     this.rig.update(dt);
+
+    // Update REAL 3rd-person / 2nd-person Eat/Drink prop anchored straight to character's mouth (-Z front)!
+    if (this.consumeTimer > 0) {
+      this.consumeTimer = Math.max(0, this.consumeTimer - dt);
+      const p = 1 - this.consumeTimer / this.consumeDuration;
+      const raise = p < 0.22 ? THREE.MathUtils.smoothstep(p, 0, 0.22) : p > 0.78 ? 1 - THREE.MathUtils.smoothstep(p, 0.78, 1) : 1;
+      const sip = Math.sin(Math.max(0, p - 0.18) * 14.0) * 0.11 * raise;
+      this.consumePivot.visible = isThirdPerson && this.consumeTimer > 0;
+      if (this.consumeIsDrink) {
+        // Traveler faces -Z, so mouth sits at (0, 1.48, -0.22) and +X rotation tilts bottle top straight toward +Z lips!
+        this.consumePivot.position.set(
+          THREE.MathUtils.lerp(0.24, 0.02, raise),
+          THREE.MathUtils.lerp(1.06, 1.49, raise) + sip * 0.03,
+          THREE.MathUtils.lerp(-0.28, -0.30, raise)
+        );
+        this.consumePivot.rotation.set(raise * 1.16 + sip, 0, 0);
+      } else {
+        const bite = Math.sin(Math.max(0, p - 0.15) * 16.0) * 0.03 * raise;
+        this.consumePivot.position.set(
+          THREE.MathUtils.lerp(0.24, 0.01, raise),
+          THREE.MathUtils.lerp(1.06, 1.46, raise) + bite,
+          THREE.MathUtils.lerp(-0.28, -0.29, raise)
+        );
+        this.consumePivot.rotation.set(raise * 0.35 + bite * 2.0, 0, 0);
+        if (this.consumePropMesh) {
+          this.consumePropMesh.scale.setScalar(THREE.MathUtils.lerp(0.66, 0.36, THREE.MathUtils.smoothstep(p, 0.22, 0.92)));
+        }
+      }
+    } else {
+      this.consumePivot.visible = false;
+    }
 
     // 3. First-Person OR Third-Person Camera
     if (isThirdPerson) {
