@@ -1012,13 +1012,17 @@ export class GameHUD {
           <div class="cel-sub" id="cel-sub">ส่งสินค้าสมบูรณ์ 100%</div>
         </div>
         <div class="hud-top-right">
-          <button class="hud-util-btn" id="btn-hud-cooler">กระติกน้ำแข็ง</button>
-          <button class="hud-util-btn" id="btn-hud-life">ชีวิต &amp; ธุรกิจ</button>
-          <button class="hud-util-btn" id="btn-hud-home">บ้าน 2 ชั้น</button>
-          <button class="hud-util-btn" id="btn-hud-photo">สตูดิโอภาพ</button>
-          <button class="hud-util-btn" id="btn-hud-garage">แต่งรถ [U]</button>
-          <button class="hud-util-btn" id="btn-hud-fs">เต็มจอ</button>
-          <button class="hud-util-btn" id="btn-hud-settings">ตั้งค่า [O]</button>
+          <button class="hud-util-btn" id="btn-hud-map">แผนที่ [M]</button>
+          <button class="hud-util-btn hud-menu-toggle" id="btn-hud-menu">เมนู ▾</button>
+          <div class="hud-menu-drawer hidden" id="hud-menu-drawer">
+            <button class="hud-menu-item" id="btn-hud-cooler"><span>กระติกน้ำแข็ง</span><kbd>3D</kbd></button>
+            <button class="hud-menu-item" id="btn-hud-life"><span>ชีวิต &amp; ธุรกิจ</span><kbd>SIM</kbd></button>
+            <button class="hud-menu-item" id="btn-hud-home"><span>แต่งบ้าน 2 ชั้น</span><kbd>HOME</kbd></button>
+            <button class="hud-menu-item" id="btn-hud-garage"><span>อู่แต่งรถ 360°</span><kbd>U</kbd></button>
+            <button class="hud-menu-item" id="btn-hud-photo"><span>สตูดิโอถ่ายภาพ</span><kbd>CAM</kbd></button>
+            <button class="hud-menu-item" id="btn-hud-fs"><span>สลับเต็มจอ</span><kbd>F11</kbd></button>
+            <button class="hud-menu-item" id="btn-hud-settings"><span>ตั้งค่าเกม</span><kbd>O</kbd></button>
+          </div>
         </div>
 
         <!-- Top Left: 1-line Compact Goal Pill + Foldable [Tab] Memo -->
@@ -1759,6 +1763,36 @@ export class GameHUD {
     this.coolerToolbarEl = document.getElementById('cooler-toolbar')!;
     document.getElementById('cooler-close')!.addEventListener('click', () => {
       gameStore.getState().closeModal();
+    });
+    const hudMenuBtn = document.getElementById('btn-hud-menu');
+    const hudMenuDrawer = document.getElementById('hud-menu-drawer');
+    const closeHudMenu = () => {
+      hudMenuDrawer?.classList.add('hidden');
+      if (hudMenuBtn) hudMenuBtn.textContent = 'เมนู ▾';
+    };
+    document.getElementById('btn-hud-map')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeHudMenu();
+      gameStore.getState().openModal('phone');
+    });
+    hudMenuBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = hudMenuDrawer?.classList.contains('hidden');
+      hudMenuDrawer?.classList.toggle('hidden', !willOpen);
+      hudMenuBtn.textContent = willOpen ? 'ปิด ▴' : 'เมนู ▾';
+    });
+    hudMenuDrawer?.addEventListener('click', () => {
+      closeHudMenu();
+    });
+    window.addEventListener('click', (e) => {
+      if (
+        hudMenuDrawer &&
+        !hudMenuDrawer.classList.contains('hidden') &&
+        !hudMenuDrawer.contains(e.target as Node) &&
+        e.target !== hudMenuBtn
+      ) {
+        closeHudMenu();
+      }
     });
     document.getElementById('btn-hud-cooler')!.addEventListener('click', () => {
       gameStore.getState().openModal('cooler');

@@ -107,12 +107,18 @@ function applyFoliageWindAndSSS(mat: THREE.MeshStandardMaterial, sssTintHex: num
         varying vec3 vLeafWorldPos;`
       )
       .replace(
+        '#include <normal_fragment_begin>',
+        `#include <normal_fragment_begin>
+        // Prevent Three.js DoubleSide faceDirection flip from pointing foliage normals into the ground (fixes black tree shadows!)
+        normal = normalize(vec3(normal.x * 0.65, abs(normal.y) + 0.68, normal.z * 0.65));`
+      )
+      .replace(
         '#include <dithering_fragment>',
-        `// Backlit Golden-Green Sun Subsurface Translucency through tropical leaves!
+        `// Backlit Golden-Green Sun Subsurface Translucency + soft sky-bounce canopy lift!
         vec3 leafView = normalize(cameraPosition - vLeafWorldPos);
-        float backLit = pow(max(dot(leafView, -normalize(uSunDir)), 0.0001), 3.2);
+        float backLit = pow(max(dot(leafView, -normalize(uSunDir)), 0.0001), 2.8);
         float sunUp = smoothstep(0.02, 0.25, uSunDir.y);
-        gl_FragColor.rgb += uSssColor * backLit * sunUp * 0.34;
+        gl_FragColor.rgb += uSssColor * (backLit * 0.36 + 0.09) * sunUp;
         #include <dithering_fragment>`
       );
   };
@@ -155,7 +161,7 @@ function createCrossedCanopyGeo(radius: number): THREE.BufferGeometry {
     ];
     corners.forEach(([cx, cy], ci) => {
       v.set(cx, cy, 0).applyQuaternion(q);
-      n.set(0, 0.7, 0.7).applyQuaternion(q).normalize();
+      n.set(v.x * 0.55, Math.abs(v.y) * 0.65 + radius * 1.15, v.z * 0.55).normalize();
       positions.push(v.x, v.y, v.z);
       normals.push(n.x, n.y, n.z);
       uvs.push(uvCorners[ci][0], uvCorners[ci][1]);

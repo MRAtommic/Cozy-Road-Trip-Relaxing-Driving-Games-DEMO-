@@ -179,20 +179,22 @@ body,
 
 .hud-top-right {
   position: fixed;
-  top: 18px;
-  right: 20px;
+  top: 14px;
+  right: 16px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   pointer-events: auto;
+  z-index: 22;
 }
 
 .hud-util-btn {
   border: 1px solid rgba(242, 236, 224, 0.24);
-  background: rgba(23, 26, 30, 0.72);
+  background: rgba(20, 23, 27, 0.78);
+  backdrop-filter: blur(6px);
   color: var(--paper);
   padding: 6px 11px;
-  border-radius: 3px;
+  border-radius: 2px;
   font-family: var(--font-sans);
   font-size: 12px;
   font-weight: 600;
@@ -200,7 +202,66 @@ body,
 }
 
 .hud-util-btn:hover {
-  background: rgba(38, 42, 48, 0.9);
+  background: rgba(38, 42, 48, 0.92);
+}
+
+.hud-menu-toggle {
+  border-color: rgba(244, 211, 126, 0.45);
+  color: #f4d37e;
+}
+
+.hud-menu-drawer {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 196px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px;
+  background: rgba(20, 23, 27, 0.92);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(242, 236, 224, 0.24);
+  border-top: 2px solid var(--highway);
+  border-radius: 2px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48);
+  z-index: 40;
+}
+
+.hud-menu-drawer.hidden {
+  display: none;
+}
+
+.hud-menu-item {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 7px 9px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  color: var(--paper);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hud-menu-item:hover {
+  background: rgba(242, 236, 224, 0.12);
+  border-color: rgba(242, 236, 224, 0.18);
+}
+
+.hud-menu-item kbd {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  padding: 1px 4px;
+  color: rgba(242, 236, 224, 0.72);
+  background: rgba(242, 236, 224, 0.1);
+  border-radius: 2px;
 }
 
 .fps-pill {
@@ -910,21 +971,22 @@ body,
 /* --- TOP CENTER: Highway Compass + Time + Zone Badge --- */
 .top-bar {
   position: fixed;
-  top: 18px;
+  top: 14px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 
 .compass-strip {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 6px 18px;
-  background: rgba(23, 26, 30, 0.72);
+  gap: 11px;
+  padding: 5px 13px;
+  background: rgba(20, 23, 27, 0.76);
+  backdrop-filter: blur(6px);
   border-bottom: 1.5px solid rgba(242, 236, 224, 0.24);
   border-radius: 2px;
 }
@@ -5068,6 +5130,80 @@ body,
   place-items: center;
   flex-shrink: 0;
 }
+/* ===== v96 ZERO-OVERLAP TOUCH-ACTIVE HUD (Works at ANY screen width: Phones, Foldables, Tablets & Touch Laptops!) ===== */
+body.touch-active .hud-top-right,
+body.touch-active .radio-pill,
+body.touch-active .phone-dash,
+body.touch-active .interact-prompt {
+  display: none !important;
+}
+
+body.touch-active .top-bar {
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  transform: none;
+  align-items: flex-start;
+  max-width: calc(100vw - 230px);
+  z-index: 18;
+}
+
+body.touch-active .compass-strip {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  gap: 7px;
+  padding: 4px 9px;
+  font-size: 11px;
+  height: 29px;
+  overflow: hidden;
+}
+
+body.touch-active .fps-pill,
+body.touch-active .level-badge {
+  display: none !important;
+}
+
+body.touch-active .journal-wrap {
+  top: calc(max(10px, env(safe-area-inset-top)) + 36px);
+  left: max(10px, env(safe-area-inset-left));
+  width: min(228px, calc(100vw - 240px));
+  z-index: 18;
+}
+
+body.touch-active .journal-pill {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+body.touch-active .survival-cluster {
+  top: calc(max(10px, env(safe-area-inset-top)) + 70px);
+  bottom: auto;
+  left: max(10px, env(safe-area-inset-left));
+  width: 98px;
+  padding: 5px 7px;
+  gap: 4px;
+  z-index: 14;
+}
+
+body.touch-active .dash-cluster {
+  top: calc(max(10px, env(safe-area-inset-top)) + 42px);
+  bottom: auto;
+  right: max(10px, env(safe-area-inset-right));
+  transform: scale(0.54);
+  transform-origin: top right;
+  z-index: 14;
+}
+
+body.touch-active .job-hud {
+  position: fixed;
+  top: calc(max(10px, env(safe-area-inset-top)) + 132px);
+  left: max(10px, env(safe-area-inset-left));
+  margin-top: 0;
+  min-width: 0;
+  width: min(220px, calc(100vw - 240px));
+  padding: 5px 8px;
+  z-index: 15;
+}
+
 .rand-call-badge {
   font-size: 11px;
   font-weight: 700;

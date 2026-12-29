@@ -390,6 +390,7 @@ export class TouchControls {
       !s.cinematicHud;
 
     this.container.classList.toggle('hidden', !showTouch);
+    document.body.classList.toggle('touch-active', showTouch);
     if (!showTouch) {
       if (this.menuOpen) {
         this.menuOpen = false;

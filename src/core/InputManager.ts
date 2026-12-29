@@ -30,10 +30,10 @@ export class InputManager {
   public isActivelyLooking = false;
 
   constructor(private readonly domElement: HTMLElement) {
+    // Only treat as touch-primary device on coarse touchscreens or mobile/tablet widths (never dump mobile buttons on 1920px mouse PCs!)
     this.isTouchDevice =
-      'ontouchstart' in window ||
-      navigator.maxTouchPoints > 0 ||
-      window.matchMedia('(pointer: coarse)').matches;
+      window.matchMedia('(pointer: coarse)').matches ||
+      (('ontouchstart' in window || navigator.maxTouchPoints > 0) && window.innerWidth <= 1180);
 
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
