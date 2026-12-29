@@ -57,7 +57,7 @@ export const POLICE_MISSIONS: PoliceMissionDef[] = [
     suspectName: 'แก๊งซิ่งป่วนทางหลวง 104',
     suspectVehicle: 'รถเก๋งแต่งซิ่งสีดำเงา',
     paintHex: 0x181c24,
-    baseSpeedMs: 24.5,
+    baseSpeedMs: 18.5,
     reward: 1500,
     xp: 220,
   },
@@ -65,7 +65,7 @@ export const POLICE_MISSIONS: PoliceMissionDef[] = [
     suspectName: 'แก๊งขนของเถื่อนแหกด่าน',
     suspectVehicle: 'รถเก๋งหลบหนีสีน้ำเงินเข้ม',
     paintHex: 0x172554,
-    baseSpeedMs: 27.5,
+    baseSpeedMs: 20.8,
     reward: 2200,
     xp: 320,
   },
@@ -73,7 +73,7 @@ export const POLICE_MISSIONS: PoliceMissionDef[] = [
     suspectName: 'โจรปล้นร้านทองซิ่งหนีลงใต้',
     suspectVehicle: 'รถสปอร์ตเทอร์โบสีแดงเข้ม',
     paintHex: 0x7f1d1d,
-    baseSpeedMs: 30.5,
+    baseSpeedMs: 23.0,
     reward: 3200,
     xp: 450,
   },
@@ -485,13 +485,13 @@ export class ThaiPoliceSystem {
     this.suspectBeaconMesh.visible = true;
     this.suspectSmoke.visible = false;
 
-    // Spawn fugitive ~55m ahead of player along Highway 104!
-    const spawnZ = THREE.MathUtils.clamp(playerPos.z + 55, 110, 3020);
+    // Spawn fugitive ~36m ahead of player along Highway 104 from a fair getaway pull-out speed!
+    const spawnZ = THREE.MathUtils.clamp(playerPos.z + 36, 110, 3020);
     const sx = getRoadCenterX(spawnZ) + 1.8;
     const sy = getRoadElevation(spawnZ);
     this.suspectPos.set(sx, sy, spawnZ);
     this.suspectYaw = 0;
-    this.suspectSpeed = def.baseSpeedMs * 0.75;
+    this.suspectSpeed = 10.0;
     this.suspectGroup.position.copy(this.suspectPos);
     this.suspectGroup.rotation.set(0, 0, 0);
     return def;
@@ -761,10 +761,11 @@ export class ThaiPoliceSystem {
           );
         }
       } else if (this.dutyMissionActive) {
-        // Suspect drives fast along Highway 104 with evasive weaving & smart rubber-banding!
+        // Balanced, catchable highway getaway pace (never surges away when player closes in; slows as damaged!)
         const aheadZ = this.suspectPos.z - playerPos.z;
-        const rubberMult = aheadZ > 115 ? 0.62 : aheadZ > 70 ? 0.84 : aheadZ < 18 ? 1.12 : 1.0;
-        const targetSpd = this.dutyMissionDef.baseSpeedMs * rubberMult;
+        const rubberMult = aheadZ > 75 ? 0.48 : aheadZ > 42 ? 0.72 : aheadZ >= 12 ? 0.92 : 0.96;
+        const damageMult = 0.74 + 0.26 * (this.suspectHp / 100);
+        const targetSpd = this.dutyMissionDef.baseSpeedMs * rubberMult * damageMult;
         this.suspectSpeed = THREE.MathUtils.lerp(this.suspectSpeed, targetSpd, Math.min(1, dt * 1.8));
         this.suspectPos.z += this.suspectSpeed * dt;
 
@@ -796,7 +797,7 @@ export class ThaiPoliceSystem {
         }
 
         // RAM / PIT-MANEUVER COLLISION DETECTION!
-        if (isDriving && distPlayer < 3.95 && this.suspectRamCooldown <= 0 && speedKmh > 18) {
+        if (isDriving && distPlayer < 4.35 && this.suspectRamCooldown <= 0 && speedKmh > 16) {
           this.suspectRamCooldown = 0.65;
           const hitStrength = THREE.MathUtils.clamp(speedKmh / 90, 0.45, 1.35);
           const dmg = Math.round(28 + hitStrength * 22);
