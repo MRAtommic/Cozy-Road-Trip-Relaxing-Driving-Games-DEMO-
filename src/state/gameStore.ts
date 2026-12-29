@@ -261,14 +261,115 @@ export interface PoliceDutyState {
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type ColorPreset = 'natural' | 'warm_film' | 'cinematic_dusk';
 export type PaintFinish = 'gloss' | 'metallic' | 'matte';
-export type DashboardOrnament = 'none' | 'maneki' | 'lighthouse' | 'shell' | 'mug';
+export type DashboardOrnament = 'none' | 'maneki' | 'lighthouse' | 'shell' | 'mug' | 'cactus' | 'photo_frame';
+export type MirrorCharmId = 'none' | 'garland' | 'lucky_dice' | 'amulet' | 'plush_bear' | 'pine_freshener';
+export type CupHolderItemId = 'none' | 'coffee' | 'tumbler' | 'boba' | 'energy_can';
+export type ScreenStyleId = 'stock' | 'wide_android' | 'dual_carplay' | 'retro_din';
+export type SteeringStyleId = 'stock' | 'sport_red' | 'classic_wood' | 'carbon_f1';
+export type ClusterStyleId = 'stock' | 'sport_red' | 'cyber_blue' | 'retro_amber';
+export type ConsoleTrimId = 'stock' | 'walnut' | 'carbon' | 'tan_leather' | 'cream_cozy';
+export type ShifterStyleId = 'stock' | 'crystal_bubble' | 'katana' | 'racing_ball' | 'wood_knob';
+export type AmbientColorId = 'off' | 'amber' | 'ice_blue' | 'emerald' | 'rose';
 
-export const DASHBOARD_ORNAMENTS: Array<{ id: DashboardOrnament; name: string }> = [
-  { id: 'none', name: 'ไม่วางของตกแต่ง' },
-  { id: 'maneki', name: 'แมวกวักนำโชค (สีทอง)' },
-  { id: 'lighthouse', name: 'ประภาคารจิ๋วหาดทางไกล' },
-  { id: 'shell', name: 'หอยสังข์ทองริมหาด' },
-  { id: 'mug', name: 'แก้วกาแฟดอยหมอก' },
+export interface InteriorCustomConfig {
+  mirrorCharm: MirrorCharmId;
+  cupItem: CupHolderItemId;
+  screenStyle: ScreenStyleId;
+  steeringStyle: SteeringStyleId;
+  clusterStyle: ClusterStyleId;
+  consoleTrim: ConsoleTrimId;
+  shifterStyle: ShifterStyleId;
+  ambientColor: AmbientColorId;
+}
+
+export const DEFAULT_INTERIOR_CUSTOM: InteriorCustomConfig = {
+  mirrorCharm: 'garland',
+  cupItem: 'coffee',
+  screenStyle: 'stock',
+  steeringStyle: 'stock',
+  clusterStyle: 'stock',
+  consoleTrim: 'stock',
+  shifterStyle: 'stock',
+  ambientColor: 'amber',
+};
+
+export interface InteriorOptionDef<T extends string = string> {
+  id: T;
+  name: string;
+  price: number;
+  desc?: string;
+}
+
+export const MIRROR_CHARM_CATALOG: InteriorOptionDef<MirrorCharmId>[] = [
+  { id: 'none', name: 'ถอดออก (ไม่ห้อย)', price: 0 },
+  { id: 'garland', name: 'พวงมาลัยดอกมะลิ 3 อุบะ', price: 0 },
+  { id: 'pine_freshener', name: 'น้ำหอมต้นสนป่าเขา', price: 120 },
+  { id: 'lucky_dice', name: 'ลูกเต๋าคู่ห้อยกระจก', price: 180 },
+  { id: 'plush_bear', name: 'ตุ๊กตาหมีจิ๋วน่ารัก', price: 220 },
+  { id: 'amulet', name: 'เหรียญพระเลี่ยมทอง', price: 280 },
+];
+
+export const CUP_ITEM_CATALOG: InteriorOptionDef<CupHolderItemId>[] = [
+  { id: 'none', name: 'ถอดออก (ช่องว่าง)', price: 0 },
+  { id: 'coffee', name: 'แก้วกาแฟเย็น Takeaway', price: 0 },
+  { id: 'energy_can', name: 'กระป๋องชูกำลังซิ่ง', price: 120 },
+  { id: 'boba', name: 'ชานมไข่มุกพร้อมหลอด', price: 150 },
+  { id: 'tumbler', name: 'แก้วเก็บความเย็น Yeti', price: 220 },
+];
+
+export const SCREEN_STYLE_CATALOG: InteriorOptionDef<ScreenStyleId>[] = [
+  { id: 'stock', name: 'จอมาตรฐาน 8 นิ้ว', price: 0 },
+  { id: 'retro_din', name: 'วิทยุ 2-DIN ย้อนยุค 90s', price: 520 },
+  { id: 'wide_android', name: 'จอ Android กว้าง 12 นิ้ว', price: 850 },
+  { id: 'dual_carplay', name: 'จอคู่ Pro CarPlay + เกจวัดบูสต์', price: 1450 },
+];
+
+export const STEERING_STYLE_CATALOG: InteriorOptionDef<SteeringStyleId>[] = [
+  { id: 'stock', name: 'พวงมาลัยหนังเดิม 3 ก้าน', price: 0 },
+  { id: 'sport_red', name: 'พวงมาลัยซิ่ง Alcantara ก้านแดง', price: 780, desc: 'จับกระชับ เลี้ยวคม +8%' },
+  { id: 'classic_wood', name: 'พวงมาลัยไม้ Nardi โครเมียม', price: 920, desc: 'วินเทจหรูคลาสสิก' },
+  { id: 'carbon_f1', name: 'พวงมาลัยคาร์บอนท้ายตัด + Shift Light', price: 1350, desc: 'เลี้ยวไว +12% พร้อมไฟรอบเครื่อง' },
+];
+
+export const CLUSTER_STYLE_CATALOG: InteriorOptionDef<ClusterStyleId>[] = [
+  { id: 'stock', name: 'หน้าปัด OLED มาตรฐาน', price: 0 },
+  { id: 'retro_amber', name: 'หน้าปัดเข็มสีอำพันเรโทร', price: 540 },
+  { id: 'sport_red', name: 'หน้าปัดซิ่งเรดไลน์แดง', price: 680 },
+  { id: 'cyber_blue', name: 'หน้าปัดดิจิทัลนีออนฟ้า Full-LCD', price: 950 },
+];
+
+export const CONSOLE_TRIM_CATALOG: InteriorOptionDef<ConsoleTrimId>[] = [
+  { id: 'stock', name: 'ไวนิลดำมาตรฐาน', price: 0 },
+  { id: 'cream_cozy', name: 'คอนโซลทูโทนครีม-น้ำตาลอบอุ่น', price: 790 },
+  { id: 'walnut', name: 'ลายไม้วอลนัท Luxury', price: 880 },
+  { id: 'tan_leather', name: 'หนังแท้สีแทนพรีเมียม', price: 1050 },
+  { id: 'carbon', name: 'คาร์บอนไฟเบอร์สปอร์ต', price: 1150 },
+];
+
+export const SHIFTER_STYLE_CATALOG: InteriorOptionDef<ShifterStyleId>[] = [
+  { id: 'stock', name: 'หัวเกียร์หนังมาตรฐาน', price: 0 },
+  { id: 'wood_knob', name: 'หัวเกียร์ไม้วอลนัทคลาสสิก', price: 420 },
+  { id: 'crystal_bubble', name: 'หัวเกียร์แท่งคริสตัลใสซิ่งไทย', price: 490 },
+  { id: 'racing_ball', name: 'หัวเกียร์ไทเทเนียม + แป้นอลูมิเนียม', price: 560 },
+  { id: 'katana', name: 'หัวเกียร์ด้ามดาบซามูไรพันเชือก', price: 680 },
+];
+
+export const AMBIENT_COLOR_CATALOG: InteriorOptionDef<AmbientColorId>[] = [
+  { id: 'off', name: 'ปิดไฟ Ambient', price: 0 },
+  { id: 'amber', name: 'ส้มอุ่น (Warm Amber)', price: 0 },
+  { id: 'ice_blue', name: 'ฟ้าไอซ์บลู (Ice Blue)', price: 240 },
+  { id: 'emerald', name: 'เขียวมรกต (Emerald)', price: 240 },
+  { id: 'rose', name: 'ชมพูโรแมนติก (Rose)', price: 240 },
+];
+
+export const DASHBOARD_ORNAMENTS: Array<{ id: DashboardOrnament; name: string; price: number }> = [
+  { id: 'none', name: 'ถอดออก (ไม่วาง)', price: 0 },
+  { id: 'maneki', name: 'แมวกวักนำโชค (สีทอง)', price: 0 },
+  { id: 'lighthouse', name: 'ประภาคารจิ๋วหาดทางไกล', price: 0 },
+  { id: 'shell', name: 'หอยสังข์ทองริมหาด', price: 0 },
+  { id: 'mug', name: 'แก้วกาแฟดอยหมอก', price: 0 },
+  { id: 'cactus', name: 'กระบองเพชรจิ๋วกระถางดิน', price: 160 },
+  { id: 'photo_frame', name: 'กรอบรูปคู่ตั้งคอนโซล', price: 240 },
 ];
 
 export const STORY_CHAPTERS: Record<number, { title: string; goal: string }> = {
@@ -312,10 +413,23 @@ export interface VehicleCustomConfig {
   bullbar: boolean;
   liftKit: boolean;
   turboBoost: boolean;
+  engineTune: boolean;
+  sportBrakes: boolean;
+  sportTires: boolean;
+  ecoTank: boolean;
 }
 
 export const UPGRADE_PRICES: Record<
-  'liftKit' | 'rooftopTent' | 'sideAwning' | 'spotlights' | 'bullbar' | 'turboBoost',
+  | 'liftKit'
+  | 'rooftopTent'
+  | 'sideAwning'
+  | 'spotlights'
+  | 'bullbar'
+  | 'turboBoost'
+  | 'engineTune'
+  | 'sportBrakes'
+  | 'sportTires'
+  | 'ecoTank',
   number
 > = {
   liftKit: 450,
@@ -324,6 +438,10 @@ export const UPGRADE_PRICES: Record<
   spotlights: 350,
   bullbar: 500,
   turboBoost: 900,
+  engineTune: 1100,
+  sportBrakes: 650,
+  sportTires: 720,
+  ecoTank: 680,
 };
 
 export interface TripMissionDef {
@@ -712,6 +830,10 @@ const DEFAULT_CUSTOM: VehicleCustomConfig = {
   bullbar: false,
   liftKit: false,
   turboBoost: false,
+  engineTune: false,
+  sportBrakes: false,
+  sportTires: false,
+  ecoTank: false,
 };
 
 function loadSavedSettings(): GameSettings {
@@ -759,6 +881,8 @@ function loadSavedProgress(): Partial<GameState> {
       level: typeof parsed.level === 'number' ? parsed.level : 1,
       bestFishRecord: parsed.bestFishRecord ?? null,
       dashboardOrnament: parsed.dashboardOrnament ?? 'maneki',
+      interiorCustom: { ...DEFAULT_INTERIOR_CUSTOM, ...(parsed.interiorCustom ?? {}) },
+      ownedInteriorParts: Array.isArray(parsed.ownedInteriorParts) ? parsed.ownedInteriorParts : [],
       storyChapter: typeof parsed.storyChapter === 'number' ? parsed.storyChapter : 1,
       hornType: parsed.hornType ?? 'standard',
       licensePlate: parsed.licensePlate ?? { text: 'กข 104', province: 'กรุงเทพมหานคร', goldStyle: false },
@@ -838,6 +962,9 @@ export interface GameState {
   level: number;
   bestFishRecord: FishRecord | null;
   dashboardOrnament: DashboardOrnament;
+  interiorCustom: InteriorCustomConfig;
+  ownedInteriorParts: string[];
+  garageViewMode: 'exterior' | 'interior';
   storyChapter: number;
   cinematicHud: boolean;
   banner: CelebrationBanner | null;
@@ -897,9 +1024,15 @@ export interface GameState {
   refreshAtWaterfall: () => void;
   callMobileFuelRescue: () => void;
   updateCustom: (patch: Partial<VehicleCustomConfig>) => void;
-  buyOrTogglePart: (
-    part: 'liftKit' | 'rooftopTent' | 'sideAwning' | 'spotlights' | 'bullbar' | 'turboBoost'
+  buyOrTogglePart: (part: keyof typeof UPGRADE_PRICES) => boolean;
+  buyOrSelectInterior: <K extends keyof InteriorCustomConfig>(
+    slot: K,
+    id: InteriorCustomConfig[K],
+    price: number,
+    label: string
   ) => boolean;
+  buyOrSelectOrnament: (id: DashboardOrnament) => boolean;
+  setGarageViewMode: (m: 'exterior' | 'interior') => void;
   removeAllParts: () => void;
   completeMission: (missionId: string) => boolean;
   grantBonus: (amount: number, title: string, sub?: string) => void;
@@ -1015,6 +1148,8 @@ function persistProgress(s: GameState): void {
         level: s.level,
         bestFishRecord: s.bestFishRecord,
         dashboardOrnament: s.dashboardOrnament,
+        interiorCustom: s.interiorCustom,
+        ownedInteriorParts: s.ownedInteriorParts,
         storyChapter: s.storyChapter,
         hornType: s.hornType,
         licensePlate: s.licensePlate,
@@ -1096,6 +1231,9 @@ export const gameStore = createStore<GameState>((set, get) => ({
   level: saved.level ?? 1,
   bestFishRecord: saved.bestFishRecord ?? null,
   dashboardOrnament: saved.dashboardOrnament ?? 'maneki',
+  interiorCustom: saved.interiorCustom ?? { ...DEFAULT_INTERIOR_CUSTOM },
+  ownedInteriorParts: saved.ownedInteriorParts ?? [],
+  garageViewMode: 'exterior',
   storyChapter: saved.storyChapter ?? 1,
   cinematicHud: false,
   banner: null,
@@ -1416,6 +1554,60 @@ export const gameStore = createStore<GameState>((set, get) => ({
     s.showToast('ซื้อและติดตั้งของแต่งสำเร็จ!', `ชำระ ฿${price} · กดซ้ำเพื่อถอดหรือใส่คืนได้ฟรีตลอด`);
     return true;
   },
+  buyOrSelectInterior: (slot, id, price, label) => {
+    const s = get();
+    const key = `${slot}:${id}`;
+    const isFree = price <= 0 || s.settings.sandboxFreeVehicles || s.ownedInteriorParts.includes(key);
+    if (!isFree) {
+      if (s.money < price) {
+        s.showToast('เงินไม่พอซื้อของแต่งภายใน', `ต้องการ ฿${price.toLocaleString()} — ขับรถรับงานหาเงินก่อนนะ!`);
+        return false;
+      }
+      set({
+        money: s.money - price,
+        ownedInteriorParts: [...s.ownedInteriorParts, key],
+        interiorCustom: { ...s.interiorCustom, [slot]: id },
+      });
+      persistProgress(get());
+      s.showToast(`ซื้อและติดตั้ง "${label}" แล้ว!`, `ชำระ ฿${price.toLocaleString()} · ถอดหรือสลับคืนได้ฟรีตลอด`);
+      return true;
+    }
+    set({
+      interiorCustom: { ...s.interiorCustom, [slot]: id },
+    });
+    persistProgress(get());
+    s.showToast(
+      id === 'none' || id === 'off' ? `ถอด/ปิดของแต่งเรียบร้อย` : `เปลี่ยนเป็น "${label}" แล้ว`,
+      'มองเห็นจริงทันทีในมุมห้องโดยสาร!'
+    );
+    return true;
+  },
+  buyOrSelectOrnament: (id) => {
+    const s = get();
+    const def = DASHBOARD_ORNAMENTS.find((o) => o.id === id);
+    if (!def) return false;
+    const key = `orn:${id}`;
+    const isFree = def.price <= 0 || s.settings.sandboxFreeVehicles || s.ownedInteriorParts.includes(key);
+    if (!isFree) {
+      if (s.money < def.price) {
+        s.showToast('เงินไม่พอซื้อของตั้งคอนโซล', `ต้องการ ฿${def.price}`);
+        return false;
+      }
+      set({
+        money: s.money - def.price,
+        ownedInteriorParts: [...s.ownedInteriorParts, key],
+        dashboardOrnament: id,
+      });
+      persistProgress(get());
+      s.showToast(`ซื้อและวาง "${def.name}" บนคอนโซลแล้ว!`, `ชำระ ฿${def.price}`);
+      return true;
+    }
+    set({ dashboardOrnament: id });
+    persistProgress(get());
+    s.showToast(id === 'none' ? 'เก็บของตั้งคอนโซลออกแล้ว' : `วางคอนโซล: ${def.name}`);
+    return true;
+  },
+  setGarageViewMode: (garageViewMode) => set({ garageViewMode }),
   removeAllParts: () => {
     set((s) => ({
       custom: {
@@ -1426,6 +1618,10 @@ export const gameStore = createStore<GameState>((set, get) => ({
         spotlights: false,
         bullbar: false,
         turboBoost: false,
+        engineTune: false,
+        sportBrakes: false,
+        sportTires: false,
+        ecoTank: false,
       },
     }));
     persistProgress(get());

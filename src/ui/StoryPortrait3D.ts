@@ -85,7 +85,10 @@ interface SpeakerAppearance {
   shirtColor: string;
   collarColor: string;
   hairColor: string;
-  hairStyle: 'tousled' | 'cap' | 'bun' | 'police_cap' | 'bandana';
+  hairStyle: 'tousled' | 'cap' | 'bun' | 'long_girlfriend' | 'police_cap' | 'bandana';
+  lipColor?: string;
+  blushOpacity?: number;
+  eyelashes?: boolean;
   hatColor?: string;
   glasses?: boolean;
   mustache?: boolean;
@@ -122,12 +125,15 @@ const SPEAKER_PROFILES: Record<StorySpeakerId, SpeakerAppearance> = {
     backdropGlow: '#e8907e',
   },
   min: {
-    skinColor: '#f4cfb4',
-    shirtColor: '#e8c4be',
-    collarColor: '#fbf8f2',
-    hairColor: '#352218',
-    hairStyle: 'bun',
-    backdropGlow: '#f49ca0',
+    skinColor: '#f6d5bc',
+    shirtColor: '#f3d7d2',
+    collarColor: '#fffaf4',
+    hairColor: '#4a2e1e',
+    hairStyle: 'long_girlfriend',
+    lipColor: '#e06b7f',
+    blushOpacity: 0.36,
+    eyelashes: true,
+    backdropGlow: '#f6a5aa',
   },
   police: {
     skinColor: '#c99872',
@@ -421,13 +427,13 @@ export class StoryPortrait3D {
     const hairMat = new THREE.MeshStandardMaterial({ color: app.hairColor, roughness: 0.48 });
     const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf7f5f0, roughness: 0.22 });
     const pupilMat = new THREE.MeshStandardMaterial({ color: 0x161412, roughness: 0.14 });
-    const lipMat = new THREE.MeshStandardMaterial({ color: '#b56e5c', roughness: 0.62 });
+    const lipMat = new THREE.MeshStandardMaterial({ color: app.lipColor ?? '#b56e5c', roughness: app.lipColor ? 0.36 : 0.62 });
     const mouthCavityMat = new THREE.MeshStandardMaterial({ color: 0x3b1214, roughness: 0.9 });
     const teethMat = new THREE.MeshStandardMaterial({ color: 0xf7f3eb, roughness: 0.35 });
 
     // 1. Shoulders, Chest & Shirt Collar
     const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.165, 0.22, 8, 16), shirtMat);
-    torso.scale.set(1.38, 1.0, 0.76);
+    torso.scale.set(speaker === 'min' || speaker === 'may' ? 1.18 : 1.38, 1.0, 0.72);
     torso.position.set(0, -0.14, 0);
     body.add(torso);
 
@@ -482,14 +488,14 @@ export class StoryPortrait3D {
 
     // Subtle warm cheek blush
     const blushMat = new THREE.MeshStandardMaterial({
-      color: 0xd97d6c,
+      color: 0xe67a82,
       transparent: true,
-      opacity: 0.22,
+      opacity: app.blushOpacity ?? 0.22,
       roughness: 0.8,
     });
     for (const side of [-1, 1]) {
-      const blush = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), blushMat);
-      blush.scale.set(1.2, 0.65, 0.4);
+      const blush = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), blushMat);
+      blush.scale.set(1.25, 0.68, 0.4);
       blush.position.set(side * 0.072, -0.024, 0.118);
       head.add(blush);
     }
@@ -520,9 +526,16 @@ export class StoryPortrait3D {
       eyelid.position.set(ex, ey + 0.020, ez + 0.006);
       head.add(eyelid);
 
-      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.010, 0.014), hairMat);
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.048, app.eyelashes ? 0.0075 : 0.010, 0.014), hairMat);
       brow.position.set(ex, ey + 0.038, ez + 0.008);
       head.add(brow);
+
+      if (app.eyelashes) {
+        const lash = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.0055, 0.012), pupilMat);
+        lash.position.set(ex + side * 0.004, ey + 0.016, ez + 0.015);
+        lash.rotation.z = side * -0.14;
+        head.add(lash);
+      }
 
       return { eyelid, brow };
     };
@@ -580,6 +593,43 @@ export class StoryPortrait3D {
         tuft.position.set(i * 0.030, 0.136 - Math.abs(i) * 0.008, 0.058 - Math.abs(i) * 0.014);
         tuft.rotation.set(-0.28, 0, -i * 0.18);
         head.add(tuft);
+      }
+    } else if (app.hairStyle === 'long_girlfriend') {
+      // Nong Min's signature long silky chestnut-brown hair + soft side-swept bangs + cute rose-pink hair bow!
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.153, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.50),
+        hairMat
+      );
+      dome.position.set(0, 0.026, -0.014);
+      dome.rotation.x = -0.32;
+      head.add(dome);
+      // Long flowing back hair curtain falling cleanly past shoulders
+      const backHair = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.175, 0.34, 18), hairMat);
+      backHair.scale.set(1.02, 1.0, 0.55);
+      backHair.position.set(0, -0.09, -0.098);
+      head.add(backHair);
+      // Soft shoulder-length framing side locks along cheeks & neck (never blocking eyes!)
+      for (const side of [-1, 1]) {
+        const longLock = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.24, 6, 10), hairMat);
+        longLock.position.set(side * 0.132, -0.04, -0.006);
+        longLock.rotation.z = side * 0.10;
+        head.add(longLock);
+        // Gentle high forehead curtain bang strictly above eyebrows
+        const bang = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.056, 4, 8), hairMat);
+        bang.position.set(side * 0.068, 0.118, 0.088);
+        bang.rotation.set(0.22, 0, side * 0.65);
+        head.add(bang);
+      }
+      // Cute Rose-Pink Ribbon Hair Clip on her right side (instantly recognizable as Nong Min!)
+      const ribbonMat = new THREE.MeshStandardMaterial({ color: 0xe6687f, roughness: 0.45 });
+      const bowCenter = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 8), ribbonMat);
+      bowCenter.position.set(-0.125, 0.102, 0.058);
+      head.add(bowCenter);
+      for (const rs of [-1, 1]) {
+        const loop = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.006, 6, 12), ribbonMat);
+        loop.position.set(-0.125 + rs * 0.014, 0.108, 0.056);
+        loop.rotation.set(0.2, -0.45, rs * -0.35);
+        head.add(loop);
       }
     } else if (app.hairStyle === 'bun') {
       const dome = new THREE.Mesh(

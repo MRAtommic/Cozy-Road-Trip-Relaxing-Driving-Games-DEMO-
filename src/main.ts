@@ -494,13 +494,20 @@ const allFriends = [friendBas, friendMay];
 let friendBanterTimer = 38.0;
 const camp = new CampSystem(scene);
 
-// Subscribe to live 360° vehicle customization & Thai 3D license plate changes
+// Subscribe to live 360° vehicle customization, 3D interior cockpit upgrades & Thai license plate changes
 let lastCustomRef = gameStore.getState().custom;
+let lastInteriorRef = gameStore.getState().interiorCustom;
+let lastOrnRef = gameStore.getState().dashboardOrnament;
 let lastPlateRef = gameStore.getState().licensePlate;
 gameStore.subscribe((s) => {
   if (s.custom !== lastCustomRef) {
     lastCustomRef = s.custom;
     vehicle.applyCustomization(s.custom, s.selectedVehicleId);
+  }
+  if (s.interiorCustom !== lastInteriorRef || s.dashboardOrnament !== lastOrnRef) {
+    lastInteriorRef = s.interiorCustom;
+    lastOrnRef = s.dashboardOrnament;
+    vehicle.applyInteriorCustomization();
   }
   if (s.licensePlate !== lastPlateRef) {
     lastPlateRef = s.licensePlate;
@@ -1473,7 +1480,9 @@ function animate(): void {
     // During Real 3D Car Wash -> Lock to a clean UNOBSTRUCTED front-3/4 elevated view inside the open bay entrance (ZERO wall blocking your car!)
     if (inGarage || inCarWash || inPhotoStudio) {
       const vp = vehicle.root.position;
-      if (inCarWash) {
+      if (inGarage && state.garageViewMode === 'interior' && state.selectedVehicleId !== 'moto') {
+        vehicle.positionGarageInteriorCamera(camera);
+      } else if (inCarWash) {
         const yaw = vehicle.root.rotation.y + 0.36; // clean open front-3/4 angle along bay axis!
         const r = 4.35;
         camera.position.set(

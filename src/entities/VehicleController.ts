@@ -794,8 +794,29 @@ export class VehicleController {
     const [hx, hy, hz] = this.activeSpec.hoodCamLocal;
     rig.group.position.set(hx, hy, hz);
     rig.group.visible = false;
+    rig.applyInteriorCustomization?.(
+      gameStore.getState().interiorCustom,
+      gameStore.getState().dashboardOrnament
+    );
     this.chassisGroup.add(rig.group);
     this.cockpitRig = rig;
+  }
+
+  public applyInteriorCustomization(): void {
+    const s = gameStore.getState();
+    this.cockpitRig?.applyInteriorCustomization?.(s.interiorCustom, s.dashboardOrnament);
+  }
+
+  public positionGarageInteriorCamera(camera: THREE.PerspectiveCamera): void {
+    const [hx, hy, hz] = this.activeSpec.hoodCamLocal;
+    // Slightly elevated & centered inside the cabin so Steering Wheel, Cluster, Screen, Shifter, Cup & Mirror Charm are ALL in crisp frame!
+    const localEye = new THREE.Vector3(hx + 0.14, hy + 0.04, hz - 0.18);
+    const localLook = new THREE.Vector3(hx + 0.24, hy - 0.20, hz + 0.45);
+    this.root.updateMatrixWorld(true);
+    camera.position.copy(localEye.applyMatrix4(this.root.matrixWorld));
+    camera.lookAt(localLook.applyMatrix4(this.root.matrixWorld));
+    camera.fov = 66;
+    camera.updateProjectionMatrix();
   }
 
   private setupLoadedModel(model: THREE.Group, vehicleId: VehicleId): void {
@@ -1348,6 +1369,8 @@ export class VehicleController {
     let isBrakingVisual = false;
 
     const hasTurbo = !!state.custom.turboBoost;
+    const hasTune = !!state.custom.engineTune;
+    const hasBrakes = !!state.custom.sportBrakes;
     const nosPressed = isDriving && state.activeModal === 'none' && (input.isDown('KeyB') || this.nosHeldTouch);
     const nosActive = nosPressed && state.nosFuel > 2 && throttle > 0 && hasFuel;
     if (nosActive) {
@@ -1359,8 +1382,11 @@ export class VehicleController {
     }
 
     const healthFactor = state.vehicleHealth < 40 ? 0.72 : 1.0;
-    const effMaxSpeed = spec.maxSpeedMs * (hasTurbo ? 1.24 : 1.0) * (nosActive ? 1.26 : 1.0) * healthFactor;
-    const effAccel = spec.accelForce * (hasTurbo ? 1.32 : 1.0) * (nosActive ? 1.55 : 1.0) * healthFactor;
+    const effMaxSpeed =
+      spec.maxSpeedMs * (hasTurbo ? 1.24 : 1.0) * (hasTune ? 1.06 : 1.0) * (nosActive ? 1.26 : 1.0) * healthFactor;
+    const effAccel =
+      spec.accelForce * (hasTurbo ? 1.32 : 1.0) * (hasTune ? 1.14 : 1.0) * (nosActive ? 1.55 : 1.0) * healthFactor;
+    const effBrake = spec.brakeForce * (hasBrakes ? 1.3 : 1.0);
 
     // Cancel cruise control naturally on brake/handbrake/exit or low fuel
     if (this.cruiseActive && (!isDriving || brakeInput > 0 || handbrake || !hasFuel)) {
@@ -1375,7 +1401,7 @@ export class VehicleController {
         // Manual Neutral: revs engine freely without moving!
         longAccel = 0;
       } else if (vForward < -0.6 && !isManual) {
-        longAccel = spec.brakeForce;
+        longAccel = effBrake;
         isBrakingVisual = true;
       } else {
         // Noticeable brief power-cut during shiftTimer so the gear shift feels physically real!
@@ -1392,7 +1418,7 @@ export class VehicleController {
     } else if (brakeInput > 0) {
       if (vForward > 0.5 || isManual) {
         if (Math.abs(vForward) > 0.25) {
-          longAccel = -Math.sign(vForward) * spec.brakeForce;
+          longAccel = -Math.sign(vForward) * effBrake;
           isBrakingVisual = true;
         }
       } else if (hasFuel) {
@@ -1418,8 +1444,14 @@ export class VehicleController {
 
     vForward = THREE.MathUtils.clamp(vForward, -8.5, effMaxSpeed);
 
-    // 3. Speed-Sensitive Steering + Return-to-Center Spring + User Steering Sensitivity!
-    const sensMult = THREE.MathUtils.clamp(state.settings.steerSensitivity ?? 1.0, 0.55, 1.5);
+    // 3. Speed-Sensitive Steering + Return-to-Center Spring + User Steering Sensitivity + Sport Steering Wheel Buff!
+    const wheelSteerBonus =
+      state.interiorCustom.steeringStyle === 'carbon_f1'
+        ? 1.12
+        : state.interiorCustom.steeringStyle === 'sport_red'
+          ? 1.08
+          : 1.0;
+    const sensMult = THREE.MathUtils.clamp((state.settings.steerSensitivity ?? 1.0) * wheelSteerBonus, 0.55, 1.65);
     const speedFactor = THREE.MathUtils.clamp(Math.abs(vForward) / spec.maxSpeedMs, 0, 1);
     const maxSteer = THREE.MathUtils.lerp(0.56, 0.17, Math.pow(speedFactor, 0.72));
     const targetSteer = steerInput * maxSteer;
@@ -1449,8 +1481,9 @@ export class VehicleController {
     this.yawRate = THREE.MathUtils.lerp(this.yawRate, targetYawRate, Math.min(1, dt * (handbrake ? 5.5 : 10.5)));
     this.root.rotation.y += this.yawRate * dt;
 
-    // Lateral friction (low when handbrake pulled, raining, or on dirt trails -> realistic slide!)
-    const latGrip = (handbrake ? 1.9 : spec.grip) * surfaceGripMult;
+    // Lateral friction (low when handbrake pulled, raining, or on dirt trails -> realistic slide! Sport Tires boost grip +25%!)
+    const tireBonus = state.custom.sportTires ? 1.25 : 1.0;
+    const latGrip = (handbrake ? 1.9 : spec.grip) * surfaceGripMult * tireBonus;
     vLateral = THREE.MathUtils.lerp(vLateral, 0, Math.min(1, dt * latGrip));
 
     // Exhilarating Mountain/Coastal Drift Scoring! Hold a smooth slide (>28 km/h) -> banks into Baht & XP!
@@ -1649,7 +1682,13 @@ export class VehicleController {
     }
 
     // Show & animate 3D Cockpit Steering Wheel + Garland + Collectible Dashboard Ornament + Night Ambient Glow!
-    const showCockpit = isDriving && state.cameraMode === 'hood' && state.activeModal !== 'garage';
+    const showGarageInterior =
+      state.activeModal === 'garage' && state.garageViewMode === 'interior' && !spec.isMoto;
+    const showCockpit =
+      showGarageInterior || (isDriving && state.cameraMode === 'hood' && state.activeModal !== 'garage');
+    for (const wm of this.windshieldMeshes) {
+      wm.visible = !showCockpit;
+    }
 
     // Visible Seated 3D Player Driver sitting & steering inside the vehicle in ALL 3rd-person/Chase views!
     if (this.driverAvatar) {
@@ -1820,7 +1859,8 @@ export class VehicleController {
         }
         if (this.cockpitRig.ambientStripMat) {
           const isDark = state.timeHours >= 18.2 || state.timeHours <= 6.0;
-          this.cockpitRig.ambientStripMat.opacity = isDark ? 0.65 : 0.0;
+          const ambOff = state.interiorCustom.ambientColor === 'off';
+          this.cockpitRig.ambientStripMat.opacity = ambOff ? 0.0 : showGarageInterior ? 0.82 : isDark ? 0.68 : 0.16;
         }
 
         // Animated Backseat Friends ("ไอ้บาส" & "พี่เมย์") bobbing to road-trip vibes & leaning into turns!
@@ -2105,8 +2145,9 @@ export class VehicleController {
     if (isDriving) {
       const speedKmh = Math.abs(vForward) * 3.6;
       const distKm = (Math.hypot(this.velX, this.velZ) * dt) / 1000;
-      // Balanced fuel burn (-35% vs before; turbo drinks slightly more!)
-      const fuelBurn = (0.025 + Math.abs(throttle) * (state.custom.turboBoost ? 0.12 : 0.095)) * dt;
+      // Balanced fuel burn (-35% vs before; turbo drinks slightly more; Eco Tank cuts burn -30%!)
+      const ecoMult = state.custom.ecoTank ? 0.70 : 1.0;
+      const fuelBurn = (0.025 + Math.abs(throttle) * (state.custom.turboBoost ? 0.12 : 0.095)) * ecoMult * dt;
 
       const gearLabel = isManual
         ? this.currentGear === -1

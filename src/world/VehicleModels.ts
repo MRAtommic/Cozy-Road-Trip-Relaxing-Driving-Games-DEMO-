@@ -1,5 +1,20 @@
 import * as THREE from 'three';
-import { DashboardOrnament, LicensePlateConfig, VehicleCustomConfig, VehicleId } from '../state/gameStore';
+import {
+  AmbientColorId,
+  ClusterStyleId,
+  ConsoleTrimId,
+  CupHolderItemId,
+  DashboardOrnament,
+  DEFAULT_INTERIOR_CUSTOM,
+  InteriorCustomConfig,
+  LicensePlateConfig,
+  MirrorCharmId,
+  ScreenStyleId,
+  ShifterStyleId,
+  SteeringStyleId,
+  VehicleCustomConfig,
+  VehicleId,
+} from '../state/gameStore';
 import { getInteriorPBRSet } from '../graphics/InteriorPBR';
 import { buildThaiGhostMesh } from './ThaiGhostSystem';
 import { displaceRockGeometry } from '../graphics/Noise';
@@ -560,6 +575,7 @@ export interface CockpitRig {
   mirrorRightMat: THREE.ShaderMaterial;
   mirrorCenterMat: THREE.ShaderMaterial;
   isMoto: boolean;
+  applyInteriorCustomization?: (cfg: InteriorCustomConfig, ornament: DashboardOrnament) => void;
 }
 
 /**
@@ -1295,12 +1311,93 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
   group.add(drvVentFrame, drvVentCore);
 
   // High-Res Live OLED Instrument Cluster Gauges (strictly 10mm IN FRONT of binnacleTrim -> 100% crystal clear!)
-  const clusterFace = new THREE.Mesh(new THREE.PlaneGeometry(0.365, 0.106), pbr.clusterGaugeMat);
+  const makeClusterThemeMat = (style: ClusterStyleId): THREE.MeshBasicMaterial => {
+    if (style === 'stock') return pbr.clusterGaugeMat as THREE.MeshBasicMaterial;
+    const cc = document.createElement('canvas');
+    cc.width = 512;
+    cc.height = 160;
+    const cctx = cc.getContext('2d')!;
+    const bgHex = style === 'sport_red' ? '#120709' : style === 'cyber_blue' ? '#06111c' : '#161009';
+    const primary = style === 'sport_red' ? '#ff3b3b' : style === 'cyber_blue' ? '#38bdf8' : '#f59e0b';
+    const accent = style === 'sport_red' ? '#fde047' : style === 'cyber_blue' ? '#a78bfa' : '#fcd34d';
+    cctx.fillStyle = bgHex;
+    cctx.fillRect(0, 0, 512, 160);
+
+    // Left RPM dial & Right Speedo dial
+    for (const [cx, lbl, unit] of [
+      [115, 'RPM', 'x1000'],
+      [397, 'KM/H', 'MAX 240'],
+    ] as const) {
+      cctx.strokeStyle = primary;
+      cctx.lineWidth = 4;
+      cctx.beginPath();
+      cctx.arc(cx, 84, 58, Math.PI * 0.72, Math.PI * 2.28);
+      cctx.stroke();
+
+      for (let i = 0; i <= 10; i++) {
+        const a = Math.PI * 0.72 + (i / 10) * Math.PI * 1.56;
+        cctx.strokeStyle = i >= 8 && style === 'sport_red' ? '#ff1e1e' : '#e2e8f0';
+        cctx.lineWidth = i % 2 === 0 ? 3 : 1.5;
+        cctx.beginPath();
+        cctx.moveTo(cx + Math.cos(a) * 44, 84 + Math.sin(a) * 44);
+        cctx.lineTo(cx + Math.cos(a) * 55, 84 + Math.sin(a) * 55);
+        cctx.stroke();
+      }
+      // Crisp Needle
+      const na = lbl === 'RPM' ? Math.PI * 1.32 : Math.PI * 1.18;
+      cctx.strokeStyle = accent;
+      cctx.lineWidth = 3.5;
+      cctx.beginPath();
+      cctx.moveTo(cx, 84);
+      cctx.lineTo(cx + Math.cos(na) * 46, 84 + Math.sin(na) * 46);
+      cctx.stroke();
+
+      cctx.fillStyle = '#f8fafc';
+      cctx.font = '700 14px monospace';
+      cctx.textAlign = 'center';
+      cctx.fillText(lbl, cx, 114);
+      cctx.fillStyle = primary;
+      cctx.font = '600 10px monospace';
+      cctx.fillText(unit, cx, 130);
+    }
+
+    // Center Digital Telemetry Display
+    cctx.strokeStyle = primary;
+    cctx.lineWidth = 2;
+    cctx.strokeRect(194, 22, 124, 116);
+    cctx.fillStyle = primary;
+    cctx.font = '800 13px monospace';
+    cctx.textAlign = 'center';
+    cctx.fillText(
+      style === 'sport_red' ? 'SPORT MODE' : style === 'cyber_blue' ? 'CYBER LCD' : 'CLASSIC 104',
+      256,
+      46
+    );
+    cctx.fillStyle = '#ffffff';
+    cctx.font = '800 32px monospace';
+    cctx.fillText('D', 256, 86);
+    cctx.fillStyle = accent;
+    cctx.font = '600 12px monospace';
+    cctx.fillText('BOOST · OK', 256, 118);
+
+    const ctex = new THREE.CanvasTexture(cc);
+    ctex.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshBasicMaterial({ map: ctex, toneMapped: false });
+  };
+
+  const clusterMats: Record<ClusterStyleId, THREE.Material> = {
+    stock: pbr.clusterGaugeMat,
+    sport_red: makeClusterThemeMat('sport_red'),
+    cyber_blue: makeClusterThemeMat('cyber_blue'),
+    retro_amber: makeClusterThemeMat('retro_amber'),
+  };
+
+  const clusterFace = new THREE.Mesh(new THREE.PlaneGeometry(0.365, 0.106), clusterMats.stock);
   clusterFace.position.set(0.0, -0.188, 0.512);
   clusterFace.rotation.y = Math.PI;
   group.add(clusterFace);
 
-  // Interactive Floating 8-inch Center Console Touchscreen Radio with Rounded Beveled Tablet Corners!
+  // Interactive Floating Center Console Touchscreen Radio + Upgradeable Screen Housings (Stock 8" / Wide 12" Android / Dual CarPlay + Boost Pods / Retro 2-DIN!)
   const radioCanvas = document.createElement('canvas');
   radioCanvas.width = 512;
   radioCanvas.height = 288;
@@ -1332,6 +1429,49 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
   radioScreenMesh.position.z = 0.0145;
   radioScreenMesh.name = 'CockpitRadioScreen';
   infotainGroup.add(radioScreenMesh);
+
+  // Extra screen upgrade props attached inside infotainGroup (Dual CarPlay Turbo Boost Pods + Retro 2-DIN Knobs)
+  const carplayBoostPods = new THREE.Group();
+  for (const [px, col] of [
+    [-0.195, 0x38bdf8],
+    [0.195, 0xf97316],
+  ] as const) {
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.038, 0.038, 16), trimMat);
+    pod.rotation.x = Math.PI / 2;
+    pod.position.set(px, 0.02, 0.0);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.033, 0.004, 8, 18), silverMat);
+    ring.position.set(px, 0.02, 0.02);
+    const dial = new THREE.Mesh(
+      new THREE.CircleGeometry(0.03, 16),
+      new THREE.MeshBasicMaterial({ color: 0x0e141b })
+    );
+    dial.position.set(px, 0.02, 0.021);
+    const needle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.004, 0.022, 0.003),
+      new THREE.MeshBasicMaterial({ color: col })
+    );
+    needle.position.set(px + 0.006, 0.024, 0.023);
+    needle.rotation.z = -0.65;
+    carplayBoostPods.add(pod, ring, dial, needle);
+  }
+  carplayBoostPods.visible = false;
+  infotainGroup.add(carplayBoostPods);
+
+  const retroDinOverlay = new THREE.Group();
+  for (const rx of [-0.125, 0.125]) {
+    const rKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.019, 0.024, 14), silverMat);
+    rKnob.rotation.x = Math.PI / 2;
+    rKnob.position.set(rx, -0.056, 0.022);
+    retroDinOverlay.add(rKnob);
+  }
+  const retroCassetteSlot = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 0.014, 0.008),
+    new THREE.MeshStandardMaterial({ color: 0x111316, roughness: 0.7 })
+  );
+  retroCassetteSlot.position.set(0, -0.058, 0.018);
+  retroDinOverlay.add(retroCassetteSlot);
+  retroDinOverlay.visible = false;
+  infotainGroup.add(retroDinOverlay);
 
   // Clean Satin Piano-Black Climate Control Bar w/ Soft Matte Charcoal Dials & Subtle Amber Backlight Rings!
   const knobPlate = new THREE.Mesh(createRoundedMirrorHousing(0.30, 0.074, 0.024, 0.018), trimMat);
@@ -1375,31 +1515,99 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
   hbLever.rotation.x = Math.PI / 2 + 0.22;
   group.add(hbLever);
 
-  // Dual Recessed Cupholders + Cozy Road-Trip Takeaway Coffee Cup!
+  // Dual Recessed Cupholders + Modular Swappable Drink Items (Coffee / Yeti Tumbler / Boba Tea / Energy Can / Empty!)
   for (const cz of [0.06, -0.06]) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.006, 8, 16), silverMat);
     ring.rotation.x = Math.PI / 2;
     ring.position.set(0.41, -0.48, cz);
     group.add(ring);
   }
+  const cupAnchor = new THREE.Group();
+  cupAnchor.position.set(0.41, -0.48, 0.06);
+  group.add(cupAnchor);
+
+  const cupVariants: Record<Exclude<CupHolderItemId, 'none'>, THREE.Group> = {
+    coffee: new THREE.Group(),
+    tumbler: new THREE.Group(),
+    boba: new THREE.Group(),
+    energy_can: new THREE.Group(),
+  };
+
+  // 1) Classic Takeaway Coffee Cup
   const cup = new THREE.Mesh(
     new THREE.CylinderGeometry(0.038, 0.028, 0.125, 14),
     new THREE.MeshStandardMaterial({ color: 0xf2ede0, roughness: 0.55 })
   );
-  cup.position.set(0.41, -0.43, 0.06);
-  group.add(cup);
-  const sleeve = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.036, 0.031, 0.052, 14),
-    accentMat
-  );
-  sleeve.position.set(0.41, -0.425, 0.06);
-  group.add(sleeve);
+  cup.position.y = 0.05;
+  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.031, 0.052, 14), accentMat);
+  sleeve.position.y = 0.055;
   const lid = new THREE.Mesh(
     new THREE.CylinderGeometry(0.04, 0.04, 0.016, 14),
     new THREE.MeshStandardMaterial({ color: 0x24282e, roughness: 0.4 })
   );
-  lid.position.set(0.41, -0.365, 0.06);
-  group.add(lid);
+  lid.position.y = 0.115;
+  cupVariants.coffee.add(cup, sleeve, lid);
+
+  // 2) Stainless Yeti Insulated Tumbler
+  const tumBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.042, 0.033, 0.165, 16),
+    new THREE.MeshStandardMaterial({ color: 0x2c4b5c, metalness: 0.65, roughness: 0.25 })
+  );
+  tumBody.position.y = 0.072;
+  const tumRim = new THREE.Mesh(new THREE.CylinderGeometry(0.043, 0.043, 0.018, 16), silverMat);
+  tumRim.position.y = 0.15;
+  const tumLid = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.041, 0.041, 0.014, 16),
+    new THREE.MeshStandardMaterial({ color: 0x181b20, roughness: 0.35 })
+  );
+  tumLid.position.y = 0.162;
+  const tumStraw = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.065, 8), silverMat);
+  tumStraw.position.set(0.012, 0.19, 0);
+  tumStraw.rotation.z = -0.18;
+  cupVariants.tumbler.add(tumBody, tumRim, tumLid, tumStraw);
+
+  // 3) Thai Iced Boba Milk Tea (ชานมไข่มุกพร้อมหลอด!)
+  const bobaCup = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.04, 0.029, 0.132, 16),
+    new THREE.MeshStandardMaterial({ color: 0xd99b52, roughness: 0.24, transparent: true, opacity: 0.88 })
+  );
+  bobaCup.position.y = 0.056;
+  const bobaPearls = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.032, 0.028, 0.032, 14),
+    new THREE.MeshStandardMaterial({ color: 0x1e130c, roughness: 0.35 })
+  );
+  bobaPearls.position.y = 0.012;
+  const bobaDome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.04, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    new THREE.MeshStandardMaterial({ color: 0xf4f8fc, roughness: 0.12, transparent: true, opacity: 0.5 })
+  );
+  bobaDome.position.y = 0.122;
+  const bobaStraw = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.0055, 0.0055, 0.18, 8),
+    new THREE.MeshStandardMaterial({ color: 0xd93838, roughness: 0.4 })
+  );
+  bobaStraw.position.set(0.008, 0.12, 0);
+  bobaStraw.rotation.z = -0.12;
+  cupVariants.boba.add(bobaCup, bobaPearls, bobaDome, bobaStraw);
+
+  // 4) Metallic Racing Energy Drink Can
+  const canBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.031, 0.031, 0.128, 16),
+    new THREE.MeshStandardMaterial({ color: 0x1a488c, metalness: 0.78, roughness: 0.22 })
+  );
+  canBody.position.y = 0.054;
+  const canBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.0318, 0.0318, 0.038, 16),
+    new THREE.MeshStandardMaterial({ color: 0xf2b824, metalness: 0.72, roughness: 0.24 })
+  );
+  canBand.position.y = 0.062;
+  const canTop = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.031, 0.008, 16), silverMat);
+  canTop.position.y = 0.12;
+  cupVariants.energy_can.add(canBody, canBand, canTop);
+
+  for (const cv of Object.values(cupVariants)) {
+    cupAnchor.add(cv);
+  }
 
   // Center Armrest Box between the seats
   const armBox = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.42), seatLeatherMat);
@@ -1681,10 +1889,12 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
   cGlass.position.z = 0.0155;
   centerMirror.add(cGlass);
 
-  // 7a-Thai!) High-Detail Procedural PBR Thai Phuang Malai Garland (พวงมาลัยดอกมะลิ-ดาวเรือง-กุหลาบ + โบว์ดิ้นทอง + อุบะ 3 ขา!)
-  // Uses Noise-Displaced ruffled marigold petals, woven jasmine bud clusters, metallic gold collar & silk bow!
+  // 7a-Thai!) Modular Rearview Mirror Hanging Charms (Garland / Pine Freshener / Lucky Dice / Plush Bear / Gold Amulet / None!)
   const garlandPivot = new THREE.Group();
   garlandPivot.position.set(0.36, 0.166, 0.470);
+
+  const charmGarlandGroup = new THREE.Group();
+  garlandPivot.add(charmGarlandGroup);
 
   const silkRedMat = new THREE.MeshStandardMaterial({ color: 0xb81f2d, roughness: 0.42, metalness: 0.12 });
   const goldThreadMat = new THREE.MeshStandardMaterial({
@@ -1711,30 +1921,27 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
   const roseVelvetMat = new THREE.MeshStandardMaterial({ color: 0xc21e36, roughness: 0.62 });
   const calyxGreenMat = new THREE.MeshStandardMaterial({ color: 0x2f6b2e, roughness: 0.72 });
 
-  // 1) Hanging braided silk cord + red silk bow loops at the mirror stem
   const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.0024, 0.0024, 0.044, 8), goldThreadMat);
   cord.position.y = -0.022;
-  garlandPivot.add(cord);
+  charmGarlandGroup.add(cord);
 
   const bowKnot = new THREE.Mesh(new THREE.SphereGeometry(0.006, 8, 8), silkRedMat);
   bowKnot.position.set(0, -0.042, 0.002);
-  garlandPivot.add(bowKnot);
+  charmGarlandGroup.add(bowKnot);
   for (const side of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.TorusGeometry(0.009, 0.0028, 6, 12), silkRedMat);
     ear.position.set(side * 0.011, -0.040, 0.002);
     ear.rotation.z = side * -0.35;
     ear.scale.set(1.25, 0.75, 0.7);
-    garlandPivot.add(ear);
+    charmGarlandGroup.add(ear);
   }
 
-  // 2) Core woven floral ring + 28 individually sculpted Jasmine & Crown-Flower buds (ดอกมะลิซ้อนเรียงรอบวง!)
   const ringY = -0.078;
   const ringR = 0.029;
   const coreRing = new THREE.Mesh(new THREE.TorusGeometry(ringR, 0.0085, 10, 24), jasminePbrMat);
   coreRing.position.y = ringY;
-  garlandPivot.add(coreRing);
+  charmGarlandGroup.add(coreRing);
 
-  // Noise-displaced organic floral bud & ruffled marigold blossom geometries!
   const budGeo = displaceRockGeometry(new THREE.IcosahedronGeometry(0.0062, 1), 2.4, 0.22, false);
   const marigoldGeo = displaceRockGeometry(new THREE.IcosahedronGeometry(0.0105, 1), 6.1, 0.34, false);
   const roseBudGeo = displaceRockGeometry(new THREE.IcosahedronGeometry(0.0082, 1), 9.3, 0.25, false);
@@ -1752,16 +1959,14 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
         zOff
       );
       bud.rotation.set(a, i * 0.8, 0);
-      garlandPivot.add(bud);
+      charmGarlandGroup.add(bud);
     }
   }
 
-  // Metallic Gold-Foil Thai Ribbon Collar wrapping the bottom junction (ริบบิ้นดิ้นทองรัดข้อพวงมาลัย!)
   const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.013, 0.011, 12), goldThreadMat);
   collar.position.set(0, ringY - ringR - 0.006, 0);
-  garlandPivot.add(collar);
+  charmGarlandGroup.add(collar);
 
-  // 3) Triple Sculpted Hanging Tassels (อุบะ 3 ขา: ขั้วเขียว -> ดอกรัก 4 ชั้น -> ดอกดาวเรืองกลีบหยัก -> ดอกกุหลาบปลายอุบะ!)
   const ubaSpecs: Array<[number, number, number]> = [
     [-0.014, 0.002, 0.92],
     [0.0, 0.005, 1.06],
@@ -1771,32 +1976,109 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
     const ug = new THREE.Group();
     ug.position.set(ux, ringY - ringR - 0.012, uz);
     ug.scale.setScalar(uScale);
-
-    // 4 stacked white Crown-Flower buds (ดอกรักเรียงชั้น)
     for (let k = 0; k < 4; k++) {
       const rak = new THREE.Mesh(new THREE.ConeGeometry(0.0048, 0.0085, 6), k === 0 ? calyxGreenMat : jasminePbrMat);
       rak.position.y = -k * 0.0082;
       ug.add(rak);
     }
-    // Green floral calyx cup sitting on top of the ruffled golden marigold!
     const calyx = new THREE.Mesh(new THREE.ConeGeometry(0.0075, 0.008, 7), calyxGreenMat);
     calyx.position.y = -0.036;
     ug.add(calyx);
-
-    // Ruffled Noise-Displaced Golden Marigold Blossom (ดอกดาวเรืองกลีบหยัก!)
     const mg = new THREE.Mesh(marigoldGeo, marigoldPbrMat);
     mg.position.y = -0.047;
     mg.scale.set(1.08, 0.88, 1.08);
     ug.add(mg);
-
-    // Crimson Rosebud Tip at the bottom of each tassel (ดอกกุหลาบปลายอุบะ!)
     const roseTip = new THREE.Mesh(roseBudGeo, roseVelvetMat);
     roseTip.position.y = -0.062;
     roseTip.scale.set(0.9, 1.25, 0.9);
     ug.add(roseTip);
-
-    garlandPivot.add(ug);
+    charmGarlandGroup.add(ug);
   }
+
+  // Charm 2: Classic Pine Tree Air Freshener
+  const charmPineGroup = new THREE.Group();
+  const pineStr = new THREE.Mesh(new THREE.CylinderGeometry(0.0014, 0.0014, 0.048, 6), jasminePbrMat);
+  pineStr.position.y = -0.024;
+  const pineMat = new THREE.MeshStandardMaterial({ color: 0x267546, roughness: 0.72 });
+  const pineTrunk = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.016, 0.004), new THREE.MeshStandardMaterial({ color: 0x5c3c24 }));
+  pineTrunk.position.y = -0.118;
+  for (const [py, pw, ph] of [[-0.062, 0.028, 0.026], [-0.082, 0.042, 0.028], [-0.102, 0.056, 0.028]]) {
+    const tier = new THREE.Mesh(new THREE.ConeGeometry(pw * 0.65, ph, 4), pineMat);
+    tier.rotation.y = Math.PI / 4;
+    tier.scale.set(1.0, 1.0, 0.14);
+    tier.position.y = py;
+    charmPineGroup.add(tier);
+  }
+  charmPineGroup.add(pineStr, pineTrunk);
+  garlandPivot.add(charmPineGroup);
+
+  // Charm 3: Twin Retro Fuzzy Dice
+  const charmDiceGroup = new THREE.Group();
+  const diceMat = new THREE.MeshStandardMaterial({ color: 0xf4eee0, roughness: 0.92 });
+  const pipMat = new THREE.MeshStandardMaterial({ color: 0x181b20, roughness: 0.8 });
+  for (const [dx, dy, rz] of [[-0.018, -0.072, 0.22], [0.018, -0.094, -0.18]]) {
+    const dc = new THREE.Mesh(new THREE.CylinderGeometry(0.0014, 0.0014, Math.abs(dy), 6), jasminePbrMat);
+    dc.position.set(dx * 0.5, dy * 0.5, 0);
+    dc.rotation.z = dx < 0 ? 0.22 : -0.18;
+    const die = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.032, 0.032), diceMat);
+    die.position.set(dx, dy, 0);
+    die.rotation.set(0.25, 0.35, rz);
+    const pip = new THREE.Mesh(new THREE.SphereGeometry(0.004, 6, 6), pipMat);
+    pip.position.set(0, 0, -0.0165);
+    die.add(pip);
+    charmDiceGroup.add(dc, die);
+  }
+  garlandPivot.add(charmDiceGroup);
+
+  // Charm 4: Cute Caramel Plush Bear
+  const charmBearGroup = new THREE.Group();
+  const bearMat = new THREE.MeshStandardMaterial({ color: 0xb87b48, roughness: 0.92 });
+  const bearStr = new THREE.Mesh(new THREE.CylinderGeometry(0.0016, 0.0016, 0.044, 6), goldThreadMat);
+  bearStr.position.y = -0.022;
+  const bearHead = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 10), bearMat);
+  bearHead.position.y = -0.062;
+  const bearBody = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), bearMat);
+  bearBody.scale.set(0.95, 1.15, 0.85);
+  bearBody.position.y = -0.098;
+  for (const es of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 8, 8), bearMat);
+    ear.position.set(es * 0.017, -0.046, 0);
+    charmBearGroup.add(ear);
+  }
+  const bearBow = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.008, 0.008), silkRedMat);
+  bearBow.position.set(0, -0.080, -0.02);
+  charmBearGroup.add(bearStr, bearHead, bearBody, bearBow);
+  garlandPivot.add(charmBearGroup);
+
+  // Charm 5: Gold-Encased Thai Amulet Pendant (พระเครื่องเลี่ยมทอง)
+  const charmAmuletGroup = new THREE.Group();
+  const beadMat = new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.55 });
+  for (let b = 0; b < 5; b++) {
+    const bd = new THREE.Mesh(new THREE.SphereGeometry(0.0042, 8, 6), beadMat);
+    bd.position.y = -0.012 - b * 0.011;
+    charmAmuletGroup.add(bd);
+  }
+  const goldFrame = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.020, 0.008, 16), goldThreadMat);
+  goldFrame.rotation.x = Math.PI / 2;
+  goldFrame.scale.set(0.85, 1.25, 1);
+  goldFrame.position.y = -0.082;
+  const amuletCore = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.014, 0.014, 0.009, 14),
+    new THREE.MeshStandardMaterial({ color: 0x8b6a38, metalness: 0.55, roughness: 0.35 })
+  );
+  amuletCore.rotation.x = Math.PI / 2;
+  amuletCore.scale.set(0.82, 1.2, 1);
+  amuletCore.position.y = -0.082;
+  charmAmuletGroup.add(goldFrame, amuletCore);
+  garlandPivot.add(charmAmuletGroup);
+
+  const charmVariants: Record<Exclude<MirrorCharmId, 'none'>, THREE.Group> = {
+    garland: charmGarlandGroup,
+    pine_freshener: charmPineGroup,
+    lucky_dice: charmDiceGroup,
+    plush_bear: charmBearGroup,
+    amulet: charmAmuletGroup,
+  };
   group.add(garlandPivot);
 
   // 7b) Driver-Side Wing Mirror (RIGHT side of Thai RHD pickup/SUV — realistic 20.5cm × 13.2cm mirror!)
@@ -1852,38 +2134,97 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
 
   wheelTiltHolder.add(steeringPivot);
 
-  // Leather outer rim (slightly slimmer 0.158 radius -> wide clean top viewing arch!)
+  // Modular Swappable 3D Steering Wheels (Stock Leather / Sport Red Alcantara / Classic Wood Nardi / Carbon F1 Flat-Bottom!)
+  const wheelStockGroup = new THREE.Group();
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.015, 12, 32), leatherMat);
-  steeringPivot.add(rim);
-
-  // Terracotta 12-o'clock top centering marker
   const topBand = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.0165, 10, 8, 0.24), accentMat);
   topBand.rotation.z = Math.PI / 2 - 0.12;
-  steeringPivot.add(topBand);
-
-  // Compact Horn Boss (lowered visual profile so cluster gauges NEVER hide behind it!)
   const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.030, 18), leatherMat);
   boss.rotation.x = Math.PI / 2;
-  steeringPivot.add(boss);
-
   const emblemRing = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.003, 8, 18), silverMat);
   emblemRing.position.z = -0.017;
-  steeringPivot.add(emblemRing);
-
-  // 3 Sculpted Sport Spokes tilted slightly downward (keeps upper half 100% open!)
   const spokeL = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.024, 0.014), trimMat);
   spokeL.position.set(0.088, -0.022, -0.004);
   spokeL.rotation.z = -0.24;
-  steeringPivot.add(spokeL);
-
   const spokeR = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.024, 0.014), trimMat);
   spokeR.position.set(-0.088, -0.022, -0.004);
   spokeR.rotation.z = 0.24;
-  steeringPivot.add(spokeR);
-
   const spokeB = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.115, 0.014), silverMat);
   spokeB.position.set(0, -0.092, -0.004);
-  steeringPivot.add(spokeB);
+  wheelStockGroup.add(rim, topBand, boss, emblemRing, spokeL, spokeR, spokeB);
+
+  // Sport Red Alcantara Racing Wheel
+  const wheelSportRedGroup = new THREE.Group();
+  const alcantaraMat = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.94 });
+  const redAnodizedMat = new THREE.MeshStandardMaterial({ color: 0xc92028, metalness: 0.65, roughness: 0.28 });
+  wheelSportRedGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.156, 0.017, 12, 32), alcantaraMat));
+  const redTop = new THREE.Mesh(new THREE.TorusGeometry(0.156, 0.0185, 10, 8, 0.26), redAnodizedMat);
+  redTop.rotation.z = Math.PI / 2 - 0.13;
+  const srBoss = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.048, 0.032, 18), alcantaraMat);
+  srBoss.rotation.x = Math.PI / 2;
+  const srHorn = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.008, 16), redAnodizedMat);
+  srHorn.rotation.x = Math.PI / 2;
+  srHorn.position.z = -0.016;
+  const srL = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.026, 0.012), redAnodizedMat);
+  srL.position.set(0.086, -0.018, -0.004);
+  srL.rotation.z = -0.18;
+  const srR = srL.clone();
+  srR.position.x = -0.086;
+  srR.rotation.z = 0.18;
+  const srB = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.115, 0.012), redAnodizedMat);
+  srB.position.set(0, -0.09, -0.004);
+  wheelSportRedGroup.add(redTop, srBoss, srHorn, srL, srR, srB);
+
+  // Classic Polished Wood Nardi Wheel w/ Chrome Spokes
+  const wheelWoodGroup = new THREE.Group();
+  const woodWheelMat = new THREE.MeshStandardMaterial({ color: 0x6e3b1c, roughness: 0.22, metalness: 0.12 });
+  wheelWoodGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.160, 0.014, 12, 32), woodWheelMat));
+  const wdBoss = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.03, 18), chromeMat);
+  wdBoss.rotation.x = Math.PI / 2;
+  const wdBadge = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.006, 16), goldThreadMat);
+  wdBadge.rotation.x = Math.PI / 2;
+  wdBadge.position.z = -0.016;
+  const wdL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.022, 0.008), chromeMat);
+  wdL.position.set(0.088, -0.018, -0.004);
+  wdL.rotation.z = -0.16;
+  const wdR = wdL.clone();
+  wdR.position.x = -0.088;
+  wdR.rotation.z = 0.16;
+  const wdB = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.118, 0.008), chromeMat);
+  wdB.position.set(0, -0.092, -0.004);
+  wheelWoodGroup.add(wdBoss, wdBadge, wdL, wdR, wdB);
+
+  // Carbon-Fiber Flat-Bottom F1 Wheel + Glowing Top Shift-Light LEDs!
+  const wheelCarbonGroup = new THREE.Group();
+  const cfMat = new THREE.MeshStandardMaterial({ color: 0x1a1e24, metalness: 0.55, roughness: 0.22 });
+  const cfArc = new THREE.Mesh(new THREE.TorusGeometry(0.156, 0.017, 12, 28, Math.PI * 1.55), cfMat);
+  cfArc.rotation.z = -Math.PI * 0.275;
+  const cfFlat = new THREE.Mesh(new THREE.BoxGeometry(0.205, 0.024, 0.026), cfMat);
+  cfFlat.position.set(0, -0.128, 0);
+  const cfBoss = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.068, 0.032), cfMat);
+  const cfL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.026, 0.014), silverMat);
+  cfL.position.set(0.085, -0.016, -0.004);
+  const cfR = cfL.clone();
+  cfR.position.x = -0.085;
+  const cfB = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.085, 0.014), silverMat);
+  cfB.position.set(0, -0.082, -0.004);
+  wheelCarbonGroup.add(cfArc, cfFlat, cfBoss, cfL, cfR, cfB);
+  const shiftLedColors = [0x22c55e, 0x22c55e, 0xfacc15, 0xfacc15, 0xef4444];
+  shiftLedColors.forEach((hex, idx) => {
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 6, 6), new THREE.MeshBasicMaterial({ color: hex }));
+    led.position.set(-0.036 + idx * 0.018, 0.154, -0.015);
+    wheelCarbonGroup.add(led);
+  });
+
+  const steeringVariants: Record<SteeringStyleId, THREE.Group> = {
+    stock: wheelStockGroup,
+    sport_red: wheelSportRedGroup,
+    classic_wood: wheelWoodGroup,
+    carbon_f1: wheelCarbonGroup,
+  };
+  for (const wv of Object.values(steeringVariants)) {
+    steeringPivot.add(wv);
+  }
 
   // Steering Wheel relaxed 8:30 (Left +X) & 3:30 (Right -X) Wrist Anchors strictly OUTSIDE & BEHIND leather rim
   // Lowered to y=-0.048 so even at full left/right steering lock, hands NEVER rise up to block the windshield!
@@ -1918,14 +2259,16 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
 
   const gearStickPivot = new THREE.Group();
   gearStickPivot.position.set(0.35, -0.480, 0.22);
-  // Subtle low-profile leather shift boot collar + shorter realistic chrome shaft
   const gaiterLower = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.029, 0.022, 12), leatherMat);
   gaiterLower.position.y = 0.012;
   const gaiterUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.019, 0.018, 12), leatherMat);
   gaiterUpper.position.y = 0.030;
   const gearRod = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.008, 0.064, 12), chromeMat);
   gearRod.position.y = 0.058;
-  // Ergonomic automotive leather shift knob (top at world y = -0.355 — exact real-car console height!)
+  gearStickPivot.add(gaiterLower, gaiterUpper, gearRod);
+
+  // Modular Swappable Shifter Knobs (Stock Leather / Walnut Wood / Thai Crystal Bubble / Titanium Racing Ball / JDM Katana Hilt!)
+  const shiftStock = new THREE.Group();
   const knobCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.010, 0.014, 14), silverMat);
   knobCollar.position.y = 0.084;
   const gearKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.016, 0.044, 16), leatherMat);
@@ -1935,9 +2278,69 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
   knobTopDom.scale.set(1, 0.42, 1);
   const shifterKnobCap = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.004, 14), trimMat);
   shifterKnobCap.position.y = 0.140;
+  shiftStock.add(knobCollar, gearKnob, knobTopDom, shifterKnobCap);
+
+  const shiftWood = new THREE.Group();
+  const wKnob = new THREE.Mesh(new THREE.SphereGeometry(0.024, 16, 14), woodWheelMat);
+  wKnob.scale.set(0.95, 1.25, 0.95);
+  wKnob.position.y = 0.112;
+  const wCap = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.004, 12), goldThreadMat);
+  wCap.position.y = 0.141;
+  shiftWood.add(wKnob, wCap);
+
+  const shiftCrystal = new THREE.Group();
+  const crystalMat = new THREE.MeshStandardMaterial({
+    color: 0x7dd3fc,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.48,
+    roughness: 0.08,
+    metalness: 0.15,
+    transparent: true,
+    opacity: 0.78,
+  });
+  const cBar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.015, 0.115, 8), crystalMat);
+  cBar.position.y = 0.128;
+  const cCap = new THREE.Mesh(new THREE.OctahedronGeometry(0.018, 0), crystalMat);
+  cCap.position.y = 0.188;
+  shiftCrystal.add(cBar, cCap);
+
+  const shiftRacing = new THREE.Group();
+  const rCol = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.010, 0.022, 12), redAnodizedMat);
+  rCol.position.y = 0.088;
+  const rBall = new THREE.Mesh(new THREE.SphereGeometry(0.023, 18, 14), chromeMat);
+  rBall.position.y = 0.116;
+  shiftRacing.add(rCol, rBall);
+
+  const shiftKatana = new THREE.Group();
+  const tsuba = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.008, 0.042), goldThreadMat);
+  tsuba.position.y = 0.072;
+  const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.015, 0.125, 10), silkRedMat);
+  hilt.scale.set(0.85, 1, 1.15);
+  hilt.position.y = 0.136;
+  for (let i = 0; i < 5; i++) {
+    const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.0145, 0.0026, 6, 10), alcantaraMat);
+    wrap.rotation.x = Math.PI / 2;
+    wrap.position.y = 0.092 + i * 0.022;
+    shiftKatana.add(wrap);
+  }
+  const pommel = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.012, 10), goldThreadMat);
+  pommel.position.y = 0.200;
+  shiftKatana.add(tsuba, hilt, pommel);
+
+  const shifterVariants: Record<ShifterStyleId, THREE.Group> = {
+    stock: shiftStock,
+    wood_knob: shiftWood,
+    crystal_bubble: shiftCrystal,
+    racing_ball: shiftRacing,
+    katana: shiftKatana,
+  };
+  for (const sv of Object.values(shifterVariants)) {
+    gearStickPivot.add(sv);
+  }
+
   const gearKnobAnchor = new THREE.Object3D();
   gearKnobAnchor.position.set(0.0, 0.125, -0.042);
-  gearStickPivot.add(gaiterLower, gaiterUpper, gearRod, knobCollar, gearKnob, knobTopDom, shifterKnobCap, gearKnobAnchor);
+  gearStickPivot.add(gearKnobAnchor);
   group.add(gearStickPivot);
 
   // =========================================================
@@ -2253,11 +2656,128 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
   ornAnchor.add(miniMug);
   ornaments.mug = miniMug;
 
-  // Warm Cozy Night Ambient Dashboard Light Strip (glows softly at dusk/night!)
+  // 6e) Mini Potted Terracotta Cactus (กระบองเพชรจิ๋วตั้งคอนโซล!)
+  const miniCactus = new THREE.Group();
+  const potMat = new THREE.MeshStandardMaterial({ color: 0xc85a32, roughness: 0.72 });
+  const cacMat = new THREE.MeshStandardMaterial({ color: 0x3b7a45, roughness: 0.82 });
+  const cPot = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.016, 0.026, 12), potMat);
+  cPot.position.y = 0.013;
+  const cStem = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.032, 6, 10), cacMat);
+  cStem.position.y = 0.044;
+  const cArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.007, 0.014, 4, 8), cacMat);
+  cArm.position.set(0.015, 0.046, 0);
+  cArm.rotation.z = -0.6;
+  const cFlower = new THREE.Mesh(new THREE.SphereGeometry(0.006, 8, 6), new THREE.MeshStandardMaterial({ color: 0xf472b6 }));
+  cFlower.position.y = 0.068;
+  miniCactus.add(cPot, cStem, cArm, cFlower);
+  miniCactus.visible = false;
+  ornAnchor.add(miniCactus);
+  ornaments.cactus = miniCactus;
+
+  // 6f) Cute Wooden Couple Photo Frame (กรอบรูปคู่ตั้งคอนโซล!)
+  const miniFrame = new THREE.Group();
+  const fBorder = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.056, 0.008), woodWheelMat);
+  fBorder.position.y = 0.029;
+  fBorder.rotation.set(-0.18, -0.35, 0);
+  const fPic = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.058, 0.042),
+    new THREE.MeshBasicMaterial({ color: 0xf7dfc4 })
+  );
+  fPic.position.z = -0.0046;
+  fPic.rotation.y = Math.PI;
+  fBorder.add(fPic);
+  miniFrame.add(fBorder);
+  miniFrame.visible = false;
+  ornAnchor.add(miniFrame);
+  ornaments.photo_frame = miniFrame;
+
+  // Warm Cozy Night Ambient Dashboard Light Strip (customizable color!)
   const ambientStripMat = new THREE.MeshBasicMaterial({ color: 0xffa84c, transparent: true, opacity: 0.0 });
   const ambientStrip = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.008, 0.008), ambientStripMat);
   ambientStrip.position.set(0.28, -0.34, 0.425);
   group.add(ambientStrip);
+
+  // Console & Trim Material Swap Palette (Stock / Walnut Luxury / Carbon Sport / Tan Leather / Cream Cozy)
+  const trimMats: Record<ConsoleTrimId, { dash: THREE.MeshPhysicalMaterial; console: THREE.MeshPhysicalMaterial }> = {
+    stock: { dash: dashMat, console: trimMat },
+    walnut: {
+      dash: new THREE.MeshPhysicalMaterial({ color: 0x3b261b, roughness: 0.56, metalness: 0.08 }),
+      console: new THREE.MeshPhysicalMaterial({ color: 0x6b3a1e, roughness: 0.22, metalness: 0.14, clearcoat: 0.7 }),
+    },
+    carbon: {
+      dash: new THREE.MeshPhysicalMaterial({ color: 0x1a1d22, roughness: 0.42, metalness: 0.25 }),
+      console: new THREE.MeshPhysicalMaterial({ color: 0x222730, roughness: 0.2, metalness: 0.58, clearcoat: 0.85 }),
+    },
+    tan_leather: {
+      dash: new THREE.MeshPhysicalMaterial({ color: 0x8f5932, roughness: 0.52, metalness: 0.05 }),
+      console: new THREE.MeshPhysicalMaterial({ color: 0x4d311f, roughness: 0.42, metalness: 0.12 }),
+    },
+    cream_cozy: {
+      dash: new THREE.MeshPhysicalMaterial({ color: 0xd9cbb4, roughness: 0.65, metalness: 0.04 }),
+      console: new THREE.MeshPhysicalMaterial({ color: 0x7c5c43, roughness: 0.46, metalness: 0.08 }),
+    },
+  };
+  const ambientPalette: Record<AmbientColorId, number> = {
+    off: 0x000000,
+    amber: 0xffa84c,
+    ice_blue: 0x38bdf8,
+    emerald: 0x34d399,
+    rose: 0xf472b6,
+  };
+
+  const applyInteriorCustomization = (cfg: InteriorCustomConfig, ornament: DashboardOrnament) => {
+    // 1. Mirror Charm (Hanging)
+    garlandPivot.visible = cfg.mirrorCharm !== 'none';
+    for (const [k, gObj] of Object.entries(charmVariants)) {
+      gObj.visible = k === cfg.mirrorCharm;
+    }
+
+    // 2. Cup Holder Drink
+    for (const [k, cObj] of Object.entries(cupVariants)) {
+      cObj.visible = k === cfg.cupItem;
+    }
+
+    // 3. Dashboard Ornament
+    for (const [k, oObj] of Object.entries(ornaments)) {
+      if (oObj) oObj.visible = k === ornament;
+    }
+
+    // 4. Steering Wheel Style
+    for (const [k, sObj] of Object.entries(steeringVariants)) {
+      sObj.visible = k === cfg.steeringStyle;
+    }
+
+    // 5. Shifter & Shift Console Base Style
+    for (const [k, shObj] of Object.entries(shifterVariants)) {
+      shObj.visible = k === cfg.shifterStyle;
+    }
+    shiftGateRing.material = cfg.shifterStyle === 'racing_ball' ? chromeMat : silverMat;
+
+    // 6. Center Screen Style (Stock 8" / Wide 12" Android / Dual CarPlay + Boost Pods / Retro 2-DIN)
+    const isWide = cfg.screenStyle === 'wide_android' || cfg.screenStyle === 'dual_carplay';
+    infotainGroup.scale.set(isWide ? 1.32 : 1.0, isWide ? 1.06 : 1.0, 1.0);
+    carplayBoostPods.visible = cfg.screenStyle === 'dual_carplay';
+    retroDinOverlay.visible = cfg.screenStyle === 'retro_din';
+
+    // 7. Instrument Cluster Gauge Style
+    clusterFace.material = clusterMats[cfg.clusterStyle] ?? clusterMats.stock;
+
+    // 8. Console & Dashboard Trim Material
+    const tSet = trimMats[cfg.consoleTrim] ?? trimMats.stock;
+    dashTop.material = tSet.dash;
+    dashLowerPass.material = tSet.dash;
+    tunnel.material = tSet.dash;
+    consoleTop.material = tSet.console;
+    shiftConsoleBase.material = tSet.console;
+    knobPlate.material = tSet.console;
+
+    // 9. Ambient Cabin Light Strip Color
+    ambientStripMat.color.setHex(ambientPalette[cfg.ambientColor] ?? 0xffa84c);
+    ambientStrip.visible = cfg.ambientColor !== 'off';
+  };
+
+  // Apply clean defaults initially
+  applyInteriorCustomization(DEFAULT_INTERIOR_CUSTOM, 'maneki');
 
   // Disable frustum culling across ALL close-range cockpit meshes so hands, fingers, arms, body & pedals NEVER pop/flicker!
   group.traverse((obj) => {
@@ -2295,5 +2815,6 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
     mirrorRightMat,
     mirrorCenterMat,
     isMoto: false,
+    applyInteriorCustomization,
   };
 }

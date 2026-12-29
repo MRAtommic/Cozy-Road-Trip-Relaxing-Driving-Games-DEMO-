@@ -1,5 +1,9 @@
 import {
+  AMBIENT_COLOR_CATALOG,
+  CLUSTER_STYLE_CATALOG,
   ColorPreset,
+  CONSOLE_TRIM_CATALOG,
+  CUP_ITEM_CATALOG,
   DASHBOARD_ORNAMENTS,
   DashboardOrnament,
   gameStore,
@@ -9,13 +13,18 @@ import {
   HOME_UPGRADE_CATALOG,
   HomeUpgradeId,
   HornType,
+  InteriorCustomConfig,
   MARKET_CATALOG,
   MEAT_RECIPES,
+  MIRROR_CHARM_CATALOG,
   OWNABLE_PROPERTIES,
   PAINT_SWATCHES,
   PaintFinish,
   RIM_SWATCHES,
+  SCREEN_STYLE_CATALOG,
+  SHIFTER_STYLE_CATALOG,
   SHOP_CATALOG,
+  STEERING_STYLE_CATALOG,
   STORY_CHAPTERS,
   THAI_PROVINCES,
   TRIP_MISSIONS,
@@ -187,6 +196,7 @@ export class GameHUD {
   private dlgRelFill!: HTMLElement;
   private dlgRelLabel!: HTMLElement;
   private lastHomeSig = '';
+  private garageTab: 'exterior' | 'cockpit' | 'decor' = 'exterior';
 
   private dashCluster!: HTMLElement;
   private speedNeedle!: SVGElement;
@@ -1948,6 +1958,8 @@ export class GameHUD {
 
   private renderGarageModal(s: GameState): void {
     const c = s.custom;
+    const ic = s.interiorCustom;
+    const isMoto = s.selectedVehicleId === 'moto';
     const vehBtns = (Object.keys(VEHICLE_CATALOG) as VehicleId[])
       .filter((id) => id !== 'police_pickup')
       .map((id) => {
@@ -1975,6 +1987,10 @@ export class GameHUD {
 
     const accList: Array<[keyof typeof UPGRADE_PRICES, string]> = [
       ['turboBoost', 'เทอร์โบจูนเนอร์ (+24% ความเร็ว)'],
+      ['engineTune', 'จูนกล่อง ECU Stage 2 (+14% แรงบิด)'],
+      ['sportBrakes', 'ชุดเบรกจานใหญ่ 4 พอร์ต (+30% แรงเบรก)'],
+      ['sportTires', 'ยางสปอร์ตเกาะถนน (+25% เข้าโค้ง)'],
+      ['ecoTank', 'ถังน้ำมันแต่งประหยัด (-30% กินน้ำมัน)'],
       ['liftKit', 'ยกสูงช่วงล่าง (Lift Kit)'],
       ['rooftopTent', 'เต็นท์พับบนหลังคา'],
       ['sideAwning', 'กันสาดข้างรถแคมป์ปิ้ง'],
@@ -1982,109 +1998,219 @@ export class GameHUD {
       ['bullbar', 'กันชนเหล็กหน้า Off-Road'],
     ];
 
-    this.garageBodyEl.innerHTML = `
+    const renderInteriorSlot = <K extends keyof InteriorCustomConfig>(
+      slot: K,
+      title: string,
+      items: Array<{ id: InteriorCustomConfig[K]; name: string; price: number; desc?: string }>
+    ) => `
       <div class="g-sec">
-        <div class="g-label">โชว์รูมรถ (6 รุ่น · ซื้อด้วย ฿ หรือเปิดโหมดฟรีในตั้งค่า)</div>
-        <div class="g-chips">${vehBtns}</div>
-      </div>
-      <div class="g-sec">
-        <div class="g-label">สีตัวถัง</div>
-        <div class="swatch-grid">${paintDots}</div>
-        <div class="g-chips" style="margin-top:8px;">
-          ${finishBtns
-            .map(
-              ([f, lbl]) =>
-                `<button class="g-chip ${c.finish === f ? 'active' : ''}" data-fin="${f}">${lbl}</button>`
-            )
+        <div class="g-label">${title}</div>
+        <div class="acc-toggle-list">
+          ${items
+            .map((it) => {
+              const active = ic[slot] === it.id;
+              const key = `${slot}:${it.id}`;
+              const owned = it.price <= 0 || s.settings.sandboxFreeVehicles || s.ownedInteriorParts.includes(key);
+              const badge = active
+                ? 'ใส่อยู่ ✓'
+                : owned
+                  ? it.id === 'none' || it.id === 'off'
+                    ? 'ถอดออก'
+                    : 'เลือกใส่ (ฟรี)'
+                  : `ซื้อ ฿${it.price.toLocaleString()}`;
+              return `<button class="acc-toggle ${active ? 'on' : ''}" data-islot="${slot}" data-iid="${it.id}" data-iprice="${it.price}" data-iname="${it.name}">
+                <span>${it.name}${it.desc ? ` <small style="opacity:0.7;">(${it.desc})</small>` : ''}</span>
+                <span>${badge}</span>
+              </button>`;
+            })
             .join('')}
         </div>
       </div>
-      <div class="g-sec">
-        <div class="g-label">สีล้อแม็ก</div>
-        <div class="swatch-grid">${rimDots}</div>
-      </div>
-      <div class="g-sec">
-        <div class="g-label">ซ่อมบำรุง & บัตรทางด่วน Easy Pass</div>
-        <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button class="g-chip" id="btn-repair-car" ${s.vehicleHealth >= 99 ? 'disabled style="opacity:0.45"' : ''}>
-            ซ่อมสภาพรถ (${s.vehicleHealth}% → 100% · ฿180)
-          </button>
-          <button class="g-chip ${s.hasEasyPass ? 'active' : ''}" id="btn-buy-easypass">
-            ${s.hasEasyPass ? 'มีบัตร Easy Pass แล้ว ✓' : 'ซื้อบัตร Easy Pass (฿250)'}
-          </button>
-        </div>
-      </div>
-      <div class="g-sec">
-        <div class="g-label">ป้ายทะเบียนรถไทย 3D (เห็นจริงหน้า-หลังรถ)</div>
-        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-          <input type="text" id="inp-plate-text" maxlength="10" value="${s.licensePlate.text}" class="plate-input" placeholder="กข 104" />
-          <select id="sel-plate-prov" class="plate-input">
-            ${THAI_PROVINCES.map((p) => `<option value="${p}" ${s.licensePlate.province === p ? 'selected' : ''}>${p}</option>`).join('')}
-          </select>
-          <button class="g-chip ${s.licensePlate.goldStyle ? 'active' : ''}" id="btn-plate-gold">
-            ${s.licensePlate.goldStyle ? 'ป้ายทองประมูล ✓' : 'ป้ายขาวปกติ'}
-          </button>
-        </div>
-      </div>
-      <div class="g-sec">
-        <div class="g-label">เสียงแตรรถ (กดเลือกเพื่อทดลองฟังเสียง!)</div>
-        <div class="g-chips">
-          ${(
-            [
-              ['standard', 'แตรมาตรฐาน'],
-              ['airhorn', 'แตรลมรถบรรทุก'],
-              ['samcha', 'แตรสามช่าไทย!'],
-            ] as Array<[HornType, string]>
-          )
-            .map(
-              ([ht, lbl]) =>
-                `<button class="g-chip ${s.hornType === ht ? 'active' : ''}" data-horn="${ht}">${lbl}</button>`
-            )
-            .join('')}
-        </div>
-      </div>
-      <div class="g-sec">
-        <div class="g-label">ของตกแต่งวางคอนโซล 3D (เห็นจริงในมุมคนขับ)</div>
-        <div class="g-chips">
-          ${DASHBOARD_ORNAMENTS.map(
-            (orn) =>
-              `<button class="g-chip ${s.dashboardOrnament === orn.id ? 'active' : ''}" data-orn="${orn.id}">${orn.name}</button>`
-          ).join('')}
-        </div>
-      </div>
-      ${
-        s.selectedVehicleId !== 'moto'
-          ? `<div class="g-sec">
-              <div class="g-label" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                <span>อัปเกรดและของแต่ง 3D (฿${s.money.toLocaleString()})</span>
-                ${
-                  accList.some(([k]) => !!c[k])
-                    ? `<button class="g-chip" id="btn-remove-all-parts" style="padding:3px 8px; font-size:10.5px; border-color:#f09574; color:#f09574;">ถอดทั้งหมด</button>`
-                    : ''
-                }
-              </div>
-              <div class="acc-toggle-list">
-                ${accList
-                  .map(([k, lbl]) => {
-                    const owned = s.ownedParts.includes(k);
-                    const on = !!c[k];
-                    const badge = owned
-                      ? on
-                        ? 'ใส่อยู่ · กดถอดออก'
-                        : 'ถอดอยู่ · กดใส่ฟรี'
-                      : `ซื้อ ฿${UPGRADE_PRICES[k]}`;
-                    return `<button class="acc-toggle ${on ? 'on' : ''}" data-acc="${k}">
-                        <span>${lbl}</span>
-                        <span>${badge}</span>
-                      </button>`;
-                  })
-                  .join('')}
-              </div>
-            </div>`
-          : `<div class="g-sec" style="font-size:12px; color:rgba(242,236,224,0.65);">มอเตอร์ไซค์ทัวร์ริ่งมาพร้อมกระเป๋าอลูมิเนียมข้างคู่ตัวแล้ว</div>`
-      }
     `;
 
+    const tabBarHtml = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid rgba(242,236,224,0.16);">
+        <div class="g-chips">
+          <button class="g-chip ${this.garageTab === 'exterior' ? 'active' : ''}" data-gtab="exterior">ภายนอก &amp; สมรรถนะ</button>
+          <button class="g-chip ${this.garageTab === 'cockpit' ? 'active' : ''}" data-gtab="cockpit">ห้องโดยสาร (จอ/พวงมาลัย/เกียร์)</button>
+          <button class="g-chip ${this.garageTab === 'decor' ? 'active' : ''}" data-gtab="decor">ของห้อย &amp; ของตั้งในรถ</button>
+        </div>
+        ${
+          !isMoto
+            ? `<button class="g-chip ${s.garageViewMode === 'interior' ? 'active' : ''}" id="btn-garage-cam">
+                ${s.garageViewMode === 'interior' ? 'สลับมุมนอกรถ 360°' : 'ดูมุมห้องโดยสาร'}
+              </button>`
+            : ''
+        }
+      </div>
+      <div style="font-size:11.5px; color:rgba(242,236,224,0.72); margin-bottom:10px;">
+        เงินในกระเป๋า: <b style="color:#f4d37e;">฿${s.money.toLocaleString()}</b> · ของที่ซื้อแล้วสามารถกดใส่/ถอด/สลับได้ฟรีตลอด
+      </div>
+    `;
+
+    let tabBody = '';
+    if (this.garageTab === 'exterior') {
+      tabBody = `
+        <div class="g-sec">
+          <div class="g-label">โชว์รูมรถ (6 รุ่น · ซื้อด้วย ฿ หรือเปิดโหมดฟรีในตั้งค่า)</div>
+          <div class="g-chips">${vehBtns}</div>
+        </div>
+        <div class="g-sec">
+          <div class="g-label">สีตัวถัง</div>
+          <div class="swatch-grid">${paintDots}</div>
+          <div class="g-chips" style="margin-top:8px;">
+            ${finishBtns
+              .map(
+                ([f, lbl]) =>
+                  `<button class="g-chip ${c.finish === f ? 'active' : ''}" data-fin="${f}">${lbl}</button>`
+              )
+              .join('')}
+          </div>
+        </div>
+        <div class="g-sec">
+          <div class="g-label">สีล้อแม็ก</div>
+          <div class="swatch-grid">${rimDots}</div>
+        </div>
+        <div class="g-sec">
+          <div class="g-label">ซ่อมบำรุง &amp; บัตรทางด่วน Easy Pass</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="g-chip" id="btn-repair-car" ${s.vehicleHealth >= 99 ? 'disabled style="opacity:0.45"' : ''}>
+              ซ่อมสภาพรถ (${s.vehicleHealth}% → 100% · ฿180)
+            </button>
+            <button class="g-chip ${s.hasEasyPass ? 'active' : ''}" id="btn-buy-easypass">
+              ${s.hasEasyPass ? 'มีบัตร Easy Pass แล้ว ✓' : 'ซื้อบัตร Easy Pass (฿250)'}
+            </button>
+          </div>
+        </div>
+        <div class="g-sec">
+          <div class="g-label">ป้ายทะเบียนรถไทย 3D (เห็นจริงหน้า-หลังรถ)</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <input type="text" id="inp-plate-text" maxlength="10" value="${s.licensePlate.text}" class="plate-input" placeholder="กข 104" />
+            <select id="sel-plate-prov" class="plate-input">
+              ${THAI_PROVINCES.map((p) => `<option value="${p}" ${s.licensePlate.province === p ? 'selected' : ''}>${p}</option>`).join('')}
+            </select>
+            <button class="g-chip ${s.licensePlate.goldStyle ? 'active' : ''}" id="btn-plate-gold">
+              ${s.licensePlate.goldStyle ? 'ป้ายทองประมูล ✓' : 'ป้ายขาวปกติ'}
+            </button>
+          </div>
+        </div>
+        <div class="g-sec">
+          <div class="g-label">เสียงแตรรถ (กดเลือกเพื่อทดลองฟังเสียง!)</div>
+          <div class="g-chips">
+            ${(
+              [
+                ['standard', 'แตรมาตรฐาน'],
+                ['airhorn', 'แตรลมรถบรรทุก'],
+                ['samcha', 'แตรสามช่าไทย!'],
+              ] as Array<[HornType, string]>
+            )
+              .map(
+                ([ht, lbl]) =>
+                  `<button class="g-chip ${s.hornType === ht ? 'active' : ''}" data-horn="${ht}">${lbl}</button>`
+              )
+              .join('')}
+          </div>
+        </div>
+        ${
+          !isMoto
+            ? `<div class="g-sec">
+                <div class="g-label" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                  <span>อัปเกรดสมรรถนะ &amp; ของแต่งภายนอก 3D</span>
+                  ${
+                    accList.some(([k]) => !!c[k])
+                      ? `<button class="g-chip" id="btn-remove-all-parts" style="padding:3px 8px; font-size:10.5px; border-color:#f09574; color:#f09574;">ถอดทั้งหมด</button>`
+                      : ''
+                  }
+                </div>
+                <div class="acc-toggle-list">
+                  ${accList
+                    .map(([k, lbl]) => {
+                      const owned = s.ownedParts.includes(k) || s.settings.sandboxFreeVehicles;
+                      const on = !!c[k];
+                      const badge = owned
+                        ? on
+                          ? 'ใส่อยู่ · กดถอดออก'
+                          : 'ถอดอยู่ · กดใส่ฟรี'
+                        : `ซื้อ ฿${UPGRADE_PRICES[k].toLocaleString()}`;
+                      return `<button class="acc-toggle ${on ? 'on' : ''}" data-acc="${k}">
+                          <span>${lbl}</span>
+                          <span>${badge}</span>
+                        </button>`;
+                    })
+                    .join('')}
+                </div>
+              </div>`
+            : `<div class="g-sec" style="font-size:12px; color:rgba(242,236,224,0.65);">มอเตอร์ไซค์ทัวร์ริ่งมาพร้อมกระเป๋าอลูมิเนียมข้างคู่ตัวแล้ว</div>`
+        }
+      `;
+    } else if (this.garageTab === 'cockpit') {
+      tabBody = isMoto
+        ? `<div class="g-sec" style="font-size:12.5px; color:rgba(242,236,224,0.75);">เปลี่ยนเป็นรถยนต์ 4 ล้อเพื่อแต่งพวงมาลัย จอกลาง หน้าปัด คอนโซล และหัวเกียร์ 3D ได้ครบทุกชิ้น</div>`
+        : [
+            renderInteriorSlot('steeringStyle', 'พวงมาลัย 3D (เปลี่ยนทรง & ความคมการเลี้ยว)', STEERING_STYLE_CATALOG),
+            renderInteriorSlot('screenStyle', 'อัปเกรดจอกลางอินโฟเทนเมนท์ (8" / 12" / Pro CarPlay + วัดบูสต์ / 90s)', SCREEN_STYLE_CATALOG),
+            renderInteriorSlot('clusterStyle', 'เปลี่ยนหน้าปัดเรือนไมล์ (OLED / ซิ่งแดง / นีออนฟ้า / เรโทร)', CLUSTER_STYLE_CATALOG),
+            renderInteriorSlot('consoleTrim', 'เปลี่ยนวัสดุคอนโซลรถ & แผงเกียร์', CONSOLE_TRIM_CATALOG),
+            renderInteriorSlot('shifterStyle', 'เปลี่ยนหัวเกียร์ & ตัววางเกียร์ 3D', SHIFTER_STYLE_CATALOG),
+            renderInteriorSlot('ambientColor', 'ไฟ Ambient Light สร้างบรรยากาศในห้องโดยสาร', AMBIENT_COLOR_CATALOG),
+          ].join('');
+    } else {
+      tabBody = isMoto
+        ? `<div class="g-sec" style="font-size:12.5px; color:rgba(242,236,224,0.75);">เปลี่ยนเป็นรถยนต์ 4 ล้อเพื่อเลือกของห้อยกระจก แก้วน้ำ และของตั้งคอนโซล 3D</div>`
+        : [
+            renderInteriorSlot('mirrorCharm', 'ตัวห้อยกระจกมองหลัง 3D (แกว่งตามแรงรถจริง · ถอดออกได้)', MIRROR_CHARM_CATALOG),
+            renderInteriorSlot('cupItem', 'แก้วน้ำ / เครื่องดื่มในที่วางแก้ว 3D (ถอดออกได้)', CUP_ITEM_CATALOG),
+            `<div class="g-sec">
+              <div class="g-label">ของตกแต่งวางบนคอนโซล 3D (เลือกใส่หรือถอดออกได้)</div>
+              <div class="acc-toggle-list">
+                ${DASHBOARD_ORNAMENTS.map((orn) => {
+                  const active = s.dashboardOrnament === orn.id;
+                  const owned =
+                    orn.price <= 0 ||
+                    s.settings.sandboxFreeVehicles ||
+                    s.ownedInteriorParts.includes(`orn:${orn.id}`);
+                  const badge = active
+                    ? 'วางอยู่ ✓'
+                    : owned
+                      ? orn.id === 'none'
+                        ? 'ถอดออก'
+                        : 'วางฟรี'
+                      : `ซื้อ ฿${orn.price}`;
+                  return `<button class="acc-toggle ${active ? 'on' : ''}" data-orn="${orn.id}">
+                    <span>${orn.name}</span>
+                    <span>${badge}</span>
+                  </button>`;
+                }).join('')}
+              </div>
+            </div>`,
+          ].join('');
+    }
+
+    this.garageBodyEl.innerHTML = tabBarHtml + tabBody;
+
+    this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-gtab]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const nextTab = b.dataset.gtab as 'exterior' | 'cockpit' | 'decor';
+        this.garageTab = nextTab;
+        if (!isMoto) {
+          gameStore.getState().setGarageViewMode(nextTab === 'exterior' ? 'exterior' : 'interior');
+        }
+        this.renderGarageModal(gameStore.getState());
+      });
+    });
+    document.getElementById('btn-garage-cam')?.addEventListener('click', () => {
+      const cur = gameStore.getState().garageViewMode;
+      gameStore.getState().setGarageViewMode(cur === 'interior' ? 'exterior' : 'interior');
+    });
+    this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-islot]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const slot = b.dataset.islot as keyof InteriorCustomConfig;
+        const id = b.dataset.iid! as InteriorCustomConfig[typeof slot];
+        const price = Number(b.dataset.iprice || 0);
+        const name = b.dataset.iname || '';
+        gameStore.getState().buyOrSelectInterior(slot, id, price, name);
+      });
+    });
     this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-gveh]').forEach((b) => {
       b.addEventListener('click', () => this.onSelectVehicle(b.dataset.gveh as VehicleId));
     });
@@ -2102,9 +2228,7 @@ export class GameHUD {
     this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-orn]').forEach((b) => {
       b.addEventListener('click', () => {
         const orn = b.dataset.orn as DashboardOrnament;
-        gameStore.getState().setDashboardOrnament(orn);
-        const found = DASHBOARD_ORNAMENTS.find((o) => o.id === orn);
-        if (found) gameStore.getState().showToast(`วางของตกแต่งคอนโซล: ${found.name}`);
+        gameStore.getState().buyOrSelectOrnament(orn);
       });
     });
     this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-acc]').forEach((b) => {
@@ -2916,6 +3040,14 @@ export class GameHUD {
       JSON.stringify(s.licensePlate) +
       '|' +
       s.dashboardOrnament +
+      '|' +
+      s.garageViewMode +
+      '|' +
+      this.garageTab +
+      '|' +
+      JSON.stringify(s.interiorCustom) +
+      '|' +
+      s.ownedInteriorParts.join(',') +
       '|' +
       s.ownedVehicles.join(',') +
       '|' +
