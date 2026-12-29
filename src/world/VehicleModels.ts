@@ -312,6 +312,14 @@ export interface DriverArmIK {
   handGroup: THREE.Group;
 }
 
+export interface CockpitPedalRig {
+  gasPivot: THREE.Group;
+  brakePivot: THREE.Group;
+  clutchPivot: THREE.Group;
+  rightFootPivot: THREE.Group;
+  leftFootPivot: THREE.Group;
+}
+
 export interface CockpitRig {
   group: THREE.Group;
   steeringPivot: THREE.Group;
@@ -321,6 +329,7 @@ export interface CockpitRig {
   wheelGripRight: THREE.Object3D | null;
   leftArmIK: DriverArmIK | null;
   rightArmIK: DriverArmIK | null;
+  pedals: CockpitPedalRig | null;
   wiperPivots: THREE.Group[];
   garlandPivot: THREE.Group | null;
   backseatGhost: THREE.Group | null;
@@ -876,6 +885,7 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
       wheelGripRight: null,
       leftArmIK: null,
       rightArmIK: null,
+      pedals: null,
       wiperPivots: [],
       garlandPivot: null,
       backseatGhost: null,
@@ -1455,6 +1465,86 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   gearStickPivot.add(gearRod, gearKnob, shifterKnobCap, gearKnobAnchor);
   group.add(gearStickPivot);
 
+  // =========================================================
+  // 2b. REAL 3D FOOTWELL PEDALS (CLUTCH / BRAKE / GAS) + ANIMATED DRIVER FEET PRESSING THEM!
+  // =========================================================
+  const pedalBox = new THREE.Group();
+  const metalPedalMat = new THREE.MeshStandardMaterial({ color: 0xbac2ca, metalness: 0.8, roughness: 0.28 });
+  const rubberPadMat = new THREE.MeshStandardMaterial({ color: 0x181b20, roughness: 0.92 });
+  const jeansMat = new THREE.MeshStandardMaterial({ color: 0x263445, roughness: 0.86 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0xd9d2c5, roughness: 0.72 });
+  const soleMat = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.9 });
+
+  const makePedal = (px: number, padW: number, padH: number, isGas = false): THREE.Group => {
+    const piv = new THREE.Group();
+    piv.position.set(px, -0.50, 0.70);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.16, 0.016), metalPedalMat);
+    arm.position.set(0, -0.075, -0.015);
+    arm.rotation.x = 0.25;
+    const plate = new THREE.Mesh(
+      new THREE.BoxGeometry(padW, padH, 0.012),
+      isGas ? metalPedalMat : rubberPadMat
+    );
+    plate.position.set(0, -0.155, -0.045);
+    plate.rotation.x = -0.35;
+    piv.add(arm, plate);
+    // Horizontal rubber grip ribs on sport metal gas pedal!
+    if (isGas) {
+      for (const ry of [-0.035, 0, 0.035]) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(padW * 0.8, 0.012, 0.016), rubberPadMat);
+        rib.position.set(0, -0.155 + ry, -0.047);
+        rib.rotation.x = -0.35;
+        piv.add(rib);
+      }
+    }
+    return piv;
+  };
+
+  // RHD Thai Footwell layout (+X left, -X right): Clutch (+0.115), Brake (0.00), Gas (-0.115)!
+  const clutchPivot = makePedal(0.115, 0.056, 0.072, false);
+  const brakePivot = makePedal(0.0, 0.074, 0.068, false);
+  const gasPivot = makePedal(-0.115, 0.050, 0.115, true);
+  pedalBox.add(clutchPivot, brakePivot, gasPivot);
+
+  // Subtle footwell floor courtesy glow so pedals & feet are clearly visible!
+  const footGlow = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.42, 0.22),
+    new THREE.MeshBasicMaterial({ color: 0xffc987, transparent: true, opacity: 0.16, side: THREE.DoubleSide })
+  );
+  footGlow.rotation.x = -Math.PI / 2;
+  footGlow.position.set(0, -0.71, 0.60);
+  pedalBox.add(footGlow);
+
+  // Animated 3D Driver Lower Legs & Sneakers resting on the pedals!
+  const makeDriverFoot = (x: number): THREE.Group => {
+    const fg = new THREE.Group();
+    fg.position.set(x, -0.70, 0.56);
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.056, 0.34, 10), jeansMat);
+    shin.position.set(0, 0.17, -0.14);
+    shin.rotation.x = 0.72;
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.052, 0.165), shoeMat);
+    shoe.position.set(0, 0.052, 0.045);
+    shoe.rotation.x = -0.58;
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.016, 0.17), soleMat);
+    sole.position.set(0, 0.036, 0.056);
+    sole.rotation.x = -0.58;
+    fg.add(shin, shoe, sole);
+    return fg;
+  };
+
+  const rightFootPivot = makeDriverFoot(-0.115);
+  const leftFootPivot = makeDriverFoot(0.155);
+  pedalBox.add(rightFootPivot, leftFootPivot);
+  group.add(pedalBox);
+
+  const pedals: CockpitPedalRig = {
+    gasPivot,
+    brakePivot,
+    clutchPivot,
+    rightFootPivot,
+    leftFootPivot,
+  };
+
   // 3. 3D Dashboard Suction-Cup Phone Mount + Real-Time GPS Smartphone (cleanly between wheel & touchscreen!)
   const mountBase = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.016, 12), clampMat);
   mountBase.position.set(0.245, -0.262, 0.54);
@@ -1608,6 +1698,7 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     wheelGripRight,
     leftArmIK,
     rightArmIK,
+    pedals,
     wiperPivots,
     garlandPivot,
     backseatGhost,

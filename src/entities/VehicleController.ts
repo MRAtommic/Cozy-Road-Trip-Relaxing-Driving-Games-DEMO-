@@ -62,6 +62,9 @@ export class VehicleController {
   private currentGear = 1; // -1 = Reverse (Manual), 0 = Neutral, 1..5 = Forward gears
   private shiftTimer = 0;
   private shiftHandAnim = 1.0; // 0..1 visual left-hand reach-to-shifter cycle (~0.62s)
+  private smoothGasPedal = 0;
+  private smoothBrakePedal = 0;
+  private smoothClutchPedal = 0;
   private shiftEngageKick = 0;
   private shiftJustEnded = false;
   private smoothRpm = 820;
@@ -1628,6 +1631,43 @@ export class VehicleController {
         this.solveAndApplyArmIK(this.cockpitRig.rightArmIK, this.ikTargetR, false, 0);
         this.solveAndApplyArmIK(this.cockpitRig.leftArmIK, this.ikTargetL, true, shiftBlend);
       }
+
+      // Live 3D Footwell Pedals & Animated Driver Feet pressing Gas / Brake / Clutch in Real Time!
+      if (this.cockpitRig.pedals) {
+        const pd = this.cockpitRig.pedals;
+        const targetGas = throttle > 0 ? throttle : this.cruiseActive ? 0.45 : 0;
+        const targetBrake = brakeInput > 0 ? brakeInput : 0;
+        const targetClutch = this.shiftTimer > 0 ? 1.0 : 0.0;
+
+        this.smoothGasPedal = THREE.MathUtils.lerp(this.smoothGasPedal, targetGas, Math.min(1, dt * 16));
+        this.smoothBrakePedal = THREE.MathUtils.lerp(this.smoothBrakePedal, targetBrake, Math.min(1, dt * 18));
+        this.smoothClutchPedal = THREE.MathUtils.lerp(this.smoothClutchPedal, targetClutch, Math.min(1, dt * 16));
+
+        // Physically swing hinged pedal arms forward (+X rotation pushes bottom pad away toward firewall!)
+        pd.gasPivot.rotation.x = this.smoothGasPedal * 0.42;
+        pd.brakePivot.rotation.x = this.smoothBrakePedal * 0.36;
+        pd.clutchPivot.rotation.x = this.smoothClutchPedal * 0.40;
+
+        // Right Driver Foot pivots cleanly between Gas (-0.115) and Brake (0.00) and presses ankle down!
+        const wantBrakePos = this.smoothBrakePedal > 0.08;
+        const targetFootX = wantBrakePos ? 0.0 : -0.115;
+        pd.rightFootPivot.position.x = THREE.MathUtils.lerp(
+          pd.rightFootPivot.position.x,
+          targetFootX,
+          Math.min(1, dt * 18)
+        );
+        const pressAmt = wantBrakePos ? this.smoothBrakePedal : this.smoothGasPedal;
+        pd.rightFootPivot.rotation.x = pressAmt * 0.34;
+
+        // Left Driver Foot moves from dead-pedal (+0.16) onto Clutch (+0.115) & depresses on gear shift!
+        const targetLeftX = this.smoothClutchPedal > 0.08 ? 0.115 : 0.165;
+        pd.leftFootPivot.position.x = THREE.MathUtils.lerp(
+          pd.leftFootPivot.position.x,
+          targetLeftX,
+          Math.min(1, dt * 16)
+        );
+        pd.leftFootPivot.rotation.x = this.smoothClutchPedal * 0.35;
+      }
     }
     if (this.cockpitRig) {
       this.cockpitRig.group.visible = showCockpit;
@@ -1842,7 +1882,8 @@ export class VehicleController {
     if (Math.abs(mouse.x) > 0.01 || Math.abs(mouse.y) > 0.01) {
       const sens = 0.0028;
       this.lookYaw -= mouse.x * sens;
-      this.lookPitch = THREE.MathUtils.clamp(this.lookPitch - mouse.y * sens, -0.58, 0.58);
+      // Allow glancing smoothly all the way down into the footwell (-0.82 rad) to watch your feet press Gas & Brake!
+      this.lookPitch = THREE.MathUtils.clamp(this.lookPitch - mouse.y * sens, -0.82, 0.58);
       if (mode === 'hood') {
         // Inside cockpit: look left/right up to ±125° to check side mirrors & side windows!
         this.lookYaw = THREE.MathUtils.clamp(this.lookYaw, -2.18, 2.18);
