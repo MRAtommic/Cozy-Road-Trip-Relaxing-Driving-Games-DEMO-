@@ -818,7 +818,33 @@ export interface DialogueNotice {
 }
 
 const SAVE_KEY = 'roadtrip_save_v2';
+const PHOTOS_KEY = 'roadtrip_photos_v1';
 const SETTINGS_KEY = 'roadtrip_settings_v1';
+
+function loadSavedPhotos(): PolaroidPhoto[] {
+  try {
+    const raw = localStorage.getItem(PHOTOS_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr.filter((p) => p && typeof p.dataUrl === 'string' && typeof p.zone === 'string').slice(0, 16);
+  } catch {
+    return [];
+  }
+}
+
+function persistPhotos(photos: PolaroidPhoto[]): void {
+  try {
+    localStorage.setItem(PHOTOS_KEY, JSON.stringify(photos.slice(0, 16)));
+  } catch {
+    // If localStorage quota is tight, keep the newest 6 photos
+    try {
+      localStorage.setItem(PHOTOS_KEY, JSON.stringify(photos.slice(0, 6)));
+    } catch {
+      // ignore
+    }
+  }
+}
 
 const DEFAULT_CUSTOM: VehicleCustomConfig = {
   paintHex: '#284a3a',
@@ -1037,7 +1063,8 @@ export interface GameState {
   completeMission: (missionId: string) => boolean;
   grantBonus: (amount: number, title: string, sub?: string) => void;
   setCampPitched: (v: boolean) => void;
-  addPhoto: (dataUrl: string, zone: string, timeText: string) => void;
+  addPhoto: (dataUrl: string, zone: string, timeText: string) => PolaroidPhoto;
+  deletePhoto: (id: number) => void;
   cookMeal: (recipe: 'bbq' | 'noodle') => void;
   grillMeat: (itemId: string, isPerfect: boolean, seasoned?: boolean) => void;
   setDashboardOrnament: (o: DashboardOrnament) => void;
@@ -1127,7 +1154,8 @@ const INITIAL_ITEMS: PackableItemDef[] = [
 ];
 
 let toastCounter = 1;
-let photoCounter = 1;
+const savedPhotos = loadSavedPhotos();
+let photoCounter = savedPhotos.reduce((mx, p) => Math.max(mx, p.id || 0), 1);
 const saved = loadSavedProgress();
 
 function persistProgress(s: GameState): void {
@@ -1190,7 +1218,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
     { itemId: 'mineral_water', qty: 2 },
     { itemId: 'bbq_set', qty: 1 },
   ],
-  photos: [],
+  photos: savedPhotos,
 
   hunger: 88,
   thirst: 84,
@@ -1648,14 +1676,22 @@ export const gameStore = createStore<GameState>((set, get) => ({
   setCampPitched: (campPitched) => set({ campPitched }),
   addPhoto: (dataUrl, zone, timeText) => {
     const s = get();
-    set({
-      photos: [{ id: ++photoCounter, dataUrl, zone, timeText }, ...s.photos].slice(0, 12),
-    });
+    const photo: PolaroidPhoto = { id: ++photoCounter, dataUrl, zone, timeText };
+    const nextPhotos = [photo, ...s.photos].slice(0, 16);
+    set({ photos: nextPhotos });
+    persistPhotos(nextPhotos);
     if (Math.abs(s.playerZ - 555) < 65) {
       s.completeMission('photo_temple');
     } else if (Math.abs(s.playerZ - 1560) < 75) {
       s.completeMission('photo_lighthouse');
     }
+    return photo;
+  },
+  deletePhoto: (id) => {
+    const nextPhotos = get().photos.filter((p) => p.id !== id);
+    set({ photos: nextPhotos });
+    persistPhotos(nextPhotos);
+    get().showToast('ลบรูปออกจากอัลบั้มแล้ว');
   },
   cookMeal: (recipe) => {
     const s = get();

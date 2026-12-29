@@ -20,6 +20,7 @@ import {
   OWNABLE_PROPERTIES,
   PAINT_SWATCHES,
   PaintFinish,
+  PolaroidPhoto,
   RIM_SWATCHES,
   SCREEN_STYLE_CATALOG,
   SHIFTER_STYLE_CATALOG,
@@ -261,6 +262,12 @@ export class GameHUD {
   private polaroidPopImg!: HTMLImageElement;
   private polaroidPopCap!: HTMLElement;
   private polaroidTimer = 0;
+  private lastPreviewPhoto: PolaroidPhoto | null = null;
+  private photoViewerScrim!: HTMLElement;
+  private photoViewerImg!: HTMLImageElement;
+  private photoViewerTitle!: HTMLElement;
+  private photoViewerMeta!: HTMLElement;
+  private viewingPhoto: PolaroidPhoto | null = null;
   private onStarChime?: () => void;
   private crashCardEl!: HTMLElement;
   private crashNameEl!: HTMLElement;
@@ -693,15 +700,96 @@ export class GameHUD {
     }, 920);
   }
 
-  public showPolaroidPreview(dataUrl: string, caption: string): void {
+  public showPolaroidPreview(photo: PolaroidPhoto): void {
     if (!this.polaroidPopEl) return;
-    this.polaroidPopImg.src = dataUrl;
-    this.polaroidPopCap.textContent = caption;
+    this.lastPreviewPhoto = photo;
+    this.polaroidPopImg.src = photo.dataUrl;
+    this.polaroidPopCap.textContent = `${photo.zone} · ${photo.timeText} (แตะดูใหญ่/ดาวน์โหลด)`;
     this.polaroidPopEl.classList.remove('hidden');
     if (this.polaroidTimer) window.clearTimeout(this.polaroidTimer);
     this.polaroidTimer = window.setTimeout(() => {
       this.polaroidPopEl.classList.add('hidden');
-    }, 3400);
+    }, 5500);
+  }
+
+  public openPhotoViewer(photo: PolaroidPhoto): void {
+    if (!this.photoViewerScrim) return;
+    this.viewingPhoto = photo;
+    this.photoViewerImg.src = photo.dataUrl;
+    this.photoViewerTitle.textContent = photo.zone;
+    this.photoViewerMeta.textContent = `ทางหลวงหมายเลข 104 · บันทึกเวลา ${photo.timeText} น. · เก็บอยู่ในอัลบั้มกระเป๋า [I]`;
+    this.photoViewerScrim.classList.remove('hidden');
+  }
+
+  public closePhotoViewerIfOpen(): boolean {
+    if (this.photoViewerScrim && !this.photoViewerScrim.classList.contains('hidden')) {
+      this.photoViewerScrim.classList.add('hidden');
+      this.viewingPhoto = null;
+      return true;
+    }
+    return false;
+  }
+
+  public downloadPolaroidPhoto(photo: PolaroidPhoto): void {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = 1280;
+      c.height = 860;
+      const ctx = c.getContext('2d')!;
+      // Warm archival Polaroid cream paper border
+      ctx.fillStyle = '#f4efe3';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.strokeStyle = '#1e563b';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(18, 18, c.width - 36, c.height - 36);
+
+      // Fit photo cleanly inside the frame with subtle dark matte outline
+      const padX = 48;
+      const padTop = 44;
+      const imgW = c.width - padX * 2;
+      const imgH = 668;
+      const srcAspect = img.width / Math.max(1, img.height);
+      const dstAspect = imgW / imgH;
+      let sx = 0;
+      let sy = 0;
+      let sw = img.width;
+      let sh = img.height;
+      if (srcAspect > dstAspect) {
+        sw = img.height * dstAspect;
+        sx = (img.width - sw) * 0.5;
+      } else {
+        sh = img.width / dstAspect;
+        sy = (img.height - sh) * 0.5;
+      }
+      ctx.drawImage(img, sx, sy, sw, sh, padX, padTop, imgW, imgH);
+      ctx.strokeStyle = 'rgba(27,30,34,0.22)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(padX, padTop, imgW, imgH);
+
+      // Bottom Thai Highway 104 Editorial Polaroid Caption
+      ctx.fillStyle = '#1b1e22';
+      ctx.font = '700 32px "IBM Plex Sans Thai", sans-serif';
+      ctx.fillText(photo.zone, padX, 766);
+      ctx.fillStyle = '#5c6166';
+      ctx.font = '600 20px "JetBrains Mono", monospace';
+      ctx.fillText(`CHIVIT THANGKLAI · HWY 104 · ${photo.timeText}`, padX, 804);
+
+      // Highway 104 Stamp Badge on right
+      ctx.fillStyle = '#1e563b';
+      ctx.fillRect(c.width - 210, 742, 162, 54);
+      ctx.fillStyle = '#f2ece0';
+      ctx.font = '700 24px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('ทล. 104', c.width - 129, 777);
+
+      const link = document.createElement('a');
+      link.download = `thangkrai_photo_${photo.id}.png`;
+      link.href = c.toDataURL('image/png');
+      link.click();
+      gameStore.getState().showToast('ดาวน์โหลดรูปโพลารอยด์แล้ว!', `บันทึกไฟล์ thangkrai_photo_${photo.id}.png ลงเครื่องเรียบร้อย`);
+    };
+    img.src = photo.dataUrl;
   }
 
   private mount(): void {
@@ -982,6 +1070,25 @@ export class GameHUD {
               <button class="modal-close-btn" id="home-upgrade-close">[Esc] ปิด</button>
             </div>
             <div class="home-upgrade-body" id="home-upgrade-body"></div>
+          </div>
+        </div>
+
+        <!-- Fullsize Polaroid Photo Lightbox Viewer + Instant PNG Download -->
+        <div class="photo-viewer-scrim hidden" id="photo-viewer-scrim">
+          <div class="photo-viewer-card">
+            <div class="photo-viewer-frame">
+              <img id="photo-viewer-img" alt="Landmark Photo" />
+            </div>
+            <div class="photo-viewer-info">
+              <div class="photo-viewer-title" id="photo-viewer-title"></div>
+              <div class="photo-viewer-meta" id="photo-viewer-meta"></div>
+            </div>
+            <div class="photo-viewer-actions">
+              <button class="pv-btn primary" id="btn-pv-download">ดาวน์โหลดรูปภาพ (PNG)</button>
+              <button class="pv-btn" id="btn-pv-album">เปิดอัลบั้มในกระเป๋า [I]</button>
+              <button class="pv-btn danger" id="btn-pv-delete">ลบรูป</button>
+              <button class="pv-btn" id="btn-pv-close">ปิด [Esc]</button>
+            </div>
           </div>
         </div>
 
@@ -1568,6 +1675,35 @@ export class GameHUD {
     this.polaroidPopEl = document.getElementById('polaroid-pop')!;
     this.polaroidPopImg = document.getElementById('polaroid-pop-img') as HTMLImageElement;
     this.polaroidPopCap = document.getElementById('polaroid-pop-cap')!;
+    this.polaroidPopEl.addEventListener('click', () => {
+      if (this.lastPreviewPhoto) {
+        this.polaroidPopEl.classList.add('hidden');
+        this.openPhotoViewer(this.lastPreviewPhoto);
+      }
+    });
+    this.photoViewerScrim = document.getElementById('photo-viewer-scrim')!;
+    this.photoViewerImg = document.getElementById('photo-viewer-img') as HTMLImageElement;
+    this.photoViewerTitle = document.getElementById('photo-viewer-title')!;
+    this.photoViewerMeta = document.getElementById('photo-viewer-meta')!;
+    this.photoViewerScrim.addEventListener('click', (e) => {
+      if (e.target === this.photoViewerScrim) this.closePhotoViewerIfOpen();
+    });
+    document.getElementById('btn-pv-download')!.addEventListener('click', () => {
+      if (this.viewingPhoto) this.downloadPolaroidPhoto(this.viewingPhoto);
+    });
+    document.getElementById('btn-pv-album')!.addEventListener('click', () => {
+      this.closePhotoViewerIfOpen();
+      gameStore.getState().openModal('inventory');
+    });
+    document.getElementById('btn-pv-delete')!.addEventListener('click', () => {
+      if (this.viewingPhoto) {
+        gameStore.getState().deletePhoto(this.viewingPhoto.id);
+        this.closePhotoViewerIfOpen();
+      }
+    });
+    document.getElementById('btn-pv-close')!.addEventListener('click', () => {
+      this.closePhotoViewerIfOpen();
+    });
 
     this.phoneDashEl = document.getElementById('phone-dash')!;
     this.radioPillEl = document.getElementById('hud-radio-pill')!;
@@ -1941,18 +2077,50 @@ export class GameHUD {
       <span class="stamp-pill ${kDone ? 'stamped' : ''}">${kDone ? '✓ ' : ''}เกาะทางไกล</span>
     `;
 
+    const albumHead = this.bagScrim.querySelector('.polaroid-head');
+    if (albumHead) {
+      albumHead.textContent = `อัลบั้มภาพโพลารอยด์ในกระเป๋า (${s.photos.length} รูป) · คลิกดูใหญ่หรือดาวน์โหลดเก็บไว้ได้`;
+    }
+
     if (s.photos.length === 0) {
-      this.bagPhotosEl.innerHTML = `<div style="font-size:12px; color:#6d7278;">ยังไม่มีรูปถ่าย — กด [P] หรือปุ่ม "ถ่ายรูป" ระหว่างเที่ยวเพื่อบันทึกโพลารอยด์!</div>`;
+      this.bagPhotosEl.innerHTML = `<div style="font-size:12px; color:#6d7278;">ยังไม่มีรูปถ่าย — ไปเช็กอินแลนด์มาร์ค [E] หรือกด [P] เพื่อถ่ายรูปเก็บไว้ในกระเป๋าและดาวน์โหลดได้เลย!</div>`;
     } else {
       this.bagPhotosEl.innerHTML = s.photos
         .map(
           (p) => `
-          <div class="polaroid-card">
+          <div class="polaroid-card" data-view-photo="${p.id}">
             <img src="${p.dataUrl}" alt="${p.zone}" />
             <div class="polaroid-cap">${p.zone} · ${p.timeText}</div>
+            <div class="polaroid-card-actions">
+              <button class="pcard-btn" data-pview="${p.id}">ดูใหญ่</button>
+              <button class="pcard-btn dl" data-pdl="${p.id}">ดาวน์โหลด</button>
+            </div>
           </div>`
         )
         .join('');
+
+      this.bagPhotosEl.querySelectorAll<HTMLElement>('[data-view-photo]').forEach((card) => {
+        card.addEventListener('click', (e) => {
+          if ((e.target as HTMLElement).closest('button')) return;
+          const id = Number(card.dataset.viewPhoto);
+          const photo = gameStore.getState().photos.find((x) => x.id === id);
+          if (photo) this.openPhotoViewer(photo);
+        });
+      });
+      this.bagPhotosEl.querySelectorAll<HTMLButtonElement>('[data-pview]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const photo = gameStore.getState().photos.find((x) => x.id === Number(btn.dataset.pview));
+          if (photo) this.openPhotoViewer(photo);
+        });
+      });
+      this.bagPhotosEl.querySelectorAll<HTMLButtonElement>('[data-pdl]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const photo = gameStore.getState().photos.find((x) => x.id === Number(btn.dataset.pdl));
+          if (photo) this.downloadPolaroidPhoto(photo);
+        });
+      });
     }
   }
 

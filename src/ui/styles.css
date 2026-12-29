@@ -4235,3 +4235,151 @@ body,
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+
+/* === POLAROID PHOTO LIGHTBOX VIEWER & ALBUM DOWNLOAD ACTIONS === */
+.polaroid-pop {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.polaroid-card {
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.polaroid-card-actions {
+  display: flex;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.pcard-btn {
+  flex: 1;
+  appearance: none;
+  border: 1px solid rgba(27, 30, 34, 0.24);
+  background: #faf6ed;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 6px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.pcard-btn:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.pcard-btn.dl {
+  background: var(--highway);
+  border-color: var(--highway);
+  color: var(--paper);
+}
+
+.pcard-btn.dl:hover {
+  filter: brightness(1.1);
+}
+
+.photo-viewer-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  background: rgba(14, 17, 21, 0.84);
+  backdrop-filter: blur(6px);
+  padding: 16px;
+  pointer-events: auto;
+}
+
+.photo-viewer-scrim.hidden {
+  display: none;
+}
+
+.photo-viewer-card {
+  width: min(760px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--highway);
+  border-radius: 2px;
+  padding: 16px;
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.62);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.photo-viewer-frame {
+  background: #14171a;
+  border: 1px solid rgba(27, 30, 34, 0.22);
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.photo-viewer-frame img {
+  width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+  display: block;
+}
+
+.photo-viewer-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.photo-viewer-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.photo-viewer-meta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: #5c6166;
+}
+
+.photo-viewer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pv-btn {
+  appearance: none;
+  border: 1px solid rgba(27, 30, 34, 0.28);
+  background: #fffdf8;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.pv-btn.primary {
+  background: var(--highway);
+  border-color: var(--highway);
+  color: var(--paper);
+}
+
+.pv-btn.danger {
+  border-color: #b93829;
+  color: #b93829;
+}
+
+.pv-btn:hover {
+  filter: brightness(0.95);
+}

@@ -205,7 +205,7 @@ const playNongMinVoice = (mp3File: string, lineText: string, force = false, allo
   }
 };
 
-// Cinematic Landmark Check-In Photo Cutscene State (Solo, Couple with Nong Min, OR Full Road-Trip Gang!)
+// Cinematic Landmark Check-In Photo Cutscene State (Solo, Couple with Nong Min, Friends, OR Local Landmark NPC!)
 interface LandmarkPhotoCutscene {
   active: boolean;
   timer: number;
@@ -213,6 +213,8 @@ interface LandmarkPhotoCutscene {
   withGf: boolean;
   withBas: boolean;
   withMay: boolean;
+  localNpc: (typeof npcManager.pedestrians)[number] | null;
+  localNpcOrigPos: THREE.Vector3;
   title: string;
   camPos: THREE.Vector3;
   lookAt: THREE.Vector3;
@@ -220,7 +222,10 @@ interface LandmarkPhotoCutscene {
   gfPosePos: THREE.Vector3;
   basPosePos: THREE.Vector3;
   mayPosePos: THREE.Vector3;
-  faceYaw: number;
+  npcPosePos: THREE.Vector3;
+  playerYaw: number;
+  companionYaw: number;
+  capturedPhoto: { id: number; dataUrl: string; zone: string; timeText: string } | null;
 }
 const landmarkPhoto: LandmarkPhotoCutscene = {
   active: false,
@@ -229,6 +234,8 @@ const landmarkPhoto: LandmarkPhotoCutscene = {
   withGf: false,
   withBas: false,
   withMay: false,
+  localNpc: null,
+  localNpcOrigPos: new THREE.Vector3(),
   title: '',
   camPos: new THREE.Vector3(),
   lookAt: new THREE.Vector3(),
@@ -236,7 +243,10 @@ const landmarkPhoto: LandmarkPhotoCutscene = {
   gfPosePos: new THREE.Vector3(),
   basPosePos: new THREE.Vector3(),
   mayPosePos: new THREE.Vector3(),
-  faceYaw: 0,
+  npcPosePos: new THREE.Vector3(),
+  playerYaw: 0,
+  companionYaw: 0,
+  capturedPhoto: null,
 };
 
 window.addEventListener('roadtrip:landmark-checkin', (ev) => {
@@ -246,53 +256,93 @@ window.addEventListener('roadtrip:landmark-checkin', (ev) => {
   const withGf = girlfriend.isAccompanyingOnFoot(player.position);
   const withBas = friendBas.isAccompanyingOnFoot(player.position);
   const withMay = friendMay.isAccompanyingOnFoot(player.position);
-  const partyCount = 1 + (withGf ? 1 : 0) + (withBas ? 1 : 0) + (withMay ? 1 : 0);
 
   const pPos = player.position.clone();
   const lmPos = new THREE.Vector3(detail.pos.x, detail.pos.y, detail.pos.z);
 
-  const toLm = new THREE.Vector3(lmPos.x - pPos.x, 0, lmPos.z - pPos.z);
-  if (toLm.lengthSq() < 0.25) {
-    toLm.set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
-  } else {
-    toLm.normalize();
+  // Also check if a friendly local Landmark NPC (e.g., ลุงต่าย / หมอก / ก้อย / ป้าแดง) is standing nearby to join the photo!
+  let localNpc: (typeof npcManager.pedestrians)[number] | null = null;
+  let bestNpcDist = 16;
+  for (const npc of npcManager.pedestrians) {
+    const nd = Math.hypot(npc.currentPos.x - lmPos.x, npc.currentPos.z - lmPos.z);
+    if (nd < bestNpcDist) {
+      bestNpcDist = nd;
+      localNpc = npc;
+    }
   }
-  const camDir = toLm.clone().negate();
+
+  // Direction from player toward the landmark centerpiece so the landmark stands proudly BEHIND everyone!
+  const toLm = new THREE.Vector3(lmPos.x - pPos.x, 0, lmPos.z - pPos.z);
+  if (toLm.lengthSq() < 0.36) {
+    // Player is standing right on top of marker -> look from highway side toward landmark
+    const roadX = getRoadCenterX(lmPos.z);
+    toLm.set(lmPos.x - roadX, 0, 0.35);
+    if (toLm.lengthSq() < 0.25) toLm.set(1, 0, 0);
+  }
+  toLm.normalize();
+  const camDir = toLm.clone().negate(); // points from landmark -> characters -> camera
   const rightVec = new THREE.Vector3(-camDir.z, 0, camDir.x).normalize();
 
+  // Stage everyone cleanly 2.1m in front of the landmark marker (never clipping into signs/statues!)
+  const stageCenter = lmPos.clone().addScaledVector(camDir, 2.15);
   const groundAt = (v: THREE.Vector3) => {
     v.y = Math.max(0, getTerrainHeight(v.x, v.z));
     return v;
   };
-  const playerPose = groundAt(pPos.clone());
-  const gfPose = groundAt(pPos.clone().addScaledVector(rightVec, 0.66));
-  const basPose = groundAt(pPos.clone().addScaledVector(rightVec, -0.78));
-  const mayPose = groundAt(pPos.clone().addScaledVector(rightVec, withGf ? 1.38 : 0.76));
 
-  const center = playerPose.clone();
-  if (withGf) center.add(gfPose);
-  if (withBas) center.add(basPose);
-  if (withMay) center.add(mayPose);
-  center.divideScalar(partyCount);
+  // Build ordered symmetrical lineup: [Bas] [Player] [Nong Min] [May] [Local NPC]
+  const slots: Array<'bas' | 'player' | 'gf' | 'may' | 'npc'> = [];
+  if (withBas) slots.push('bas');
+  slots.push('player');
+  if (withGf) slots.push('gf');
+  if (withMay) slots.push('may');
+  if (localNpc) slots.push('npc');
 
-  const camDist = partyCount >= 3 ? 4.35 : partyCount === 2 ? 3.55 : 3.2;
+  const count = slots.length;
+  const spacing = count >= 4 ? 0.72 : 0.78;
+  const slotPos = (idx: number) => {
+    const offset = (idx - (count - 1) / 2) * spacing;
+    // Gentle flattering portrait arc so outer companions angle softly toward center!
+    const arcFwd = Math.abs(offset) * 0.14;
+    return groundAt(
+      stageCenter.clone().addScaledVector(rightVec, offset).addScaledVector(camDir, arcFwd)
+    );
+  };
+
+  const center = new THREE.Vector3();
+  slots.forEach((who, idx) => {
+    const pos = slotPos(idx);
+    center.add(pos);
+    if (who === 'player') landmarkPhoto.playerPosePos.copy(pos);
+    else if (who === 'gf') landmarkPhoto.gfPosePos.copy(pos);
+    else if (who === 'bas') landmarkPhoto.basPosePos.copy(pos);
+    else if (who === 'may') landmarkPhoto.mayPosePos.copy(pos);
+    else if (who === 'npc') landmarkPhoto.npcPosePos.copy(pos);
+  });
+  center.divideScalar(count);
+
+  // Flattering telephoto portrait framing showing full bodies + faces + towering landmark behind!
+  const camDist = 2.95 + count * 0.44;
   const camP = center.clone().addScaledVector(camDir, camDist);
-  camP.y = Math.max(center.y + 1.52, getTerrainHeight(camP.x, camP.z) + 1.38);
+  camP.y = Math.max(center.y + 1.38, getTerrainHeight(camP.x, camP.z) + 1.32);
 
   landmarkPhoto.active = true;
   landmarkPhoto.timer = 0;
   landmarkPhoto.snapped = false;
+  landmarkPhoto.capturedPhoto = null;
   landmarkPhoto.withGf = withGf;
   landmarkPhoto.withBas = withBas;
   landmarkPhoto.withMay = withMay;
+  landmarkPhoto.localNpc = localNpc;
+  if (localNpc) landmarkPhoto.localNpcOrigPos.copy(localNpc.currentPos);
   landmarkPhoto.title = detail.title;
   landmarkPhoto.camPos.copy(camP);
-  landmarkPhoto.lookAt.set(center.x, center.y + 1.24, center.z);
-  landmarkPhoto.playerPosePos.copy(playerPose);
-  landmarkPhoto.gfPosePos.copy(gfPose);
-  landmarkPhoto.basPosePos.copy(basPose);
-  landmarkPhoto.mayPosePos.copy(mayPose);
-  landmarkPhoto.faceYaw = Math.atan2(camDir.x, camDir.z);
+  landmarkPhoto.lookAt.set(center.x, center.y + 1.20, center.z);
+  // CRITICAL ORIENTATION FIX:
+  // traveler_rigged.glb (Player & Local NPCs) face -Z -> need atan2(-camDir.x, -camDir.z)!
+  // Procedural Companions (Nong Min, Bas, May) face +Z -> need atan2(camDir.x, camDir.z)!
+  landmarkPhoto.playerYaw = Math.atan2(-camDir.x, -camDir.z);
+  landmarkPhoto.companionYaw = Math.atan2(camDir.x, camDir.z);
 
   input.exitPointerLock();
   gameStore.getState().setInteractionPrompt(null);
@@ -922,16 +972,11 @@ canvas.addEventListener('click', (e) => {
 // 5. Discrete Keyboard Controls
 input.onKeyDown((code) => {
   const s = gameStore.getState();
-  if (code === 'Escape' && s.activeModal !== 'none') {
-    if (s.activeModal === 'photostudio') s.setPhotoMode(false);
-    else s.closeModal();
-    return;
-  }
-  if (s.gameMode !== 'playing') return;
-
   if (code === 'Escape') {
+    if (hud.closePhotoViewerIfOpen()) return;
     if (s.activeModal !== 'none') {
-      s.closeModal();
+      if (s.activeModal === 'photostudio') s.setPhotoMode(false);
+      else s.closeModal();
       return;
     }
     if (s.activeDialogue) {
@@ -939,6 +984,7 @@ input.onKeyDown((code) => {
       return;
     }
   }
+  if (s.gameMode !== 'playing') return;
 
   if (code === 'KeyO') {
     if (s.activeModal === 'settings') {
@@ -1015,9 +1061,9 @@ input.onKeyDown((code) => {
     const m = Math.floor((s.timeHours - Math.floor(s.timeHours)) * 60);
     const tStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
     const prevMissions = s.completedMissions.length;
-    s.addPhoto(url, s.zoneName, tStr);
+    const savedPhoto = s.addPhoto(url, s.zoneName, tStr);
     hud.flashCamera();
-    hud.showPolaroidPreview(url, `${s.zoneName} · ${tStr}`);
+    hud.showPolaroidPreview(savedPhoto);
     audio.playChime(760);
     if (gameStore.getState().completedMissions.length === prevMissions) {
       s.showToast('ถ่ายรูปโพลารอยด์แล้ว!', 'เปิดดูอัลบั้มภาพได้ที่กระเป๋า [I]');
@@ -1393,23 +1439,37 @@ function animate(): void {
     const inCarWash = state.activeModal === 'carwash';
     const inPhotoStudio = state.activeModal === 'photostudio';
     if (landmarkPhoto.active) {
-      // Cinematic 3-second Solo / Couple / Full Gang Landmark Check-In Photo Moment!
+      // Cinematic Landmark Check-In Photo Moment (All characters properly facing camera with landmark behind!)
       landmarkPhoto.timer += dt;
-      player.setPhotoPose(landmarkPhoto.playerPosePos, landmarkPhoto.faceYaw, dt);
+      player.setPhotoPose(landmarkPhoto.playerPosePos, landmarkPhoto.playerYaw, dt);
       if (landmarkPhoto.withGf) {
-        girlfriend.setCouplePhotoPose(landmarkPhoto.gfPosePos, landmarkPhoto.faceYaw, elapsed);
+        girlfriend.setCouplePhotoPose(landmarkPhoto.gfPosePos, landmarkPhoto.companionYaw, elapsed);
       }
       if (landmarkPhoto.withBas) {
-        friendBas.setGroupPhotoPose(landmarkPhoto.basPosePos, landmarkPhoto.faceYaw, elapsed);
+        friendBas.setGroupPhotoPose(landmarkPhoto.basPosePos, landmarkPhoto.companionYaw, elapsed);
       }
       if (landmarkPhoto.withMay) {
-        friendMay.setGroupPhotoPose(landmarkPhoto.mayPosePos, landmarkPhoto.faceYaw, elapsed);
+        friendMay.setGroupPhotoPose(landmarkPhoto.mayPosePos, landmarkPhoto.companionYaw, elapsed);
       }
-      camera.position.lerp(landmarkPhoto.camPos, Math.min(1, dt * 8));
+      if (landmarkPhoto.localNpc) {
+        const npc = landmarkPhoto.localNpc;
+        npc.rig.root.visible = true;
+        npc.rig.root.position.copy(landmarkPhoto.npcPosePos);
+        npc.rig.root.rotation.y = landmarkPhoto.playerYaw;
+        npc.rig.setAction('Idle', 1.0);
+        npc.rig.update(dt);
+      }
+      camera.fov = THREE.MathUtils.lerp(camera.fov, 50, Math.min(1, dt * 8));
+      camera.updateProjectionMatrix();
+      camera.position.lerp(landmarkPhoto.camPos, Math.min(1, dt * 10));
       camera.lookAt(landmarkPhoto.lookAt);
 
-      if (!landmarkPhoto.snapped && landmarkPhoto.timer >= 0.65) {
+      if (!landmarkPhoto.snapped && landmarkPhoto.timer >= 0.72) {
         landmarkPhoto.snapped = true;
+        camera.position.copy(landmarkPhoto.camPos);
+        camera.fov = 50;
+        camera.updateProjectionMatrix();
+        camera.lookAt(landmarkPhoto.lookAt);
         gameRenderer.render();
         const url = gameRenderer.captureSnapshotDataUrl();
         const st = gameStore.getState();
@@ -1417,24 +1477,28 @@ function animate(): void {
         const m = Math.floor((st.timeHours - Math.floor(st.timeHours)) * 60);
         const tStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
         const hasFriends = landmarkPhoto.withBas || landmarkPhoto.withMay;
+        const npcTag = landmarkPhoto.localNpc ? ` & ${landmarkPhoto.localNpc.name}` : '';
         const caption =
           landmarkPhoto.withGf && hasFriends
-            ? `ถ่ายรูปยกแก๊งกับแฟนและเพื่อน · ${landmarkPhoto.title}`
+            ? `ถ่ายรูปยกแก๊งกับแฟนและเพื่อน${npcTag} · ${landmarkPhoto.title}`
             : hasFriends
-            ? `ถ่ายรูปแก๊งเพื่อน · ${landmarkPhoto.title}`
+            ? `ถ่ายรูปแก๊งเพื่อน${npcTag} · ${landmarkPhoto.title}`
             : landmarkPhoto.withGf
-            ? `ถ่ายรูปคู่กับน้องมิน · ${landmarkPhoto.title}`
-            : `เช็กอินคนเดียว · ${landmarkPhoto.title}`;
-        st.addPhoto(url, caption, tStr);
+            ? `ถ่ายรูปคู่กับน้องมิน${npcTag} · ${landmarkPhoto.title}`
+            : landmarkPhoto.localNpc
+            ? `ถ่ายรูปกับ ${landmarkPhoto.localNpc.name} · ${landmarkPhoto.title}`
+            : `เช็กอิน · ${landmarkPhoto.title}`;
+        const savedPhoto = st.addPhoto(url, caption, tStr);
+        landmarkPhoto.capturedPhoto = savedPhoto;
         hud.flashCamera();
-        hud.showPolaroidPreview(url, `${caption} · ${tStr}`);
+        hud.showPolaroidPreview(savedPhoto);
         audio.playChime(landmarkPhoto.withGf || hasFriends ? 880 : 760);
         if (hasFriends) {
-          gameStore.setState((cur) => ({ energy: Math.min(100, cur.energy + 25) }));
-          st.grantBonus(250, `ถ่ายรูปแก๊งเพื่อนที่ "${landmarkPhoto.title}"! (+฿250)`, 'เก็บภาพยกแก๊งลงอัลบั้ม [I] แล้ว · +25% พลังใจ');
+          gameStore.setState((cur) => ({ energy: Math.min(100, cur.energy + 25), mood: Math.min(100, cur.mood + 20) }));
+          st.grantBonus(250, `ถ่ายรูปแก๊งเพื่อนที่ "${landmarkPhoto.title}"! (+฿250)`, 'บันทึกรูปเก็บในกระเป๋า [I] แล้ว · กดดาวน์โหลดได้ทันที!');
         } else if (landmarkPhoto.withGf) {
-          gameStore.setState((cur) => ({ energy: Math.min(100, cur.energy + 15) }));
-          st.grantBonus(150, `ถ่ายรูปคู่กับน้องมินที่ "${landmarkPhoto.title}"! (+฿150)`, 'เก็บภาพคู่ลงอัลบั้ม [I] แล้ว · +15% พลังใจ');
+          gameStore.setState((cur) => ({ energy: Math.min(100, cur.energy + 15), mood: Math.min(100, cur.mood + 18) }));
+          st.grantBonus(150, `ถ่ายรูปคู่กับน้องมินที่ "${landmarkPhoto.title}"! (+฿150)`, 'บันทึกรูปเก็บในกระเป๋า [I] แล้ว · กดดาวน์โหลดได้ทันที!');
           playNongMinVoice(
             'gf_couple_photo.mp3',
             'ยิ้มหวานหน่อยนะเธอ แชะ! รูปคู่ของเราสองคนน่ารักมากเลย เก็บไว้ในอัลบั้มเลยนะ',
@@ -1442,11 +1506,21 @@ function animate(): void {
             true
           );
         } else {
-          st.showToast(`ถ่ายรูปเช็กอินที่ "${landmarkPhoto.title}" แล้ว!`, 'เปิดดูรูปในอัลบั้มได้ที่กระเป๋า [I]');
+          st.showToast(`ถ่ายรูปเช็กอินที่ "${landmarkPhoto.title}" แล้ว!`, 'บันทึกรูปในกระเป๋า [I] แล้ว · กดดูใหญ่หรือดาวน์โหลดได้เลย');
         }
       }
-      if (landmarkPhoto.timer >= 3.0) {
+      if (landmarkPhoto.timer >= 2.05) {
         landmarkPhoto.active = false;
+        if (landmarkPhoto.localNpc) {
+          landmarkPhoto.localNpc.rig.root.position.copy(landmarkPhoto.localNpcOrigPos);
+          landmarkPhoto.localNpc = null;
+        }
+        camera.fov = 60;
+        camera.updateProjectionMatrix();
+        if (landmarkPhoto.capturedPhoto) {
+          hud.openPhotoViewer(landmarkPhoto.capturedPhoto);
+          landmarkPhoto.capturedPhoto = null;
+        }
       }
     } else if (!inPhotoStudio) {
       vehicle.update(
