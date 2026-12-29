@@ -254,14 +254,17 @@ body,
 
 .garage-drawer {
   pointer-events: auto;
-  width: min(350px, 92vw);
-  max-height: calc(100vh - 40px);
+  width: min(370px, 94vw);
+  max-height: calc(100dvh - 24px);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   background: rgba(22, 26, 30, 0.94);
   border: 1px solid rgba(242, 236, 224, 0.2);
   border-top: 4px solid var(--terracotta);
   border-radius: 3px;
-  padding: 18px 20px;
+  padding: 16px 18px;
   box-shadow: 0 16px 42px rgba(0, 0, 0, 0.55);
 }
 
@@ -348,12 +351,17 @@ body,
 
 /* Campfire Cooking Modal */
 .cook-panel {
-  width: min(460px, 92vw);
+  width: min(460px, 94vw);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   background: var(--paper);
   color: var(--ink);
   border-top: 5px solid var(--terracotta);
   border-radius: 2px;
-  padding: 18px 20px;
+  padding: 16px 18px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
 }
 
@@ -794,15 +802,20 @@ body,
   }
 }
 
-/* Settings Modal (Graphics Low/Med/High & Audio Sliders) */
+/* Settings Modal (Graphics Low/Med/High & Audio Sliders — Smoothly Scrollable in Mobile Landscape!) */
 .settings-panel {
-  width: min(440px, 92vw);
+  width: min(500px, 94vw);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   background: #1a1e23;
   color: var(--paper);
   border: 1px solid rgba(242, 236, 224, 0.2);
   border-top: 4px solid var(--terracotta);
-  border-radius: 3px;
-  padding: 20px 22px;
+  border-radius: 4px;
+  padding: 16px 18px 22px;
   box-shadow: 0 16px 42px rgba(0, 0, 0, 0.55);
 }
 
@@ -1508,9 +1521,13 @@ body,
   position: fixed;
   inset: 0;
   background: rgba(16, 18, 21, 0.62);
-  display: grid;
-  place-items: center;
-  padding: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   pointer-events: auto;
   z-index: 30;
 }
@@ -1716,11 +1733,16 @@ body,
 /* Inventory Bag Drawer */
 .bag-panel {
   width: min(640px, 94vw);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   background: var(--paper);
   color: var(--ink);
   border-top: 5px solid var(--terracotta);
   border-radius: 2px;
-  padding: 20px 24px;
+  padding: 16px 20px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
 }
 
@@ -2366,12 +2388,35 @@ body,
     padding: 12px 14px;
   }
 
-  /* Single-column scrollable modals on narrow phones */
+  /* Single-column scrollable modals on narrow/landscape phones */
   .shop-layout,
   .phone-device {
     grid-template-columns: 1fr;
-    max-height: 88vh;
+    max-height: calc(100dvh - 20px);
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+  }
+
+  .settings-panel,
+  .bag-panel,
+  .cook-panel,
+  .carwash-panel,
+  .garage-drawer {
+    max-height: calc(100dvh - 20px);
+  }
+
+  .settings-panel .modal-top,
+  .garage-drawer .modal-top,
+  .bag-panel .modal-top,
+  .cook-panel .modal-top,
+  .carwash-panel .modal-top {
+    position: sticky;
+    top: -16px;
+    z-index: 6;
+    padding-top: 8px;
+    background: inherit;
   }
 
   .phone-map-wrap canvas {
@@ -2388,8 +2433,8 @@ body,
    ========================================================= */
 .modal-scrim.grilling-live {
   background: rgba(14, 16, 19, 0.18);
-  align-items: end;
-  justify-items: end;
+  align-items: flex-end;
+  justify-content: flex-end;
   padding: 16px;
 }
 
@@ -2640,11 +2685,16 @@ body,
 /* Interactive Car Wash Bay Mini-Game Modal */
 .carwash-panel {
   width: min(600px, 95vw);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   background: #17202a;
   color: var(--paper);
   border: 2px solid #38bdf8;
   border-radius: 8px;
-  padding: 16px 18px;
+  padding: 14px 16px;
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
 }
 
