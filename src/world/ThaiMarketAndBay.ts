@@ -346,6 +346,158 @@ export function buildCanalBridgeAndRiceVillage(
 }
 
 /**
+ * Realistic 3D Thai Car Wash Bay Building ("โรงล้างรถอัดฉีด"):
+ * Steel H-columns, sloped corrugated roof, glowing bay LED tubes, tiled splash partition walls,
+ * central floor drainage grate, coin-op high-pressure washer cabinet, coiled hose reel,
+ * overhead swinging boom arm, soap barrels & clean illuminated roof fascia sign!
+ */
+export function buildThaiCarWashBay(mats: PBRMaterialSet): THREE.Group {
+  const g = new THREE.Group();
+
+  // 1. Wet Concrete Wash Bay Floor + Central Dark Steel Drainage Grate + Safety Stripes
+  const floor = new THREE.Mesh(
+    new THREE.BoxGeometry(6.4, 0.16, 8.4),
+    new THREE.MeshStandardMaterial({ color: 0x626b73, roughness: 0.32, metalness: 0.12 })
+  );
+  floor.position.y = 0.08;
+  floor.receiveShadow = true;
+  g.add(floor);
+
+  const grate = new THREE.Mesh(
+    new THREE.BoxGeometry(1.1, 0.04, 6.2),
+    new THREE.MeshStandardMaterial({ color: 0x22272c, roughness: 0.55, metalness: 0.65 })
+  );
+  grate.position.set(0, 0.165, 0);
+  g.add(grate);
+
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.65 });
+  for (const sx of [-2.45, 2.45]) {
+    const line = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 7.6), stripeMat);
+    line.position.set(sx, 0.17, 0);
+    g.add(line);
+  }
+
+  // 2. Sturdy Steel H-Columns + Sloped Corrugated Roof + Cool-White Bay LED Tubes
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x2d3748, metalness: 0.62, roughness: 0.38 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x1c5d78, metalness: 0.35, roughness: 0.45 });
+  const fasciaMat = new THREE.MeshStandardMaterial({ color: 0x0f3d52, roughness: 0.4 });
+  for (const [px, pz] of [[-2.9, -3.7], [2.9, -3.7], [-2.9, 3.7], [2.9, 3.7]]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.85, 0.24), steelMat);
+    col.position.set(px, 1.98, pz);
+    col.castShadow = true;
+    g.add(col);
+  }
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.22, 8.8), roofMat);
+  roof.position.set(0, 3.95, 0);
+  roof.castShadow = true;
+  g.add(roof);
+
+  // Clean Front & Rear Roof Fascia Trim + Crisp Thai "โรงล้างรถอัดฉีด · CAR WASH" Signboard!
+  const fascia = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.62, 8.9), fasciaMat);
+  fascia.position.set(0, 3.68, 0);
+  g.add(fascia);
+
+  const sc = document.createElement('canvas');
+  sc.width = 512;
+  sc.height = 128;
+  const sctx = sc.getContext('2d')!;
+  sctx.fillStyle = '#0c4a6e';
+  sctx.fillRect(0, 0, 512, 128);
+  sctx.fillStyle = '#38bdf8';
+  sctx.fillRect(0, 114, 512, 14);
+  sctx.fillStyle = '#ffffff';
+  sctx.font = '800 44px "IBM Plex Sans Thai", sans-serif';
+  sctx.textAlign = 'center';
+  sctx.fillText('โรงล้างรถอัดฉีด · CAR WASH', 256, 58);
+  sctx.fillStyle = '#fde047';
+  sctx.font = '700 24px "IBM Plex Sans Thai", sans-serif';
+  sctx.fillText('ฉีดน้ำแรงดันสูง · โฟมฟองน้ำ · เงาวับ ฿60', 256, 98);
+  const signTex = new THREE.CanvasTexture(sc);
+  signTex.colorSpace = THREE.SRGBColorSpace;
+  const signMat = new THREE.MeshStandardMaterial({
+    map: signTex,
+    emissive: 0x164e63,
+    emissiveMap: signTex,
+    emissiveIntensity: 0.45,
+    roughness: 0.35,
+  });
+  for (const [sz, ry] of [[-4.48, Math.PI], [4.48, 0]] as const) {
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 0.85), signMat);
+    board.position.set(0, 3.72, sz);
+    board.rotation.y = ry;
+    g.add(board);
+  }
+
+  // Overhead Glowing LED Tube Lights + Overhead Swinging Hose Boom Arm!
+  const ledMat = new THREE.MeshBasicMaterial({ color: 0xeef9ff });
+  for (const lx of [-1.4, 1.4]) {
+    const tube = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 5.8), ledMat);
+    tube.position.set(lx, 3.36, 0);
+    g.add(tube);
+  }
+  const boomArm = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.8, 8), steelMat);
+  boomArm.rotation.z = Math.PI / 2;
+  boomArm.position.set(1.2, 3.18, 0);
+  const hangingHose = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.025, 0.025, 1.65, 8),
+    new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.45 })
+  );
+  hangingHose.position.set(2.45, 2.35, 0);
+  g.add(boomArm, hangingHose);
+
+  // 3. Tiled Side Splash Partition Walls (Concrete Base + Light-Blue Ceramic Tile Wall + Chrome Trim)
+  const tileMat = new THREE.MeshStandardMaterial({ color: 0xb8dce8, roughness: 0.25, metalness: 0.08 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xdbe2e8, metalness: 0.8, roughness: 0.25 });
+  for (const sx of [-3.02, 3.02]) {
+    const baseCurb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.55, 7.3), mats.concrete);
+    baseCurb.position.set(sx, 0.36, 0);
+    const tileWall = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.15, 7.1), tileMat);
+    tileWall.position.set(sx, 1.7, 0);
+    tileWall.castShadow = true;
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 7.2), trimMat);
+    cap.position.set(sx, 2.8, 0);
+    g.add(baseCurb, tileWall, cap);
+  }
+
+  // 4. Authentic Coin-Op High-Pressure Washer Cabinet + Coiled Hose Reel + Blue Foam Drum + Yellow Bucket!
+  const cabinet = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 1.35, 0.72),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.45, roughness: 0.32 })
+  );
+  cabinet.position.set(-2.68, 1.35, -1.6);
+  const cabScreen = new THREE.Mesh(
+    new THREE.BoxGeometry(0.45, 0.28, 0.42),
+    new THREE.MeshBasicMaterial({ color: 0x0ea5e9 })
+  );
+  cabScreen.position.set(-2.68, 1.68, -1.6);
+  const hoseReel = new THREE.Mesh(
+    new THREE.TorusGeometry(0.26, 0.055, 8, 16),
+    new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.45 })
+  );
+  hoseReel.rotation.y = Math.PI / 2;
+  hoseReel.position.set(-2.66, 1.25, -0.45);
+
+  const soapDrum = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.26, 0.26, 0.78, 12),
+    new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.42 })
+  );
+  soapDrum.position.set(2.52, 0.55, 2.4);
+  const bucket = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.19, 0.14, 0.32, 10),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.48 })
+  );
+  bucket.position.set(2.48, 0.32, 1.72);
+  g.add(cabinet, cabScreen, hoseReel, soapDrum, bucket);
+
+  const bayLight = new THREE.PointLight(0xe0f5ff, 3.2, 16, 1.5);
+  bayLight.position.set(0, 3.1, 0);
+  g.add(bayLight);
+
+  return g;
+}
+
+/**
  * 2c. Reusable Thai Community Gas Station (Used for Station #2 at Z=1360 & Station #3 + Car Wash at Z=2720!)
  */
 export function buildCommunityGasStation(
@@ -426,26 +578,20 @@ export function buildCommunityGasStation(
     sublabel: 'ดีเซล · แก๊สโซฮอล์ 95 · ซื้อแกลลอนสำรองได้ที่ร้าน',
   });
 
-  // Optional Car Wash Bay (ซุ้มล้างรถ ฿80!)
+  // Realistic 3D Thai Car Wash Bay Building (โรงล้างรถอัดฉีดจริง!)
   if (includeCarWash) {
     const wx = baseX + side * 7.5;
     const wz = z + 11;
-    const washArch = new THREE.Mesh(
-      new THREE.BoxGeometry(5.6, 3.8, 7.2),
-      new THREE.MeshStandardMaterial({ color: 0x247ba0, roughness: 0.45, transparent: true, opacity: 0.35 })
-    );
-    washArch.position.set(wx, ry + 1.9, wz);
-    g.add(washArch);
-    const washSign = createParkWoodenSign('#1c6078', 'ซุ้มล้างรถอัดฉีด', '฿80 · ล้างฝุ่นเงาวับ + พลังใจ!', 3.2, 1.25);
-    washSign.position.set(wx, ry + 0.08, wz - 5.2);
-    g.add(washSign);
+    const washBay = buildThaiCarWashBay(mats);
+    washBay.position.set(wx, ry + 0.06, wz);
+    g.add(washBay);
     hotspots.push({
       id: `carwash_${z}`,
       type: 'carwash',
       position: new THREE.Vector3(wx, ry, wz),
       radius: 7.5,
-      label: 'ล้างรถอัดฉีดเงาวับ (฿80)',
-      sublabel: 'ล้างคราบฝุ่นโคลน + รับโบนัสความสดชื่น!',
+      label: 'เข้าโรงล้างรถอัดฉีด (ล้างรถจริง ฿60)',
+      sublabel: 'ลากสายยางฉีดน้ำ -> ขัดฟองน้ำ -> ล้างสะอาดเงาวับ!',
     });
   }
 

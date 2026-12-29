@@ -3060,3 +3060,51 @@ body,
 #game-canvas.filter-bw {
   filter: grayscale(1) contrast(1.18);
 }
+
+/* LIVE 3D REAL-VEHICLE TRANSPARENT CAR WASH OVERLAY (v46) */
+.carwash-live-scrim {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+  z-index: 40;
+}
+
+.carwash-live-scrim.hidden {
+  display: none;
+}
+
+.wash-live-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.wash-live-bar {
+  position: fixed;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(460px, 92vw);
+  padding: 10px 14px;
+  background: rgba(16, 22, 28, 0.72);
+  backdrop-filter: blur(5px);
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  border-radius: 10px;
+  pointer-events: auto;
+  z-index: 42;
+}
+
+.wash-live-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.wash-live-bar .wash-tool-tabs {
+  grid-template-columns: repeat(3, 1fr);
+}

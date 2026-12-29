@@ -407,6 +407,9 @@ hud.setPoliceAndWashCallbacks(
   () => {
     vehicle.triggerCarWashEffect();
     audio.playReward();
+  },
+  (active, stage, pct, spraying) => {
+    vehicle.setLiveCarWashState(active, stage, pct, spraying);
   }
 );
 hud.setGrand2Callbacks(
@@ -886,19 +889,20 @@ function animate(): void {
 
     const isDriving = state.controlMode === 'driving';
     const inGarage = state.activeModal === 'garage';
+    const inCarWash = state.activeModal === 'carwash';
     const inPhotoStudio = state.activeModal === 'photostudio';
     if (!inPhotoStudio) {
       vehicle.update(
         dt,
         input,
-        isDriving && !inGarage,
+        isDriving && !inGarage && !inCarWash,
         allColliders,
         openWorld.hotspots,
         camera,
         npcManager,
         audio
       );
-      if (!isDriving && !inGarage) {
+      if (!isDriving && !inGarage && !inCarWash) {
         player.update(
           dt,
           input,
@@ -915,19 +919,19 @@ function animate(): void {
       }
     }
 
-    // 360° Live Orbit Camera while Garage OR Photo Mode Studio is open!
-    if (inGarage || inPhotoStudio) {
+    // 360° Live Orbit Camera while Garage, Real 3D Car Wash, OR Photo Mode Studio is open!
+    if (inGarage || inCarWash || inPhotoStudio) {
       if (inPhotoStudio) {
         const md = input.consumeMouseDelta();
         garageOrbitAngle -= md.x * 0.008;
       } else {
-        garageOrbitAngle += dt * 0.36;
+        garageOrbitAngle += dt * (inCarWash ? 0.16 : 0.36);
       }
       const vp = vehicle.root.position;
-      const r = inPhotoStudio ? 6.2 : 5.4;
+      const r = inPhotoStudio ? 6.2 : inCarWash ? 4.9 : 5.4;
       camera.position.set(
         vp.x + Math.sin(garageOrbitAngle) * r,
-        vp.y + 1.9,
+        vp.y + (inCarWash ? 2.15 : 1.9),
         vp.z + Math.cos(garageOrbitAngle) * r
       );
       camera.lookAt(vp.x, vp.y + 0.95, vp.z);

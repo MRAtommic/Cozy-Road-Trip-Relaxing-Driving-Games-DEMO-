@@ -10,6 +10,7 @@ import {
   buildFishingVillageAndPier,
   buildHilltopCampTurnoff,
   buildSouthernSunsetBay,
+  buildThaiCarWashBay,
   buildThaiVillageMarket,
 } from './ThaiMarketAndBay';
 import { createGasPylonSign, createParkWoodenSign } from './SignFactory';
@@ -374,22 +375,16 @@ function buildGasStationRestStop(
     )
   );
 
-  // Car Wash Arch Bay & Hotspot right behind Gas Station #1!
-  const washArch1 = new THREE.Mesh(
-    new THREE.BoxGeometry(5.6, 3.8, 7.2),
-    new THREE.MeshStandardMaterial({ color: 0x247ba0, roughness: 0.45, transparent: true, opacity: 0.32 })
-  );
-  washArch1.position.set(baseX - 3, ry + 1.9, z + 12);
-  g.add(washArch1);
-  const washSign = createParkWoodenSign('#1c6078', 'ซุ้มล้างรถอัดฉีด', '฿60 · ลากสายยาง/ฟองน้ำ!', 3.2, 1.25);
-  washSign.position.set(baseX - 3, ry + 0.14, z + 16.5);
-  g.add(washSign);
+  // Realistic 3D Thai Car Wash Bay Building right behind Gas Station #1!
+  const washBay1 = buildThaiCarWashBay(mats);
+  washBay1.position.set(baseX - 3, ry + 0.08, z + 13);
+  g.add(washBay1);
   hotspots.push({
     id: 'carwash_station_1',
     type: 'carwash',
-    position: new THREE.Vector3(baseX - 3, ry, z + 12),
+    position: new THREE.Vector3(baseX - 3, ry, z + 13),
     radius: 7.5,
-    label: 'ล้างรถอัดฉีด (สายยาง & ฟองน้ำ)',
+    label: 'เข้าโรงล้างรถอัดฉีด (ล้างรถจริง ฿60)',
     sublabel: 'ลากสายยางฉีดน้ำ -> ขัดฟองน้ำ -> ล้างสะอาดเงาวับ!',
   });
 

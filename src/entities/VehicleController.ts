@@ -113,6 +113,12 @@ export class VehicleController {
   private driverHead!: THREE.Object3D;
   private dirtOverlayGroup!: THREE.Group;
   private dirtMat!: THREE.MeshStandardMaterial;
+  private soapOverlayGroup!: THREE.Group;
+  private soapMat!: THREE.MeshStandardMaterial;
+  private liveWashActive = false;
+  private liveWashStage: 'hose_soak' | 'sponge' | 'hose_rinse' = 'hose_soak';
+  private liveWashPct = 0;
+  private liveWashSpraying = false;
   private dirtAccumTick = 0;
   private plateCanvas!: HTMLCanvasElement;
   private plateTex!: THREE.CanvasTexture;
@@ -410,6 +416,64 @@ export class VehicleController {
     dg.add(leftMud, rightMud, frontMud, rearMud);
     this.dirtOverlayGroup = dg;
     this.chassisGroup.add(dg);
+
+    // 3D Real Clinging Bubbly White Soap Foam Overlay (wraps YOUR REAL 3D VEHICLE during live Car Wash Stage 2 -> rinses off in Stage 3!)
+    const fc = document.createElement('canvas');
+    fc.width = 256;
+    fc.height = 128;
+    const fctx = fc.getContext('2d')!;
+    fctx.clearRect(0, 0, 256, 128);
+    for (let i = 0; i < 210; i++) {
+      const x = (i * 53 + (i % 11) * 17) % 256;
+      const y = (i * 29 + (i % 7) * 13) % 128;
+      const r = 6 + (i % 16);
+      fctx.fillStyle = i % 2 === 0 ? 'rgba(248, 252, 255, 0.94)' : 'rgba(218, 240, 255, 0.82)';
+      fctx.beginPath();
+      fctx.arc(x, y, r, 0, Math.PI * 2);
+      fctx.fill();
+    }
+    const soapTex = new THREE.CanvasTexture(fc);
+    this.soapMat = new THREE.MeshStandardMaterial({
+      map: soapTex,
+      transparent: true,
+      opacity: 0,
+      roughness: 0.45,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+    });
+    const sg = new THREE.Group();
+    const sLeft = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.1), this.soapMat);
+    sLeft.rotation.y = Math.PI / 2;
+    sLeft.position.set(1.04, 0.92, 0);
+    const sRight = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.1), this.soapMat);
+    sRight.rotation.y = -Math.PI / 2;
+    sRight.position.set(-1.04, 0.92, 0);
+    const sHood = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 3.8), this.soapMat);
+    sHood.rotation.x = -Math.PI / 2;
+    sHood.position.set(0, 1.38, 0.1);
+    const sFront = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.78), this.soapMat);
+    sFront.position.set(0, 0.76, 2.41);
+    sg.add(sLeft, sRight, sHood, sFront);
+    sg.visible = false;
+    this.soapOverlayGroup = sg;
+    this.chassisGroup.add(sg);
+  }
+
+  public setLiveCarWashState(
+    active: boolean,
+    stage: 'hose_soak' | 'sponge' | 'hose_rinse' = 'hose_soak',
+    pct = 0,
+    isSpraying = false
+  ): void {
+    this.liveWashActive = active;
+    this.liveWashStage = stage;
+    this.liveWashPct = pct;
+    this.liveWashSpraying = isSpraying;
+    if (!active && this.soapOverlayGroup) {
+      this.soapOverlayGroup.visible = false;
+      this.soapMat.opacity = 0;
+    }
   }
 
   public toggleCruise(): boolean {
@@ -783,6 +847,9 @@ export class VehicleController {
     }
     if (this.dirtOverlayGroup) {
       this.dirtOverlayGroup.scale.set(spec.isMoto ? 0.42 : 1.0, 1.0, spec.isMoto ? 0.44 : 1.0);
+    }
+    if (this.soapOverlayGroup) {
+      this.soapOverlayGroup.scale.set(spec.isMoto ? 0.42 : 1.0, 1.0, spec.isMoto ? 0.44 : 1.0);
     }
     if (this.frontPlateMesh && this.rearPlateMesh) {
       const fz = spec.headlightZ + 0.08;
@@ -1369,8 +1436,26 @@ export class VehicleController {
     this.chassisGroup.rotation.x = -this.smoothTerrainPitch + this.bodyPitch;
     this.chassisGroup.rotation.z = this.bodyRoll;
 
-    // Animate Car Wash Foam Cloud when active
-    if (this.washFoamTimer > 0) {
+    // Animate Car Wash 3D Water Spray / Foam Cloud when active OR during live 3D Car Wash Mini-Game!
+    if (this.liveWashActive) {
+      const sprayingNow = this.liveWashSpraying && (this.liveWashStage === 'hose_soak' || this.liveWashStage === 'hose_rinse');
+      this.washFoamPoints.visible = sprayingNow || (this.liveWashSpraying && this.liveWashStage === 'sponge');
+      if (this.washFoamPoints.visible) {
+        this.washFoamPoints.rotation.y += dt * (sprayingNow ? 3.2 : 1.2);
+        this.washFoamPoints.position.y = Math.sin(performance.now() * 0.012) * 0.16;
+        const pm = this.washFoamPoints.material as THREE.PointsMaterial;
+        pm.color.setHex(sprayingNow ? 0xc8f0ff : 0xffffff);
+        pm.opacity = sprayingNow ? 0.85 : 0.72;
+      }
+      // Real 3D Clinging Soap Foam builds up across YOUR real car in Stage 2 & rinses off in Stage 3!
+      if (this.soapOverlayGroup && this.soapMat) {
+        let soapOp = 0;
+        if (this.liveWashStage === 'sponge') soapOp = (this.liveWashPct / 100) * 0.9;
+        else if (this.liveWashStage === 'hose_rinse') soapOp = (1 - this.liveWashPct / 100) * 0.9;
+        this.soapMat.opacity = soapOp;
+        this.soapOverlayGroup.visible = soapOp > 0.02;
+      }
+    } else if (this.washFoamTimer > 0) {
       this.washFoamTimer -= dt;
       this.washFoamPoints.rotation.y += dt * 1.8;
       this.washFoamPoints.position.y = Math.sin(this.washFoamTimer * 8) * 0.12;
@@ -1390,16 +1475,27 @@ export class VehicleController {
       }
     }
 
-    // Visible 3D Mud & Dust Overlay Splatters scaled dynamically by dirtLevel (0..100)!
+    // Visible 3D Mud & Dust Overlay Splatters scaled dynamically by dirtLevel (0..100) — visibly scrubs off live during Car Wash!
     if (this.dirtMat) {
-      const dirtNorm = THREE.MathUtils.clamp((state.dirtLevel - 10) / 90, 0, 1);
+      let effDirt = state.dirtLevel;
+      if (this.liveWashActive) {
+        if (this.liveWashStage === 'sponge') effDirt = state.dirtLevel * (1 - this.liveWashPct / 100);
+        else if (this.liveWashStage === 'hose_rinse') effDirt = 0;
+      }
+      const dirtNorm = THREE.MathUtils.clamp((effDirt - 12) / 88, 0, 1);
       this.dirtMat.opacity = dirtNorm * 0.88;
       this.dirtOverlayGroup.visible = dirtNorm > 0.02;
     }
 
-    // Accumulate vehicle dirt naturally while driving (faster in rain/storm or off-road dirt!)
-    if (isDriving && Math.abs(vForward) > 2.0) {
-      const rate = onDirtTrail ? 3.2 : isWetRoad ? 2.1 : 0.34;
+    // REALISTIC Dirt Accumulation: Stays clean on dry paved highway; ONLY gets genuinely muddy off-road / dirt / rain!
+    if (isDriving && Math.abs(vForward) > 2.5) {
+      const rate = onDirtTrail
+        ? (isWetRoad ? 2.85 : 1.65)
+        : state.weather === 'storm'
+        ? 0.36
+        : state.weather === 'rain'
+        ? 0.16
+        : 0.015;
       this.dirtAccumTick += rate * dt;
       if (this.dirtAccumTick >= 1.0) {
         const whole = Math.floor(this.dirtAccumTick);

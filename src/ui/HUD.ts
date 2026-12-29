@@ -243,6 +243,7 @@ export class GameHUD {
   private onWashSpraySound?: () => void;
   private onWashScrubSound?: () => void;
   private onWashFinished3D?: () => void;
+  private onWashLiveFX?: (active: boolean, stage: WashTool, pct: number, spraying: boolean) => void;
   private onRepairSound?: () => void;
   private onHornPreview?: () => void;
   private onFastTravel?: (x: number, z: number, label: string) => void;
@@ -472,13 +473,15 @@ export class GameHUD {
     onShiftGear: (delta: 1 | -1) => void,
     onWashSpraySound: () => void,
     onWashScrubSound: () => void,
-    onWashFinished3D: () => void
+    onWashFinished3D: () => void,
+    onWashLiveFX?: (active: boolean, stage: WashTool, pct: number, spraying: boolean) => void
   ): void {
     this.onFleeCrash = onFleeCrash;
     this.onShiftGear = onShiftGear;
     this.onWashSpraySound = onWashSpraySound;
     this.onWashScrubSound = onWashScrubSound;
     this.onWashFinished3D = onWashFinished3D;
+    this.onWashLiveFX = onWashLiveFX;
   }
 
   public setGrand2Callbacks(
@@ -498,6 +501,7 @@ export class GameHUD {
       this.carWashGame.destroy();
       this.carWashGame = null;
     }
+    this.onWashLiveFX?.(false, 'hose_soak', 0, false);
   }
 
   /**
@@ -920,15 +924,9 @@ export class GameHUD {
           </div>
         </div>
 
-        <!-- Interactive 3-Stage Thai Car Wash Bay Mini-Game Modal (Hose -> Sponge -> Rinse!) -->
-        <div class="modal-scrim hidden" id="carwash-scrim">
-          <div class="carwash-panel">
-            <div class="modal-top" style="border-color: rgba(242,236,224,0.16);">
-              <div class="modal-title">ซุ้มล้างรถอัดฉีด (ลากสายยาง & ขัดฟองน้ำ)</div>
-              <button class="modal-close-btn" id="carwash-close">[Esc] ออก</button>
-            </div>
-            <div id="carwash-body"></div>
-          </div>
+        <!-- LIVE 3D Interactive Real-Vehicle Car Wash Overlay (Hose -> Sponge -> Rinse directly on YOUR 3D car!) -->
+        <div class="carwash-live-scrim hidden" id="carwash-scrim">
+          <div id="carwash-body"></div>
         </div>
 
         <!-- In-Car Dashboard Smartphone GPS Mount (Click or Press [M] to Pin Route) -->
@@ -1397,10 +1395,6 @@ export class GameHUD {
     });
     document.getElementById('fish-close')!.addEventListener('click', () => {
       this.stopFishLoop();
-      gameStore.getState().closeModal();
-    });
-    document.getElementById('carwash-close')!.addEventListener('click', () => {
-      this.stopCarWashGame();
       gameStore.getState().closeModal();
     });
     this.root.querySelectorAll<HTMLButtonElement>('[data-tod]').forEach((b) => {
@@ -2066,18 +2060,21 @@ export class GameHUD {
   private renderCarWashModal(s: GameState): void {
     this.stopCarWashGame();
     this.carWashBodyEl.innerHTML = `
-      <div class="wash-tool-tabs">
-        <button class="wash-tab active" data-wtool="hose_soak">1. ลากสายยางฉีดน้ำเปียก</button>
-        <button class="wash-tab" data-wtool="sponge">2. ขัดด้วยฟองน้ำถูสบู่</button>
-        <button class="wash-tab" data-wtool="hose_rinse">3. ฉีดน้ำล้างฟองสะอาด</button>
-      </div>
-      <div class="wash-hint" id="wash-hint">ลากนิ้วหรือเมาส์ลากสายยางฉีดน้ำให้ทั่วคราบโคลนบนรถ!</div>
-      <div class="wash-prog-wrap">
-        <div class="wash-prog-track"><div class="wash-prog-fill" id="wash-prog-fill"></div></div>
-        <span class="wash-prog-pct" id="wash-prog-pct">0%</span>
-      </div>
-      <div class="wash-canvas-wrap">
-        <canvas id="carwash-canvas" width="540" height="310"></canvas>
+      <canvas id="carwash-canvas" class="wash-live-canvas"></canvas>
+      <div class="wash-live-bar">
+        <div class="wash-live-head">
+          <span class="wash-hint" id="wash-hint" style="margin:0;">ลากสายยางฉีดน้ำลงบนตัวรถจริงของคุณ!</span>
+          <button class="modal-close-btn" id="carwash-close-live">[Esc] ออก</button>
+        </div>
+        <div class="wash-prog-wrap" style="margin:6px 0;">
+          <div class="wash-prog-track"><div class="wash-prog-fill" id="wash-prog-fill"></div></div>
+          <span class="wash-prog-pct" id="wash-prog-pct">0%</span>
+        </div>
+        <div class="wash-tool-tabs" style="margin:0;">
+          <button class="wash-tab active" data-wtool="hose_soak">1. ฉีดน้ำเปียก</button>
+          <button class="wash-tab" data-wtool="sponge">2. ขัดฟองน้ำ</button>
+          <button class="wash-tab" data-wtool="hose_rinse">3. ล้างฟอง</button>
+        </div>
       </div>
     `;
 
@@ -2087,24 +2084,31 @@ export class GameHUD {
     const hint = document.getElementById('wash-hint')!;
     const tabs = this.carWashBodyEl.querySelectorAll<HTMLButtonElement>('.wash-tab');
 
+    document.getElementById('carwash-close-live')!.addEventListener('click', () => {
+      this.stopCarWashGame();
+      gameStore.getState().closeModal();
+    });
+
     const stageHints: Record<WashTool, string> = {
-      hose_soak: 'ขั้นที่ 1/3: กดค้างแล้วลากสายยางฉีดน้ำให้คราบโคลนเปียกชุ่มทั่วรถ!',
-      sponge: 'ขั้นที่ 2/3: ลากฟองน้ำถูวนขัดคราบโคลนออกให้เกิดฟองสบู่ขาวฟู!',
-      hose_rinse: 'ขั้นที่ 3/3: ลากสายยางฉีดล้างฟองสบู่ออกให้หมดจนรถเงาวับ!',
+      hose_soak: 'ขั้น 1/3: กดค้างลากสายยางฉีดน้ำลงบนตัวรถจริง!',
+      sponge: 'ขั้น 2/3: ลากฟองน้ำถูวนบนรถให้เกิดโฟมขาวและล้างโคลน!',
+      hose_rinse: 'ขั้น 3/3: ลากสายยางฉีดล้างโฟมออกจนรถเงาวับ!',
     };
 
     this.carWashGame = new CarWashMiniGame(
       canvas,
       s.custom.paintHex,
       s.dirtLevel,
-      (stage, pct) => {
+      (stage, pct, spraying) => {
         fill.style.width = `${pct}%`;
         pctEl.textContent = `${pct}%`;
         hint.textContent = stageHints[stage];
         tabs.forEach((t) => t.classList.toggle('active', t.dataset.wtool === stage));
+        this.onWashLiveFX?.(true, stage, pct, spraying);
       },
       () => {
         this.carWashGame = null;
+        this.onWashLiveFX?.(false, 'hose_rinse', 100, false);
         this.onWashFinished3D?.();
         gameStore.getState().completeCarWashMiniGame();
       },

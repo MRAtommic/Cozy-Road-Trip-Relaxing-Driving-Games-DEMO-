@@ -833,7 +833,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
   weather: 'sunny',
   wipersOn: false,
   canBoardVehicle: false,
-  dirtLevel: 26,
+  dirtLevel: 0,
   vehicleHealth: 100,
   nosFuel: 100,
   turnSignal: 'off',
