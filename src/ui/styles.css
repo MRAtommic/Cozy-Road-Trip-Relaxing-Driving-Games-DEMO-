@@ -3424,20 +3424,20 @@ body,
 }
 
 /* =========================================================
-   EDITORIAL THAI HIGHWAY 104 BOOT LOADING SCREEN (v57 — Zero AI Slop!)
-   Matches game's matte charcoal + warm paper + highway-green + sharp 2px craft aesthetic
+   POLISHED THAI HIGHWAY BOOT LOADING SCREEN (Restored v54 Classic Warm Amber Top Glow!)
    ========================================================= */
 .boot-loader {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: #16191c;
-  border-top: 4px solid var(--highway);
+  background:
+    radial-gradient(ellipse at 50% 24%, rgba(230, 162, 60, 0.24), transparent 60%),
+    linear-gradient(160deg, #101614 0%, #16221d 48%, #101418 100%);
   display: flex;
-  align-items: flex-end;
-  justify-content: flex-start;
-  padding: clamp(28px, 6vw, 68px);
-  transition: opacity 0.42s ease, visibility 0.42s ease;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  transition: opacity 0.45s ease, visibility 0.45s ease;
 }
 
 .boot-loader.boot-done {
@@ -3446,94 +3446,68 @@ body,
   pointer-events: none;
 }
 
-.boot-inner {
-  width: min(560px, 100%);
+.boot-card {
+  width: min(500px, 92vw);
+  padding: 28px 30px;
+  background: rgba(19, 24, 23, 0.88);
+  border: 1px solid rgba(244, 211, 126, 0.34);
+  border-radius: 12px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
   display: flex;
   flex-direction: column;
-  gap: 14px;
-}
-
-.boot-route-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.boot-shield {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px 9px;
-  background: var(--highway);
-  color: var(--paper);
-  border: 1.5px solid rgba(242, 236, 224, 0.72);
-  border-radius: 2px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-}
-
-.boot-route-label {
-  font-family: var(--font-sans);
-  font-size: 12.5px;
-  font-weight: 500;
-  color: rgba(242, 236, 224, 0.72);
-  letter-spacing: 0.02em;
-}
-
-.boot-title {
-  font-size: clamp(46px, 6vw, 68px);
-  font-weight: 700;
-  color: var(--paper);
-  letter-spacing: -0.02em;
-  line-height: 0.96;
-}
-
-.boot-rule {
-  width: 100%;
-  height: 1px;
-  background: rgba(242, 236, 224, 0.16);
-}
-
-.boot-status-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
   gap: 12px;
 }
 
-.boot-sub {
-  font-size: 13px;
-  color: rgba(242, 236, 224, 0.82);
+.boot-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: #f4d37e;
+  font-weight: 700;
 }
 
-.boot-pct {
-  font-family: var(--font-mono);
-  font-size: 13px;
+.boot-title {
+  font-size: 36px;
   font-weight: 700;
-  color: var(--paper);
+  color: #f2ece0;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.boot-sub {
+  font-size: 13.5px;
+  color: rgba(242, 236, 224, 0.8);
 }
 
 .boot-bar-track {
   width: 100%;
-  height: 3px;
-  background: rgba(242, 236, 224, 0.14);
+  height: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
   overflow: hidden;
+  margin-top: 4px;
 }
 
 .boot-bar-fill {
   height: 100%;
-  background: var(--terracotta);
-  transition: width 0.25s ease-out;
+  background: linear-gradient(90deg, #1e7a4e, #e6a23c, #f4d37e);
+  border-radius: 999px;
+  transition: width 0.28s ease-out;
 }
 
-.boot-controls-line {
+.boot-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 11.5px;
+  color: rgba(242, 236, 224, 0.62);
+}
+
+.boot-pct {
   font-family: var(--font-mono);
-  font-size: 11px;
-  color: rgba(242, 236, 224, 0.48);
-  letter-spacing: 0.02em;
-  margin-top: 2px;
+  font-weight: 700;
+  color: #7ee39b;
 }
 
 /* =========================================================
