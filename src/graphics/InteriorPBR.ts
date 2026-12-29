@@ -232,115 +232,47 @@ function createInstrumentClusterCanvas(): { canvas: HTMLCanvasElement; tex: THRE
 export function getInteriorPBRSet(): InteriorPBRSet {
   if (cachedSet) return cachedSet;
 
-  // 1. Clean Soft-Touch Matte Automotive Dashboard Polymer (ultra-subtle fine leatherette micro-grain, ZERO streaks!)
-  const dashH = buildPebbleHeightField(256, 5, 11);
-  const dashNorm = heightToNormalTexture(dashH, 256, 0.32, 3, 2);
-  const dashDiff = makeCanvasTex(
-    256,
-    (ctx, s) => {
-      const img = ctx.createImageData(s, s);
-      for (let i = 0; i < s * s; i++) {
-        const v = 35 + Math.round(dashH[i] * 5);
-        img.data[i * 4] = v;
-        img.data[i * 4 + 1] = v + 1;
-        img.data[i * 4 + 2] = v + 3;
-        img.data[i * 4 + 3] = 255;
-      }
-      ctx.putImageData(img, 0, 0);
-    },
-    3,
-    2,
-    true
-  );
-
-  // 2. Smooth Supple Nappa Leather for Steering Wheel, Seats & Bolsters (fine soft grain, ZERO coarse bumps!)
-  const leatherH = buildPebbleHeightField(256, 6, 37);
-  const leatherNorm = heightToNormalTexture(leatherH, 256, 0.42, 4, 2);
-  const leatherDiff = makeCanvasTex(
-    256,
-    (ctx, s) => {
-      const img = ctx.createImageData(s, s);
-      for (let i = 0; i < s * s; i++) {
-        const v = 27 + Math.round(leatherH[i] * 7);
-        img.data[i * 4] = v + 1;
-        img.data[i * 4 + 1] = v + 1;
-        img.data[i * 4 + 2] = v + 2;
-        img.data[i * 4 + 3] = 255;
-      }
-      ctx.putImageData(img, 0, 0);
-    },
-    4,
-    2,
-    true
-  );
-
-  // 3. Clean Smooth Satin Fabric for Headliner & A-Pillars (soft warm matte charcoal, ZERO static noise!)
-  const alcH = new Float32Array(128 * 128);
-  const alcDiff = makeCanvasTex(
-    128,
-    (ctx, s) => {
-      const img = ctx.createImageData(s, s);
-      for (let i = 0; i < s * s; i++) {
-        const n = hash(i % s, Math.floor(i / s));
-        alcH[i] = n;
-        const v = 42 + Math.round(n * 5);
-        img.data[i * 4] = v;
-        img.data[i * 4 + 1] = v + 1;
-        img.data[i * 4 + 2] = v + 2;
-        img.data[i * 4 + 3] = 255;
-      }
-      ctx.putImageData(img, 0, 0);
-    },
-    3,
-    4,
-    true
-  );
-  const alcNorm = heightToNormalTexture(alcH, 128, 0.25, 3, 4);
-
   const cluster = createInstrumentClusterCanvas();
   cachedSet = {
+    // Clean, silky-smooth matte charcoal automotive dashboard (ZERO blotchy Voronoi noise or UV-stretched stripes!)
     dashboardVinyl: new THREE.MeshPhysicalMaterial({
-      map: dashDiff,
-      normalMap: dashNorm,
-      normalScale: new THREE.Vector2(0.22, 0.22),
-      roughness: 0.84,
-      metalness: 0.02,
-      clearcoat: 0.06,
-      clearcoatRoughness: 0.65,
-    }),
-    steeringLeather: new THREE.MeshPhysicalMaterial({
-      map: leatherDiff,
-      normalMap: leatherNorm,
-      normalScale: new THREE.Vector2(0.32, 0.32),
-      roughness: 0.68,
+      color: 0x262a31,
+      roughness: 0.78,
       metalness: 0.03,
-      clearcoat: 0.14,
-      clearcoatRoughness: 0.45,
+      clearcoat: 0.08,
+      clearcoatRoughness: 0.55,
+    }),
+    // Smooth supple matte-black automotive leather for steering wheel, seats & armrests
+    steeringLeather: new THREE.MeshPhysicalMaterial({
+      color: 0x1b1e24,
+      roughness: 0.62,
+      metalness: 0.04,
+      clearcoat: 0.16,
+      clearcoatRoughness: 0.42,
     }),
     stitchingAccent: new THREE.MeshStandardMaterial({
       color: 0xc85a32,
-      roughness: 0.68,
+      roughness: 0.64,
       metalness: 0.04,
     }),
-    // Clean Smooth Satin Gunmetal / Matte Silver Accent (NO striped metal lines!)
+    // Clean smooth satin silver trim accent (ZERO metallic stripes!)
     brushedAluminum: new THREE.MeshStandardMaterial({
-      color: 0x6f7782,
-      metalness: 0.42,
-      roughness: 0.44,
+      color: 0x868f9a,
+      metalness: 0.45,
+      roughness: 0.38,
     }),
-    // Sleek Smooth Satin Piano-Black Console & Bezel Finish (NO carbon weave / NO striped metal!)
+    // Sleek satin piano-black console & bezel finish (ZERO carbon checkerboard!)
     carbonTrim: new THREE.MeshPhysicalMaterial({
-      color: 0x16191f,
+      color: 0x15181e,
       metalness: 0.06,
-      roughness: 0.26,
-      clearcoat: 0.78,
-      clearcoatRoughness: 0.14,
+      roughness: 0.28,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.18,
     }),
+    // Clean warm charcoal fabric for roof headliner & A-pillars
     alcantaraPillar: new THREE.MeshStandardMaterial({
-      map: alcDiff,
-      normalMap: alcNorm,
-      normalScale: new THREE.Vector2(0.18, 0.18),
-      roughness: 0.94,
+      color: 0x2f333a,
+      roughness: 0.92,
       metalness: 0.0,
     }),
     clusterGaugeMat: new THREE.MeshBasicMaterial({
@@ -349,8 +281,8 @@ export function getInteriorPBRSet(): InteriorPBRSet {
     clusterCanvas: cluster.canvas,
     clusterTex: cluster.tex,
     titaniumBezel: new THREE.MeshStandardMaterial({
-      color: 0x2a2f36,
-      metalness: 0.45,
+      color: 0x2b3038,
+      metalness: 0.42,
       roughness: 0.34,
     }),
   };
