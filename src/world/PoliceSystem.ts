@@ -172,7 +172,7 @@ function buildThaiPolicePatrolCar(): {
   group: THREE.Group;
   redBarMat: THREE.MeshStandardMaterial;
   blueBarMat: THREE.MeshStandardMaterial;
-  strobeLight: THREE.PointLight;
+  haloMat: THREE.MeshBasicMaterial;
 } {
   const g = new THREE.Group();
   // Authentic Royal Thai Police Maroon/Burgundy & Crisp White Patrol Sedan
@@ -225,8 +225,16 @@ function buildThaiPolicePatrolCar(): {
   redPod.position.set(-0.3, 1.56, 0.05);
   const bluePod = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.14, 0.24), blueBarMat);
   bluePod.position.set(0.3, 1.56, 0.05);
-  const strobeLight = new THREE.PointLight(0xff2222, 0, 22, 1.5);
-  strobeLight.position.set(0, 2.1, 0.1);
+  // Zero-recompile additive roof siren halo (replaces PointLight so starting a chase NEVER freezes WebGL shaders!)
+  const haloMat = new THREE.MeshBasicMaterial({
+    color: 0xff2222,
+    transparent: true,
+    opacity: 0.0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const sirenHalo = new THREE.Mesh(new THREE.SphereGeometry(1.45, 10, 8), haloMat);
+  sirenHalo.position.set(0, 1.65, 0.05);
 
   // 4 Wheels
   const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12);
@@ -237,8 +245,8 @@ function buildThaiPolicePatrolCar(): {
     g.add(w);
   }
 
-  g.add(lower, whiteStripe, cabin, windF, windR, barBase, redPod, bluePod, strobeLight);
-  return { group: g, redBarMat, blueBarMat, strobeLight };
+  g.add(lower, whiteStripe, cabin, windF, windR, barBase, redPod, bluePod, sirenHalo);
+  return { group: g, redBarMat, blueBarMat, haloMat };
 }
 
 /**
@@ -272,8 +280,10 @@ export class ThaiPoliceSystem {
     this.buildCheckpoint('cp_mountain', 'ด่านตรวจทางหลวง กม.4 (ทางขึ้นดอยผาสน)', 690);
     this.buildCheckpoint('cp_coast', 'ด่านตรวจทางหลวง กม.19 (ทางเข้าอ่าวใต้)', 1950);
 
+    // Keep chaseCar ALWAYS visible (parked below ground y=-120 when idle) so shaders & GPU buffers are 100% pre-warmed -> ZERO freeze on chase start!
     this.chaseCar = buildThaiPolicePatrolCar();
-    this.chaseCar.group.visible = false;
+    this.chaseCar.group.position.set(0, -120, 0);
+    this.chaseCar.group.visible = true;
     this.group.add(this.chaseCar.group);
   }
 
@@ -603,11 +613,10 @@ export class ThaiPoliceSystem {
 
     // 2. Active Live 3D Police Patrol Car Pursuit AI!
     if (this.chaseActive) {
-      this.chaseCar.group.visible = true;
       this.chaseCar.redBarMat.emissiveIntensity = strobeRed ? 5.5 : 0.2;
       this.chaseCar.blueBarMat.emissiveIntensity = strobeRed ? 0.2 : 5.5;
-      this.chaseCar.strobeLight.color.setHex(strobeRed ? 0xff2222 : 0x2563eb);
-      this.chaseCar.strobeLight.intensity = 6.5;
+      this.chaseCar.haloMat.color.setHex(strobeRed ? 0xff2b2b : 0x3b82f6);
+      this.chaseCar.haloMat.opacity = 0.26;
 
       const dx = playerPos.x - this.chasePos.x;
       const dz = playerPos.z - this.chasePos.z;
@@ -652,8 +661,8 @@ export class ThaiPoliceSystem {
 
       if (this.escapePct >= 100) {
         this.chaseActive = false;
-        this.chaseCar.group.visible = false;
-        this.chaseCar.strobeLight.intensity = 0;
+        this.chaseCar.group.position.set(0, -120, 0);
+        this.chaseCar.haloMat.opacity = 0;
         cb.onChaseEscaped();
         cb.onAlertUpdate(null);
         return;
@@ -662,8 +671,8 @@ export class ThaiPoliceSystem {
       if (this.caughtTimer >= 4.5) {
         const reason = this.chaseReason;
         this.chaseActive = false;
-        this.chaseCar.group.visible = false;
-        this.chaseCar.strobeLight.intensity = 0;
+        this.chaseCar.group.position.set(0, -120, 0);
+        this.chaseCar.haloMat.opacity = 0;
         cb.onChaseCaught(reason);
         cb.onAlertUpdate(null);
         return;

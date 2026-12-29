@@ -474,6 +474,8 @@ export interface DialogueNotice {
   name: string;
   role: string;
   text: string;
+  speakerId?: 'ton' | 'bas' | 'may' | 'police' | 'vendor';
+  audioUrl?: string;
 }
 
 const SAVE_KEY = 'roadtrip_save_v2';

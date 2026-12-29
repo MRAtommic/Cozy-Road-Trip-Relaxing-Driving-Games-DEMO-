@@ -1508,13 +1508,14 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   spokeB.position.set(0, -0.092, -0.004);
   steeringPivot.add(spokeB);
 
-  // Steering Wheel 9-o'clock (Left +X) & 3-o'clock (Right -X) Wrist Anchors strictly OUTSIDE & BEHIND leather rim!
+  // Steering Wheel relaxed 8:30 (Left +X) & 3:30 (Right -X) Wrist Anchors strictly OUTSIDE & BEHIND leather rim
+  // Lowered to y=-0.048 so even at full left/right steering lock, hands NEVER rise up to block the windshield!
   const wheelGripLeft = new THREE.Object3D();
-  wheelGripLeft.position.set(0.174, -0.006, -0.046);
+  wheelGripLeft.position.set(0.168, -0.048, -0.046);
   steeringPivot.add(wheelGripLeft);
 
   const wheelGripRight = new THREE.Object3D();
-  wheelGripRight.position.set(-0.174, -0.006, -0.046);
+  wheelGripRight.position.set(-0.168, -0.048, -0.046);
   steeringPivot.add(wheelGripRight);
 
   // Full Continuous 2-Bone IK Connected Driver Arms (Shoulder -> Upper Arm -> Elbow -> Forearm -> Wrist -> Rim-Hugging Hand!)
@@ -1525,38 +1526,40 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     group.add(arm.shoulderCap, arm.upperArm, arm.elbowJoint, arm.forearm, arm.handGroup);
   }
 
-  // Clean, Realistic Center Console Gear Shifter (Flush Piano-Black Shift Gate + Sleek Stitched Collar + Ergonomic Shift Handle — NO pointy cone lump!)
-  const shiftConsoleBase = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.018, 0.18), trimMat);
-  shiftConsoleBase.position.set(0.32, -0.476, 0.32);
+  // Clean, Realistic Center Console Gear Shifter — true RHD automotive ergonomics:
+  // Mounted flush on center transmission tunnel (y=-0.484), shifted back & lower (z=0.22, knob top y=-0.37)
+  // right in front of cupholders & well BELOW climate dials (y=-0.378, z=0.384)!
+  const shiftConsoleBase = new THREE.Mesh(new THREE.BoxGeometry(0.132, 0.014, 0.165), trimMat);
+  shiftConsoleBase.position.set(0.35, -0.484, 0.22);
   group.add(shiftConsoleBase);
-  const shiftGateRing = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.008, 0.125), silverMat);
-  shiftGateRing.position.set(0.32, -0.464, 0.32);
+  const shiftGateRing = new THREE.Mesh(new THREE.BoxGeometry(0.084, 0.006, 0.112), silverMat);
+  shiftGateRing.position.set(0.35, -0.475, 0.22);
   group.add(shiftGateRing);
-  const shiftGateSlot = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.010, 0.110), new THREE.MeshStandardMaterial({ color: 0x0d1014, roughness: 0.9 }));
-  shiftGateSlot.position.set(0.32, -0.463, 0.32);
+  const shiftGateSlot = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.008, 0.098), new THREE.MeshStandardMaterial({ color: 0x0d1014, roughness: 0.9 }));
+  shiftGateSlot.position.set(0.35, -0.474, 0.22);
   group.add(shiftGateSlot);
 
   const gearStickPivot = new THREE.Group();
-  gearStickPivot.position.set(0.32, -0.465, 0.32);
-  // Subtle sleek leather gaiter collar at base of chrome shaft (low profile, NOT a giant cone!)
-  const gaiterLower = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.032, 0.028, 12), leatherMat);
-  gaiterLower.position.y = 0.014;
-  const gaiterUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.021, 0.022, 12), leatherMat);
-  gaiterUpper.position.y = 0.036;
-  const gearRod = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.0085, 0.115, 12), chromeMat);
-  gearRod.position.y = 0.088;
-  // Sculpted ergonomic car shift grip (smooth tapered automotive leather grip + satin silver collar + dark cap!)
-  const knobCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.011, 0.018, 14), silverMat);
-  knobCollar.position.y = 0.136;
-  const gearKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.017, 0.056, 16), leatherMat);
-  gearKnob.position.y = 0.172;
-  const knobTopDom = new THREE.Mesh(new THREE.SphereGeometry(0.0218, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), leatherMat);
-  knobTopDom.position.y = 0.200;
+  gearStickPivot.position.set(0.35, -0.480, 0.22);
+  // Subtle low-profile leather shift boot collar + shorter realistic chrome shaft
+  const gaiterLower = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.029, 0.022, 12), leatherMat);
+  gaiterLower.position.y = 0.012;
+  const gaiterUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.019, 0.018, 12), leatherMat);
+  gaiterUpper.position.y = 0.030;
+  const gearRod = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.008, 0.064, 12), chromeMat);
+  gearRod.position.y = 0.058;
+  // Ergonomic automotive leather shift knob (top at world y = -0.355 — exact real-car console height!)
+  const knobCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.010, 0.014, 14), silverMat);
+  knobCollar.position.y = 0.084;
+  const gearKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.016, 0.044, 16), leatherMat);
+  gearKnob.position.y = 0.110;
+  const knobTopDom = new THREE.Mesh(new THREE.SphereGeometry(0.0198, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), leatherMat);
+  knobTopDom.position.y = 0.132;
   knobTopDom.scale.set(1, 0.42, 1);
-  const shifterKnobCap = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.004, 14), trimMat);
-  shifterKnobCap.position.y = 0.209;
+  const shifterKnobCap = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.004, 14), trimMat);
+  shifterKnobCap.position.y = 0.140;
   const gearKnobAnchor = new THREE.Object3D();
-  gearKnobAnchor.position.set(0.0, 0.190, -0.044);
+  gearKnobAnchor.position.set(0.0, 0.125, -0.042);
   gearStickPivot.add(gaiterLower, gaiterUpper, gearRod, knobCollar, gearKnob, knobTopDom, shifterKnobCap, gearKnobAnchor);
   group.add(gearStickPivot);
 

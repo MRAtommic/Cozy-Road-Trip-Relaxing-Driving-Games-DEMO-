@@ -152,6 +152,8 @@ const policeCallbacks: PoliceCallbacks = {
     gameStore.getState().setDialogue({
       name: 'ร.ต.อ. สมชาย · ตำรวจทางหลวง',
       role: label,
+      speakerId: 'police',
+      audioUrl: hasFlour ? '/audio/story/npc_police_flour.mp3' : '/audio/story/npc_police_check.mp3',
       text: hasFlour
         ? 'สวัสดีครับ ขอเปิดดูท้ายรถหน่อยนะครับ... เอ๊ะ?! กระสอบแป้งสาลีพวกนี้ไม่มีใบเสียภาษีนิครับ!!'
         : 'สวัสดีครับ ขอตรวจสอบใบขับขี่และตรวจสภาพรถสักครู่นะครับ... (กำลังตรวจเช็ก)',
@@ -732,8 +734,23 @@ input.onKeyDown((code) => {
     return;
   }
 
-  if (code === 'KeyQ' && s.controlMode === 'driving' && s.settings.transmission === 'manual') {
+  // Dedicated [Q] = ลดเกียร์ (Shift Down) & [E] = เพิ่มเกียร์ (Shift Up) while driving!
+  // Auto-enables Manual Gearbox smoothly if pressed while in Auto mode so Q/E always respond immediately!
+  if (code === 'KeyQ' && s.controlMode === 'driving') {
+    if (s.settings.transmission !== 'manual') {
+      s.updateSettings({ transmission: 'manual' });
+      s.showToast('สลับเป็นเกียร์ธรรมดา (Manual)', 'กด [Q] ลดเกียร์ · กด [E] เพิ่มเกียร์ · กด [Y] เติมน้ำมัน/ล้างรถ');
+    }
     vehicle.shiftGear(-1, audio);
+    return;
+  }
+
+  if (code === 'KeyE' && s.controlMode === 'driving') {
+    if (s.settings.transmission !== 'manual') {
+      s.updateSettings({ transmission: 'manual' });
+      s.showToast('สลับเป็นเกียร์ธรรมดา (Manual)', 'กด [Q] ลดเกียร์ · กด [E] เพิ่มเกียร์ · กด [Y] เติมน้ำมัน/ล้างรถ');
+    }
+    vehicle.shiftGear(1, audio);
     return;
   }
 
@@ -789,17 +806,19 @@ input.onKeyDown((code) => {
     return;
   }
 
-  if (code === 'KeyE') {
-    if (s.controlMode === 'foot') {
-      player.triggerInteract();
-    } else if (s.controlMode === 'driving') {
-      if (vehicle.isFuelEmpty()) {
-        s.emergencyRefuel();
-      } else if (vehicle.isNearFuelStation()) {
-        s.refuelVehicle();
-      } else if (vehicle.isNearCarWash()) {
-        s.washVehicle();
-      }
+  if (code === 'KeyE' && s.controlMode === 'foot') {
+    player.triggerInteract();
+    return;
+  }
+
+  // Dedicated In-Car Refuel / Car Wash / Emergency Fuel key [Y] (or [Enter]) so [Q]/[E] stay 100% free for Gears!
+  if ((code === 'KeyY' || code === 'Enter') && s.controlMode === 'driving') {
+    if (vehicle.isFuelEmpty()) {
+      s.emergencyRefuel();
+    } else if (vehicle.isNearFuelStation()) {
+      s.refuelVehicle();
+    } else if (vehicle.isNearCarWash()) {
+      s.washVehicle();
     }
     return;
   }
@@ -1217,4 +1236,36 @@ function animate(): void {
   gameRenderer.render();
 }
 
-animate();
+// Smooth Boot Loading Progress + WebGL GPU Shader Warm-Up (eliminates first-entry PC stutter/freeze!)
+function setBootProgress(pct: number, statusText: string): void {
+  const fill = document.getElementById('boot-bar-fill');
+  const pctEl = document.getElementById('boot-pct');
+  const stEl = document.getElementById('boot-status');
+  if (fill) fill.style.width = `${pct}%`;
+  if (pctEl) pctEl.textContent = `${pct}%`;
+  if (stEl) stEl.textContent = statusText;
+}
+
+setBootProgress(48, 'กำลังสร้างทางหลวง 104 อุโมงค์ผาสน และหมู่บ้านไทย...');
+
+window.setTimeout(() => {
+  setBootProgress(78, 'กำลังอุ่นเชดเดอร์กราฟิก 3D (Shader Warm-up) เพื่อความลื่นไหลบน PC...');
+  requestAnimationFrame(() => {
+    try {
+      // Pre-compile all PBR & foliage WebGL shaders once during loading screen so first drive/chase has ZERO freeze!
+      gameRenderer.renderer.compile(scene, camera);
+      gameRenderer.render();
+    } catch {
+      // ignore if context not ready
+    }
+    setBootProgress(100, 'พร้อมออกเดินทางแล้ว!');
+    window.setTimeout(() => {
+      const loader = document.getElementById('boot-loader');
+      if (loader) {
+        loader.classList.add('boot-done');
+        window.setTimeout(() => loader.remove(), 480);
+      }
+      animate();
+    }, 260);
+  });
+}, 140);

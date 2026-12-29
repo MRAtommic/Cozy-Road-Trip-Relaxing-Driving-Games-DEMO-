@@ -1611,8 +1611,8 @@ export class VehicleController {
           this.cockpitRig.steeringPivot.rotation.y = this.wheelVisAngle * 0.65;
         } else {
           // Looking along +Z: negative Z rotation turns top of wheel to +X (LEFT)!
-          // Clamp ergonomic rim turn to ±1.22 rad (~±70°) so arms & wrists stay comfortably natural!
-          const wheelRotZ = THREE.MathUtils.clamp(-this.wheelVisAngle * 2.35, -1.22, 1.22);
+          // Ergonomic highway turn clamp (±0.62 rad ≈ ±35°) keeps BOTH hands comfortably below the top rim & NEVER blocking the windshield!
+          const wheelRotZ = THREE.MathUtils.clamp(-this.wheelVisAngle * 1.45, -0.62, 0.62);
           this.cockpitRig.steeringPivot.rotation.z = wheelRotZ;
 
           if (this.cockpitRig.garlandPivot) {
@@ -1774,12 +1774,12 @@ export class VehicleController {
         state.showToast('ออกจากเมืองสำเร็จ!', 'มุ่งหน้าสู่จุดพักรถ ปั๊มน้ำมัน ภูเขาป่าสน และชายทะเล');
       }
 
-      // Check if pulled up right beside a Gas Station Pump, Car Wash Bay, OR out of fuel!
+      // Check if pulled up right beside a Gas Station Pump, Car Wash Bay, OR out of fuel! (Uses [Y] so [Q]/[E] stay 100% for shifting gears!)
       let drivingPrompt = null;
       if (this.fuelEmpty) {
         drivingPrompt = {
-          key: 'E',
-          label: 'น้ำมันหมด! เติมฉุกเฉิน หรือเปิดมือถือ [M] เรียกส่งน้ำมัน',
+          key: 'Y',
+          label: 'น้ำมันหมด! กด [Y] เติมฉุกเฉิน หรือเปิดมือถือ [M]',
           sublabel: 'หรือใช้แกลลอนสำรองในกระเป๋า [I]',
         };
       } else {
@@ -1789,7 +1789,7 @@ export class VehicleController {
             if (d < h.radius + 3.0) {
               if (h.type === 'fuel') this.nearbyFuelStation = true;
               if (h.type === 'carwash') this.nearbyCarWash = true;
-              drivingPrompt = { key: 'E', label: h.label, sublabel: h.sublabel };
+              drivingPrompt = { key: 'Y', label: h.label, sublabel: h.sublabel };
               break;
             }
           }

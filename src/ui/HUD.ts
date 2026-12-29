@@ -24,6 +24,7 @@ import {
 } from '../state/gameStore';
 import { MAP_DESTINATIONS, PhoneGPSController } from './PhoneMap';
 import { CarWashMiniGame, WashTool } from './CarWashMiniGame';
+import { OPENING_STORY_SCENES, StoryPortrait3D, StorySpeakerId } from './StoryPortrait3D';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -281,6 +282,25 @@ export class GameHUD {
   private chipHazard!: HTMLButtonElement;
   private cinematicRestoreBtn!: HTMLButtonElement;
 
+  // Voiced Opening Story + Live 3D Talking Character Portraits (Opening Cutscene & In-Game Dialogue!)
+  private storyPortrait = new StoryPortrait3D(196, 220);
+  private dlgPortrait = new StoryPortrait3D(84, 96);
+  private storyScrimEl!: HTMLElement;
+  private storyPortraitHost!: HTMLElement;
+  private storyPhoneBadgeEl!: HTMLElement;
+  private storySpeakerNameEl!: HTMLElement;
+  private storySpeakerRoleEl!: HTMLElement;
+  private storyChapterEl!: HTMLElement;
+  private storyTitleEl!: HTMLElement;
+  private storyBodyEl!: HTMLElement;
+  private storyDotsEl!: HTMLElement;
+  private storyNextBtn!: HTMLButtonElement;
+  private dlgPortraitHost!: HTMLElement;
+  private storyStepIdx = 0;
+  private storyActive = false;
+  private storyPendingStart = false;
+  private lastDialogueSig = '';
+
   // Live Interactive Dual-Sided Campfire BBQ Tongs Grill State
   private activeGrillItemId: string | null = null;
   private grillSideA = 0;
@@ -444,9 +464,9 @@ export class GameHUD {
 
   public setRadioState(playing: boolean, stationLabel: string): void {
     if (!this.radioToggleBtn || !this.radioStationEl) return;
-    this.radioToggleBtn.textContent = playing ? 'ปิดเพลง' : 'เปิดเพลง';
+    this.radioToggleBtn.innerHTML = playing ? 'ปิดเพลง <kbd>N</kbd>' : 'วิทยุ <kbd>N</kbd>';
     this.radioToggleBtn.classList.toggle('playing', playing);
-    this.radioStationEl.textContent = playing ? stationLabel : 'วิทยุรถ [N]';
+    this.radioStationEl.innerHTML = playing ? `${stationLabel.slice(0, 14)} <kbd>J</kbd>` : 'คลื่น <kbd>J</kbd>';
   }
 
   public getCockpitGpsCanvas(): HTMLCanvasElement {
@@ -658,12 +678,40 @@ export class GameHUD {
             <button class="btn-primary" id="btn-start">
               <span>เริ่มเดินทาง</span>
             </button>
+            <button class="btn-ghost" id="btn-title-story">บทนำมีเสียงพากย์</button>
             <button class="btn-ghost" id="btn-title-fs">เต็มจอ</button>
             <button class="btn-ghost" id="btn-title-install">ติดตั้งแอป</button>
             <button class="btn-ghost" id="btn-title-settings">ตั้งค่า</button>
           </div>
         </div>
       </section>
+
+      <!-- 1b. Voiced Opening Road-Trip Story Cutscene w/ Live 3D Animated Talking Portrait + MP3 Lip-Sync! -->
+      <div class="story-scrim hidden" id="story-scrim">
+        <div class="story-card">
+          <div class="story-portrait-col">
+            <div class="story-phone-badge hidden" id="story-phone-badge">📞 กำลังโทร · ไอ้บาส</div>
+            <div class="story-portrait-frame" id="story-portrait-host"></div>
+            <div class="story-speaker-tag">
+              <div class="story-speaker-name" id="story-speaker-name">ต้น (ตัวเราเอง)</div>
+              <div class="story-speaker-role" id="story-speaker-role">สายขับรถชิลล์</div>
+            </div>
+            <button class="story-replay-btn" id="btn-story-replay">🔊 ฟังเสียงอีกครั้ง</button>
+          </div>
+          <div class="story-content-col">
+            <div class="story-meta">
+              <span class="story-chapter" id="story-chapter">บทนำ ๑/๕</span>
+              <button class="story-skip-btn" id="btn-story-skip">ข้ามบทนำ</button>
+            </div>
+            <h2 class="story-title" id="story-title"></h2>
+            <p class="story-body" id="story-body"></p>
+            <div class="story-foot">
+              <div class="story-dots" id="story-dots"></div>
+              <button class="btn-primary story-next-btn" id="btn-story-next">ถัดไป →</button>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <!-- 2. Quiet, Breathable In-Game HUD -->
       <div class="hud-layer hidden" id="hud-layer">
@@ -770,17 +818,20 @@ export class GameHUD {
           </div>
         </section>
 
-        <!-- Compact In-Car Radio + Road-Trip Assist Pill (PC & Quick Click) -->
+        <!-- Sleek Minimal Bottom-Center Driving Control Strip (Desktop · Never Overlaps Gauges or Dialogue!) -->
         <div class="radio-pill hidden" id="hud-radio-pill">
           <span class="veh-stat-chip" id="veh-status-pill">สภาพ 100% · NOS 100%</span>
+          <span class="strip-sep"></span>
+          <button class="drive-chip" id="btn-gear-down" title="ลดเกียร์ [Q]">เกียร์- <kbd>Q</kbd></button>
+          <button class="drive-chip" id="btn-gear-up" title="เพิ่มเกียร์ [E]">เกียร์+ <kbd>E</kbd></button>
+          <span class="strip-sep"></span>
           <button class="drive-chip" id="btn-turn-l" title="ไฟเลี้ยวซ้าย [,]">◀</button>
           <button class="drive-chip" id="btn-turn-r" title="ไฟเลี้ยวขวา [.]">▶</button>
-          <button class="radio-btn" id="btn-radio-toggle" title="เปิด/ปิดเพลงในรถ [N]">เปิดเพลง</button>
-          <button class="radio-station-btn" id="btn-radio-next" title="เปลี่ยนคลื่นวิทยุ [J]">วิทยุรถ [N]</button>
-          <button class="drive-chip" id="btn-chip-cruise" title="ล็อกความเร็ว [G]">Cruise [G]</button>
-          <button class="drive-chip" id="btn-chip-hazard" title="ไฟผ่าหมาก/ฉุกเฉิน [X]">ฉุกเฉิน [X]</button>
-          <button class="drive-chip hidden" id="btn-gear-down" title="ลดเกียร์ [Q]">เกียร์ -</button>
-          <button class="drive-chip hidden" id="btn-gear-up" title="เพิ่มเกียร์ [Shift]">เกียร์ +</button>
+          <button class="radio-btn" id="btn-radio-toggle" title="เปิด/ปิดเพลงในรถ [N]">วิทยุ <kbd>N</kbd></button>
+          <button class="radio-station-btn" id="btn-radio-next" title="เปลี่ยนคลื่นวิทยุ [J]">คลื่น <kbd>J</kbd></button>
+          <button class="drive-chip" id="btn-chip-cruise" title="ล็อกความเร็ว [G]">Cruise <kbd>G</kbd></button>
+          <button class="drive-chip" id="btn-chip-hazard" title="ไฟฉุกเฉิน [X]">ฉุกเฉิน <kbd>X</kbd></button>
+          <span class="strip-hint" title="เติมน้ำมัน/ล้างรถขณะขับ">ปั๊ม/ล้างรถ <kbd>Y</kbd></span>
         </div>
 
         <!-- Bottom Right: Analog Mechanical Vehicle Gauges -->
@@ -822,16 +873,19 @@ export class GameHUD {
         <!-- Click-to-look hint when pointer unlocked on foot -->
         <div class="pointer-hint hidden" id="pointer-hint">คลิกหน้าจอเพื่อหันมุมกล้องด้วยเมาส์</div>
 
-        <!-- Editorial NPC Dialogue Card -->
+        <!-- Editorial NPC Dialogue Card w/ Live 3D Talking Speaker Portrait Frame! -->
         <div class="dialogue-card hidden" id="dialogue-card">
-          <div class="dialogue-head">
-            <div>
-              <span class="dialogue-speaker" id="dlg-speaker"></span>
-              <span class="dialogue-role" id="dlg-role"></span>
+          <div class="dialogue-portrait-frame" id="dlg-portrait-host"></div>
+          <div class="dialogue-content-wrap">
+            <div class="dialogue-head">
+              <div>
+                <span class="dialogue-speaker" id="dlg-speaker"></span>
+                <span class="dialogue-role" id="dlg-role"></span>
+              </div>
+              <button class="dialogue-close" id="dlg-close">[Esc] ปิด</button>
             </div>
-            <button class="dialogue-close" id="dlg-close">[Esc] ปิด</button>
+            <div class="dialogue-body" id="dlg-body"></div>
           </div>
-          <div class="dialogue-body" id="dlg-body"></div>
         </div>
 
         <!-- Angry NPC Driver Road-Rage Card (Triggered when crashing into NPC traffic!) -->
@@ -1139,9 +1193,39 @@ export class GameHUD {
     this.pointerHintEl = document.getElementById('pointer-hint')!;
 
     this.dialogueEl = document.getElementById('dialogue-card')!;
+    this.dlgPortraitHost = document.getElementById('dlg-portrait-host')!;
     this.dialogueSpeaker = document.getElementById('dlg-speaker')!;
     this.dialogueRole = document.getElementById('dlg-role')!;
     this.dialogueBody = document.getElementById('dlg-body')!;
+
+    this.storyScrimEl = document.getElementById('story-scrim')!;
+    this.storyPortraitHost = document.getElementById('story-portrait-host')!;
+    this.storyPhoneBadgeEl = document.getElementById('story-phone-badge')!;
+    this.storySpeakerNameEl = document.getElementById('story-speaker-name')!;
+    this.storySpeakerRoleEl = document.getElementById('story-speaker-role')!;
+    this.storyChapterEl = document.getElementById('story-chapter')!;
+    this.storyTitleEl = document.getElementById('story-title')!;
+    this.storyBodyEl = document.getElementById('story-body')!;
+    this.storyDotsEl = document.getElementById('story-dots')!;
+    this.storyNextBtn = document.getElementById('btn-story-next') as HTMLButtonElement;
+
+    document.getElementById('btn-story-replay')!.addEventListener('click', () => {
+      this.storyPortrait.replayVoice();
+    });
+    document.getElementById('btn-story-skip')!.addEventListener('click', () => {
+      this.finishOpeningStory();
+    });
+    this.storyNextBtn.addEventListener('click', () => {
+      if (this.storyStepIdx < OPENING_STORY_SCENES.length - 1) {
+        this.storyStepIdx++;
+        this.renderStoryStep();
+      } else {
+        this.finishOpeningStory();
+      }
+    });
+    document.getElementById('btn-title-story')!.addEventListener('click', () => {
+      this.openOpeningStory(false);
+    });
     this.crashCardEl = document.getElementById('crash-card')!;
     this.crashNameEl = document.getElementById('crash-name')!;
     this.crashTextEl = document.getElementById('crash-text')!;
@@ -1456,7 +1540,17 @@ export class GameHUD {
     });
 
     document.getElementById('btn-start')!.addEventListener('click', () => {
-      this.onStartGame();
+      let seenStory = false;
+      try {
+        seenStory = localStorage.getItem('roadtrip_story_seen_v1') === '1';
+      } catch {
+        // ignore
+      }
+      if (!seenStory) {
+        this.openOpeningStory(true);
+      } else {
+        this.onStartGame();
+      }
     });
     this.pointerHintEl.addEventListener('click', () => {
       this.onResumePointer();
@@ -2367,13 +2461,40 @@ export class GameHUD {
       driving || isPointerLocked || modalOpen || !!s.activeDialogue || isCoarse
     );
 
-    // NPC Dialogue card
+    // NPC Dialogue card w/ Live 3D Talking Speaker Portrait + Real MP3 Lip-Sync!
     if (s.activeDialogue && !modalOpen) {
       this.dialogueSpeaker.textContent = s.activeDialogue.name;
       this.dialogueRole.textContent = s.activeDialogue.role;
       this.dialogueBody.textContent = s.activeDialogue.text;
       this.dialogueEl.classList.remove('hidden');
+
+      const sig = `${s.activeDialogue.name}|${s.activeDialogue.text}`;
+      if (sig !== this.lastDialogueSig) {
+        this.lastDialogueSig = sig;
+        const spk: StorySpeakerId =
+          s.activeDialogue.speakerId ??
+          (s.activeDialogue.name.includes('ตำรวจ') || s.activeDialogue.name.includes('ร.ต.อ.')
+            ? 'police'
+            : s.activeDialogue.name.includes('บาส')
+            ? 'bas'
+            : s.activeDialogue.name.includes('เมย์')
+            ? 'may'
+            : 'vendor');
+        this.dlgPortrait.attachAndPlay(
+          this.dlgPortraitHost,
+          spk,
+          s.activeDialogue.audioUrl ?? null,
+          s.settings.muted,
+          spk === 'police' ? 'serious' : 'warm',
+          false,
+          false
+        );
+      }
     } else {
+      if (this.lastDialogueSig) {
+        this.lastDialogueSig = '';
+        this.dlgPortrait.stop();
+      }
       this.dialogueEl.classList.add('hidden');
     }
 
@@ -2395,11 +2516,10 @@ export class GameHUD {
     this.fishScrim.classList.toggle('hidden', s.activeModal !== 'fishing');
     this.carWashScrim.classList.toggle('hidden', s.activeModal !== 'carwash');
 
-    // Show clickable Car Radio Pill cleanly whenever driving (hidden in modals & on narrow mobile where TouchControls handles it!)
+    // Show sleek bottom driving control strip whenever driving (always shows [Q]/[E] gear buttons on PC!)
     this.radioPillEl.classList.toggle('hidden', !driving || modalOpen);
-    const showManualBtns = driving && s.settings.transmission === 'manual';
-    this.btnGearDown.classList.toggle('hidden', !showManualBtns);
-    this.btnGearUp.classList.toggle('hidden', !showManualBtns);
+    this.btnGearDown.classList.remove('hidden');
+    this.btnGearUp.classList.remove('hidden');
 
     // Update REAL-TIME 3D Dashboard Mounted Phone GPS screen when in Cockpit ('hood') view!
     const inCockpit = driving && s.cameraMode === 'hood' && !modalOpen;
@@ -2529,6 +2649,63 @@ export class GameHUD {
       this.toastEl.classList.remove('hidden');
     } else {
       this.toastEl.classList.add('hidden');
+    }
+  }
+
+  public openOpeningStory(startGameAfter: boolean): void {
+    this.storyStepIdx = 0;
+    this.storyActive = true;
+    this.storyPendingStart = startGameAfter;
+    this.storyScrimEl.classList.remove('hidden');
+    this.renderStoryStep();
+  }
+
+  private renderStoryStep(): void {
+    const sc = OPENING_STORY_SCENES[this.storyStepIdx] ?? OPENING_STORY_SCENES[0];
+    const isLast = this.storyStepIdx >= OPENING_STORY_SCENES.length - 1;
+    this.storyChapterEl.textContent = sc.chapter;
+    this.storySpeakerNameEl.textContent = sc.speakerName;
+    this.storySpeakerRoleEl.textContent = sc.speakerRole;
+    this.storyTitleEl.textContent = sc.title;
+    this.storyBodyEl.textContent = sc.body;
+    this.storyNextBtn.textContent = isLast ? 'เริ่มออกทริปเลย!' : 'ถัดไป →';
+
+    if (sc.isPhoneCall && sc.phoneLabel) {
+      this.storyPhoneBadgeEl.textContent = `📞 ${sc.phoneLabel}`;
+      this.storyPhoneBadgeEl.classList.remove('hidden');
+    } else {
+      this.storyPhoneBadgeEl.classList.add('hidden');
+    }
+
+    this.storyDotsEl.innerHTML = OPENING_STORY_SCENES.map(
+      (_, i) => `<span class="story-dot ${i === this.storyStepIdx ? 'active' : ''}"></span>`
+    ).join('');
+
+    const muted = gameStore.getState().settings.muted;
+    this.storyPortrait.attachAndPlay(
+      this.storyPortraitHost,
+      sc.speakerId,
+      sc.audioUrl,
+      muted,
+      sc.emotion,
+      Boolean(sc.isPhoneCall),
+      sc.id === 'scene_2_call_friend'
+    );
+  }
+
+  private finishOpeningStory(): void {
+    if (!this.storyActive) return;
+    this.storyActive = false;
+    this.storyPortrait.stop();
+    this.storyScrimEl.classList.add('hidden');
+    try {
+      localStorage.setItem('roadtrip_story_seen_v1', '1');
+    } catch {
+      // ignore
+    }
+    if (this.storyPendingStart) {
+      this.storyPendingStart = false;
+      this.onStartGame();
     }
   }
 
