@@ -231,12 +231,20 @@ export class CarWashMiniGame {
 
     // 3. Realistic High-Pressure Car Wash Spray Gun + Matte-Black Braided Hydraulic Hose OR Contoured Yellow-Black Sponge!
     if (this.tool === 'hose_soak' || this.tool === 'hose_rinse') {
-      const gunX = this.pointerX + 26;
-      const gunY = this.pointerY + 42;
+      const aimAngle = -0.68;
+      const cosA = Math.cos(aimAngle);
+      const sinA = Math.sin(aimAngle);
+      // Exact transformed screen coordinate of the spray gun pistol-grip bottom center (local 81, 38)!
+      const toScreen = (lx: number, ly: number): [number, number] => [
+        this.pointerX + lx * cosA - ly * sinA,
+        this.pointerY + lx * sinA + ly * cosA,
+      ];
+      const [gripEndX, gripEndY] = toScreen(81, 37);
+      const [collarEndX, collarEndY] = toScreen(81, 54);
       const startX = -12;
       const startY = h + 12;
-      const ctrlX = gunX * 0.42;
-      const ctrlY = h - 18;
+      const ctrlX = (startX + collarEndX) * 0.45;
+      const ctrlY = Math.max(h - 14, collarEndY + 95);
 
       // 3a. Soft drop shadow beneath heavy black hydraulic pressure hose
       ctx.save();
@@ -245,15 +253,15 @@ export class CarWashMiniGame {
       ctx.lineWidth = 17;
       ctx.beginPath();
       ctx.moveTo(startX + 4, startY + 6);
-      ctx.quadraticCurveTo(ctrlX + 4, ctrlY + 6, gunX + 18, gunY + 40);
+      ctx.quadraticCurveTo(ctrlX + 4, ctrlY + 6, collarEndX + 4, collarEndY + 5);
       ctx.stroke();
 
-      // 3b. Heavy Matte-Black Braided High-Pressure Rubber Hose Body
+      // 3b. Heavy Matte-Black Braided High-Pressure Rubber Hose Body (welded directly into grip collar!)
       ctx.strokeStyle = '#14181e';
       ctx.lineWidth = 14;
       ctx.beginPath();
       ctx.moveTo(startX, startY);
-      ctx.quadraticCurveTo(ctrlX, ctrlY, gunX + 16, gunY + 36);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, collarEndX, collarEndY);
       ctx.stroke();
 
       // Subtle dark-slate cylindrical highlight + braided reinforcement stitch sheen along hose!
@@ -261,7 +269,7 @@ export class CarWashMiniGame {
       ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.moveTo(startX - 2, startY - 2);
-      ctx.quadraticCurveTo(ctrlX - 2, ctrlY - 3, gunX + 14, gunY + 34);
+      ctx.quadraticCurveTo(ctrlX - 2, ctrlY - 3, collarEndX - 1, collarEndY - 2);
       ctx.stroke();
 
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
@@ -269,21 +277,26 @@ export class CarWashMiniGame {
       ctx.setLineDash([6, 8]);
       ctx.beginPath();
       ctx.moveTo(startX - 2, startY - 3);
-      ctx.quadraticCurveTo(ctrlX - 2, ctrlY - 4, gunX + 14, gunY + 33);
+      ctx.quadraticCurveTo(ctrlX - 2, ctrlY - 4, collarEndX - 1, collarEndY - 3);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Yellow rubber kink-guard collar where hose connects into spray gun handle
+      // Yellow rubber kink-guard collar + brass swivel fitting welded straight into pistol grip!
       ctx.strokeStyle = '#eab308';
-      ctx.lineWidth = 12;
+      ctx.lineWidth = 13;
       ctx.beginPath();
-      ctx.moveTo(gunX + 18, gunY + 42);
-      ctx.lineTo(gunX + 10, gunY + 22);
+      ctx.moveTo(collarEndX, collarEndY);
+      ctx.lineTo(gripEndX, gripEndY);
+      ctx.stroke();
+      ctx.strokeStyle = '#d4a017';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(gripEndX, gripEndY);
+      ctx.lineTo(...toScreen(81, 32));
       ctx.stroke();
 
       // 3c. Ergonomic Industrial High-Pressure Spray Gun + Stainless Steel Lance + Brass Nozzle!
       ctx.translate(this.pointerX, this.pointerY);
-      const aimAngle = -0.68;
       ctx.rotate(aimAngle);
 
       // High-Pressure Wide Flat Fan-Jet Water Spray Cone shooting straight out of brass nozzle!
