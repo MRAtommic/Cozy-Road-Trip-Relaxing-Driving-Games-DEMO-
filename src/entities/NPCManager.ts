@@ -7,6 +7,7 @@ interface NPCCar {
   wheels: THREE.Mesh[];
   headlights: THREE.MeshStandardMaterial;
   taillights: THREE.MeshStandardMaterial;
+  turnSignalMat: THREE.MeshStandardMaterial;
   z: number;
   x: number;
   y: number;
@@ -34,18 +35,20 @@ export interface NPCPedestrian {
   currentPos: THREE.Vector3;
 }
 
-type NPCCarKind = 'taxi' | 'songthaew' | 'pickup' | 'suv';
+type NPCCarKind = 'taxi' | 'songthaew' | 'pickup' | 'suv' | 'truck10';
 
 function buildThaiNPCCar(bodyColor: number, kind: NPCCarKind): {
   mesh: THREE.Group;
   wheels: THREE.Mesh[];
   headlights: THREE.MeshStandardMaterial;
   taillights: THREE.MeshStandardMaterial;
+  turnSignalMat: THREE.MeshStandardMaterial;
 } {
   const g = new THREE.Group();
   const isTaxi = kind === 'taxi';
   const isSongthaew = kind === 'songthaew';
   const isPickup = kind === 'pickup';
+  const isTruck10 = kind === 'truck10';
 
   const bodyMat = new THREE.MeshStandardMaterial({
     color: isTaxi ? 0x228b3b : isSongthaew ? 0x8f1d1d : bodyColor,
@@ -76,6 +79,60 @@ function buildThaiNPCCar(bodyColor: number, kind: NPCCarKind): {
     emissive: 0xd91a1a,
     emissiveIntensity: 0.45,
   });
+  const turnSignalMat = new THREE.MeshStandardMaterial({
+    color: 0xd97706,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.1,
+  });
+
+  if (isTruck10) {
+    // Iconic Thai 10-Wheel Cargo Truck (รถบรรทุกสิบล้อ — slow cruiser on Highway 104 fun to overtake!)
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.26, 1.95, 2.1), bodyMat);
+    cab.position.set(0, 1.62, 2.55);
+    cab.castShadow = true;
+    const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.72, 0.14), glassMat);
+    cabGlass.position.set(0, 1.96, 3.58);
+    const chromeBumper = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.36, 0.24), chromeMat);
+    chromeBumper.position.set(0, 0.56, 3.58);
+    // Tall tarp-covered cargo bed behind cab
+    const tarpMat = new THREE.MeshStandardMaterial({ color: 0x2f5e42, roughness: 0.88 });
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(2.34, 2.25, 5.25), tarpMat);
+    bed.position.set(0, 2.02, -1.35);
+    bed.castShadow = true;
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.35, 7.6), trimMat);
+    chassis.position.set(0, 0.72, -0.3);
+    // Dual front headlights + rear taillights + blinking amber signals
+    for (const sx of [-0.82, 0.82]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.08), headlights);
+      hl.position.set(sx, 0.96, 3.62);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.08), taillights);
+      tl.position.set(sx, 0.92, -3.98);
+      const bl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.09), turnSignalMat);
+      bl.position.set(sx * 1.15, 0.92, -3.99);
+      g.add(hl, tl, bl);
+    }
+    const wheels: THREE.Mesh[] = [];
+    const wGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.34, 16);
+    wGeo.rotateZ(Math.PI / 2);
+    const rGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.36, 12);
+    rGeo.rotateZ(Math.PI / 2);
+    for (const [wx, wz] of [
+      [-1.08, 2.55],
+      [1.08, 2.55],
+      [-1.08, -1.25],
+      [1.08, -1.25],
+      [-1.08, -2.55],
+      [1.08, -2.55],
+    ]) {
+      const w = new THREE.Mesh(wGeo, tireMat);
+      w.position.set(wx, 0.48, wz);
+      w.add(new THREE.Mesh(rGeo, rimMat));
+      g.add(w);
+      wheels.push(w);
+    }
+    g.add(cab, cabGlass, chromeBumper, bed, chassis);
+    return { mesh: g, wheels, headlights, taillights, turnSignalMat };
+  }
 
   // 1. Sculpted Lower Chassis Body + Tapered Hood (+Z forward)
   const lower = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.56, 4.45), bodyMat);
@@ -191,7 +248,7 @@ function buildThaiNPCCar(bodyColor: number, kind: NPCCarKind): {
   rBump.position.z = -2.18;
   g.add(rBump);
 
-  // Headlights & Taillights
+  // Headlights, Taillights & Blinking Amber Turn Signals
   for (const sx of [-0.64, 0.64]) {
     const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.15, 0.08), headlights);
     hl.position.set(sx, 0.72, 2.22);
@@ -199,6 +256,9 @@ function buildThaiNPCCar(bodyColor: number, kind: NPCCarKind): {
     const tl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.15, 0.08), taillights);
     tl.position.set(sx, 0.72, -2.22);
     g.add(tl);
+    const bl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.09), turnSignalMat);
+    bl.position.set(sx * 1.25, 0.72, -2.23);
+    g.add(bl);
   }
 
   // 4 Wheels with metallic alloy hubs
@@ -217,7 +277,7 @@ function buildThaiNPCCar(bodyColor: number, kind: NPCCarKind): {
     wheels.push(w);
   }
 
-  return { mesh: g, wheels, headlights, taillights };
+  return { mesh: g, wheels, headlights, taillights, turnSignalMat };
 }
 
 function buildNPCPedestrianMesh(shirtColor: number, pantsColor: number, hatColor?: number) {
@@ -398,12 +458,15 @@ export class NPCManager {
       { z: 65, dir: 1, color: 0x228b3b, kind: 'taxi', speed: 12.8 },
       { z: 185, dir: -1, color: 0x8f1d1d, kind: 'songthaew', speed: 11.8 },
       { z: 340, dir: 1, color: 0xd9d5cc, kind: 'pickup', speed: 14.2 },
+      { z: 460, dir: 1, color: 0x1d4e89, kind: 'truck10', speed: 8.6 },
       { z: 540, dir: -1, color: 0x2c3238, kind: 'suv', speed: 13.5 },
       { z: 780, dir: 1, color: 0x8f1d1d, kind: 'songthaew', speed: 11.0 },
       { z: 1020, dir: -1, color: 0x385c75, kind: 'pickup', speed: 12.6 },
+      { z: 1180, dir: -1, color: 0xb45309, kind: 'truck10', speed: 8.4 },
       { z: 1320, dir: 1, color: 0x228b3b, kind: 'taxi', speed: 13.8 },
       { z: 1580, dir: -1, color: 0xe2dfd7, kind: 'suv', speed: 13.5 },
       { z: 1920, dir: 1, color: 0x9c4632, kind: 'pickup', speed: 13.5 },
+      { z: 2120, dir: 1, color: 0x155e75, kind: 'truck10', speed: 8.8 },
       { z: 2240, dir: -1, color: 0x8f1d1d, kind: 'songthaew', speed: 11.8 },
       { z: 2560, dir: 1, color: 0x454a54, kind: 'suv', speed: 14.0 },
       { z: 2880, dir: -1, color: 0x228b3b, kind: 'taxi', speed: 13.0 },
@@ -742,6 +805,8 @@ export class NPCManager {
       }
       car.headlights.emissiveIntensity = isNight ? 3.2 : 0.35;
       car.taillights.emissiveIntensity = targetSpeed === 0 ? 3.5 : isNight ? 1.4 : 0.35;
+      const blinkOn = targetSpeed === 0 && Math.floor(performance.now() * 0.005) % 2 === 0;
+      car.turnSignalMat.emissiveIntensity = blinkOn ? 4.2 : 0.1;
     }
 
     // 2. Animate ONLY Nearby Rigged Skeletal NPC Pedestrians (distance-cull > 140m -> huge CPU/GPU savings!)

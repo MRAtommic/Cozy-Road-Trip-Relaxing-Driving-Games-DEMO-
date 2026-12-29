@@ -374,6 +374,12 @@ function getLayeredHumanMaterials(): LayeredHumanMats {
   return cachedMats;
 }
 
+export function applyGirlfriendOutfitColors(cardiganHex: number, denimHex: number): void {
+  const m = getLayeredHumanMaterials();
+  m.cardiganMat.color.setHex(cardiganHex);
+  m.denimMat.color.setHex(denimHex);
+}
+
 export interface GirlfriendRig {
   root: THREE.Group;
   bodyPivot: THREE.Group;

@@ -21,7 +21,105 @@ export type ActiveModal =
   | 'carwash'
   | 'photostudio'
   | 'home_upgrade'
-  | 'home_cook';
+  | 'home_cook'
+  | 'life_hub';
+
+export type PetType = 'none' | 'dog' | 'cat';
+export type FestivalMode = 'normal' | 'songkran' | 'loykrathong' | 'nightmarket';
+export type OutfitId = 'casual' | 'camping' | 'beach' | 'taxi_pro' | 'winter';
+export type BusinessId = 'cafe_share' | 'gas_share' | 'market_stall';
+export type GardenUpgradeId = 'mookratha_sala' | 'koi_pond' | 'veggie_plot' | 'garden_lights';
+export type GarageFocusPart = 'overview' | 'steering' | 'screen' | 'cluster' | 'shifter' | 'mirror' | 'cup' | 'ornament';
+
+export type GardenUpgrades = Record<GardenUpgradeId, boolean>;
+export const DEFAULT_GARDEN_UPGRADES: GardenUpgrades = {
+  mookratha_sala: false,
+  koi_pond: false,
+  veggie_plot: false,
+  garden_lights: false,
+};
+
+export interface BusinessDef {
+  id: BusinessId;
+  name: string;
+  desc: string;
+  price: number;
+  dailyIncome: number;
+}
+
+export const BUSINESS_CATALOG: BusinessDef[] = [
+  { id: 'market_stall', name: 'แผงของอร่อยตลาดนัด กม.2', desc: 'รับส่วนแบ่งกำไรทุกเช้าตอนตื่นนอน', price: 3200, dailyIncome: 320 },
+  { id: 'cafe_share', name: 'หุ้นส่วน ดอยหมอก คาเฟ่', desc: 'กาแฟดริปยอดฮิตบนเขา ทำเงินประจำทุกวัน', price: 4500, dailyIncome: 460 },
+  { id: 'gas_share', name: 'หุ้นส่วน ปั๊มน้ำมันชุมชน #1', desc: 'รายได้มั่นคงตลอดทางหลวง 104', price: 6200, dailyIncome: 650 },
+];
+
+export interface GardenUpgradeDef {
+  id: GardenUpgradeId;
+  name: string;
+  desc: string;
+  price: number;
+}
+
+export const GARDEN_UPGRADE_CATALOG: GardenUpgradeDef[] = [
+  { id: 'veggie_plot', name: 'แปลงผักสวนครัวหลังบ้าน', desc: 'เดินมาเก็บผักสดฟรีทุกวันเอาไปทำกับข้าวในครัวได้', price: 650 },
+  { id: 'garden_lights', name: 'ไฟสนามโซลาร์เซลล์อัตโนมัติ', desc: 'ส่องแสงอุ่นรอบสวนหน้าบ้านยามค่ำคืน', price: 780 },
+  { id: 'koi_pond', name: 'บ่อปลาคาร์ปหินธรรมชาติ', desc: 'บ่อน้ำใสพร้อมปลาว่ายน้ำ เพิ่มบรรยากาศบ้านหรู +อารมณ์', price: 1450 },
+  { id: 'mookratha_sala', name: 'ศาลาหมูกระทะ & โต๊ะไม้หน้าบ้าน', desc: 'จุดนัดเพื่อนไอ้บาส-พี่เมย์และน้องมินนั่งปิ้งย่างที่บ้าน', price: 2100 },
+];
+
+export interface OutfitDef {
+  id: OutfitId;
+  name: string;
+  price: number;
+  playerJacket: number;
+  playerPants: number;
+  minCardigan: number;
+  minDenim: number;
+}
+
+export const OUTFIT_CATALOG: OutfitDef[] = [
+  { id: 'casual', name: 'ชุดลำลองชิลล์ (เดิม)', price: 0, playerJacket: 0xb54c2e, playerPants: 0x2c3642, minCardigan: 0xe8c4be, minDenim: 0x5c7fa3 },
+  { id: 'camping', name: 'ชุดแคมป์ปิ้งเดินป่า', price: 480, playerJacket: 0x3b593c, playerPants: 0x6b5b44, minCardigan: 0x6d8b6a, minDenim: 0x3d352e },
+  { id: 'beach', name: 'ชุดเที่ยวทะเลอ่าวใต้', price: 520, playerJacket: 0x2b8ea8, playerPants: 0xe6decb, minCardigan: 0xf4b6a4, minDenim: 0xe8e2d4 },
+  { id: 'taxi_pro', name: 'ชุดทำงานคนขับมือโปร', price: 580, playerJacket: 0x23476b, playerPants: 0x1e2228, minCardigan: 0xf4e4c1, minDenim: 0x2e3b4e },
+  { id: 'winter', name: 'ชุดกันหนาวดอยหิมะ', price: 720, playerJacket: 0x7c2d3a, playerPants: 0x242830, minCardigan: 0xdbe6f2, minDenim: 0x3a4252 },
+];
+
+export interface AchievementDef {
+  id: string;
+  title: string;
+  desc: string;
+  reward: number;
+}
+
+export const ACHIEVEMENT_CATALOG: AchievementDef[] = [
+  { id: 'first_job', title: 'มือใหม่สายขับ', desc: 'ทำงานขับรถส่งของ/แท็กซี่สำเร็จครั้งแรก', reward: 200 },
+  { id: 'five_star', title: 'นักขับ 5 ดาว', desc: 'ส่งผู้โดยสารแท็กซี่ด้วยคะแนน 4.8★ ขึ้นไป', reward: 450 },
+  { id: 'boss', title: 'เถ้าแก่น้อย ทล.104', desc: 'ลงทุนซื้อธุรกิจรับรายได้ Passive แห่งแรก', reward: 500 },
+  { id: 'home_owner', title: 'เจ้าของบ้านในฝัน', desc: 'อัปเกรดของในบ้าน 2 ชั้นครบ 3 รายการขึ้นไป', reward: 400 },
+  { id: 'iron_chef', title: 'เชฟกระทะเหล็ก', desc: 'ทำอาหารที่บ้านหรือย่าง BBQ สุกสมบูรณ์', reward: 250 },
+  { id: 'pet_lover', title: 'คนรักสัตว์ตัวจริง', desc: 'รับเลี้ยงน้องหมาหรือแมวส้มเข้าบ้าน', reward: 250 },
+  { id: 'soulmate', title: 'คู่แท้ทางหลวง 104', desc: 'พาแฟนออกเดตสำเร็จ หรือความสัมพันธ์ครบ 90', reward: 600 },
+  { id: 'legend_104', title: 'ตำนานทางหลวง 104', desc: 'เช็กอินแลนด์มาร์คครบ 4 แห่งขึ้นไป', reward: 800 },
+];
+
+export interface TowMissionState {
+  active: boolean;
+  carLabel: string;
+  brokenX: number;
+  brokenZ: number;
+  hooked: boolean;
+  dropX: number;
+  dropZ: number;
+  reward: number;
+}
+
+export const FESTIVAL_INFO: Record<FestivalMode, { name: string; bonus: string }> = {
+  normal: { name: 'วันปกติ', bonus: 'บรรยากาศสบายๆ ริมทางหลวง 104' },
+  songkran: { name: 'วันสงกรานต์', bonus: 'ค่าจ้างขับรถ +25% · ถนนเปียกชุ่มเย็นสบาย!' },
+  loykrathong: { name: 'วันลอยกระทง', bonus: 'โคมลอยทองเต็มฟ้า · โบนัสเดต & ความรัก x2!' },
+  nightmarket: { name: 'ตลาดนัดกลางคืน', bonus: 'ส่วนลดอาหารตลาด & มินิมาร์ท -25%!' },
+};
 
 export type HomeUpgradeId =
   | 'kitchenPro'
@@ -915,6 +1013,18 @@ function loadSavedProgress(): Partial<GameState> {
       hasEasyPass: !!parsed.hasEasyPass,
       ownedProperties: Array.isArray(parsed.ownedProperties) ? parsed.ownedProperties : [],
       homeUpgrades: { ...DEFAULT_HOME_UPGRADES, ...(parsed.homeUpgrades ?? {}) },
+      gardenUpgrades: { ...DEFAULT_GARDEN_UPGRADES, ...(parsed.gardenUpgrades ?? {}) },
+      ownedBusinesses: Array.isArray(parsed.ownedBusinesses) ? parsed.ownedBusinesses : [],
+      petType: parsed.petType ?? 'none',
+      petFollowCar: parsed.petFollowCar !== false,
+      petHappiness: typeof parsed.petHappiness === 'number' ? parsed.petHappiness : 85,
+      playerOutfit: parsed.playerOutfit ?? 'casual',
+      minOutfit: parsed.minOutfit ?? 'casual',
+      ownedOutfits: Array.isArray(parsed.ownedOutfits) ? parsed.ownedOutfits : ['casual'],
+      achievements: Array.isArray(parsed.achievements) ? parsed.achievements : [],
+      dateImpression: typeof parsed.dateImpression === 'number' ? parsed.dateImpression : 0,
+      hasWeddingRing: !!parsed.hasWeddingRing,
+      veggiesCount: typeof parsed.veggiesCount === 'number' ? parsed.veggiesCount : 0,
       relationships:
         parsed.relationships && typeof parsed.relationships === 'object'
           ? { min: 60, bas: 55, may: 50, ...parsed.relationships }
@@ -956,6 +1066,23 @@ export interface GameState {
   mood: number;
   dayCount: number;
   homeUpgrades: HomeUpgrades;
+  gardenUpgrades: GardenUpgrades;
+  ownedBusinesses: BusinessId[];
+  petType: PetType;
+  petFollowCar: boolean;
+  petHappiness: number;
+  playerOutfit: OutfitId;
+  minOutfit: OutfitId;
+  ownedOutfits: OutfitId[];
+  achievements: string[];
+  dateImpression: number;
+  hasWeddingRing: boolean;
+  veggiesCount: number;
+  windowOpen: boolean;
+  festivalMode: FestivalMode;
+  taxiRating: number;
+  towMission: TowMissionState | null;
+  garageFocusPart: GarageFocusPart;
   relationships: Record<string, number>;
   lifeActivity: LifeActivityOverlay | null;
 
@@ -1059,6 +1186,20 @@ export interface GameState {
   ) => boolean;
   buyOrSelectOrnament: (id: DashboardOrnament) => boolean;
   setGarageViewMode: (m: 'exterior' | 'interior') => void;
+  setGarageFocusPart: (p: GarageFocusPart) => void;
+  adoptPet: (type: PetType) => void;
+  interactPet: (act: 'feed' | 'play' | 'toggle_car') => void;
+  buyBusiness: (id: BusinessId) => boolean;
+  buyGardenUpgrade: (id: GardenUpgradeId) => boolean;
+  harvestGardenVeggies: () => void;
+  buyOrEquipOutfit: (who: 'player' | 'min', id: OutfitId) => boolean;
+  setFestivalMode: (f: FestivalMode) => void;
+  toggleCarWindow: () => void;
+  startTowMission: () => void;
+  updateTowMission: (x: number, z: number) => void;
+  adjustTaxiRating: (delta: number, reason?: string) => void;
+  goOnDateWithMin: (spot: 'cafe' | 'sunset' | 'steak') => void;
+  unlockAchievement: (id: string) => void;
   removeAllParts: () => void;
   completeMission: (missionId: string) => boolean;
   grantBonus: (amount: number, title: string, sub?: string) => void;
@@ -1184,6 +1325,18 @@ function persistProgress(s: GameState): void {
         hasEasyPass: s.hasEasyPass,
         ownedProperties: s.ownedProperties,
         homeUpgrades: s.homeUpgrades,
+        gardenUpgrades: s.gardenUpgrades,
+        ownedBusinesses: s.ownedBusinesses,
+        petType: s.petType,
+        petFollowCar: s.petFollowCar,
+        petHappiness: s.petHappiness,
+        playerOutfit: s.playerOutfit,
+        minOutfit: s.minOutfit,
+        ownedOutfits: s.ownedOutfits,
+        achievements: s.achievements,
+        dateImpression: s.dateImpression,
+        hasWeddingRing: s.hasWeddingRing,
+        veggiesCount: s.veggiesCount,
         relationships: s.relationships,
         dayCount: s.dayCount,
         hygiene: Math.round(s.hygiene),
@@ -1227,6 +1380,23 @@ export const gameStore = createStore<GameState>((set, get) => ({
   mood: saved.mood ?? 88,
   dayCount: saved.dayCount ?? 1,
   homeUpgrades: saved.homeUpgrades ?? { ...DEFAULT_HOME_UPGRADES },
+  gardenUpgrades: saved.gardenUpgrades ?? { ...DEFAULT_GARDEN_UPGRADES },
+  ownedBusinesses: saved.ownedBusinesses ?? [],
+  petType: saved.petType ?? 'none',
+  petFollowCar: saved.petFollowCar !== false,
+  petHappiness: saved.petHappiness ?? 85,
+  playerOutfit: saved.playerOutfit ?? 'casual',
+  minOutfit: saved.minOutfit ?? 'casual',
+  ownedOutfits: saved.ownedOutfits ?? ['casual'],
+  achievements: saved.achievements ?? [],
+  dateImpression: saved.dateImpression ?? 0,
+  hasWeddingRing: saved.hasWeddingRing ?? false,
+  veggiesCount: saved.veggiesCount ?? 0,
+  windowOpen: false,
+  festivalMode: 'normal',
+  taxiRating: 5.0,
+  towMission: null,
+  garageFocusPart: 'overview',
   relationships: saved.relationships ?? { min: 60, bas: 55, may: 50 },
   lifeActivity: null,
 
@@ -1636,6 +1806,234 @@ export const gameStore = createStore<GameState>((set, get) => ({
     return true;
   },
   setGarageViewMode: (garageViewMode) => set({ garageViewMode }),
+  setGarageFocusPart: (garageFocusPart) => set({ garageFocusPart }),
+  unlockAchievement: (id) => {
+    const s = get();
+    if (s.achievements.includes(id)) return;
+    const def = ACHIEVEMENT_CATALOG.find((a) => a.id === id);
+    if (!def) return;
+    set({
+      achievements: [...s.achievements, id],
+      money: s.money + def.reward,
+    });
+    persistProgress(get());
+    get().showBanner('ปลดล็อกฉายาใหม่!', def.title, `${def.desc} · รับ +฿${def.reward}`);
+  },
+  adoptPet: (type) => {
+    const s = get();
+    set({ petType: type, petFollowCar: true, petHappiness: 95 });
+    persistProgress(get());
+    if (type === 'none') {
+      s.showToast('พาสัตว์เลี้ยงไปพักผ่อนแล้ว');
+    } else {
+      get().unlockAchievement('pet_lover');
+      s.showToast(
+        type === 'dog' ? 'รับเลี้ยงน้องหมาโกลเด้นแล้ว!' : 'รับเลี้ยงน้องแมวส้มไทยแล้ว!',
+        'น้องจะเดินตามคุณและขึ้นนั่งเบาะหลังรถไปด้วยกัน!'
+      );
+    }
+  },
+  interactPet: (act) => {
+    const s = get();
+    if (s.petType === 'none') return;
+    const petName = s.petType === 'dog' ? 'น้องหมาโกลเด้น' : 'น้องแมวส้ม';
+    if (act === 'toggle_car') {
+      const next = !s.petFollowCar;
+      set({ petFollowCar: next });
+      persistProgress(get());
+      s.showToast(next ? `${petName} พร้อมขึ้นรถไปด้วยกัน!` : `ให้ ${petName} เฝ้าบ้าน 2 ชั้นรอคุณ`);
+      return;
+    }
+    if (act === 'feed') {
+      const cost = 35;
+      if (s.money < cost) {
+        s.showToast('เงินไม่พอซื้ออาหารสัตว์', `ต้องการ ฿${cost}`);
+        return;
+      }
+      set({ money: s.money - cost, petHappiness: Math.min(100, s.petHappiness + 28), mood: Math.min(100, s.mood + 14) });
+      persistProgress(get());
+      s.showToast(`ให้อาหาร ${petName} แล้ว (฿${cost})`, 'น้องกระดิกหางดีใจสุดๆ · อารมณ์ดี +14%');
+      return;
+    }
+    set({ petHappiness: Math.min(100, s.petHappiness + 18), mood: Math.min(100, s.mood + 18) });
+    persistProgress(get());
+    s.showToast(`ลูบหัวเล่นกับ ${petName}`, 'ความสุขของน้อง +18% · อารมณ์ดี +18%');
+  },
+  buyBusiness: (id) => {
+    const s = get();
+    const def = BUSINESS_CATALOG.find((b) => b.id === id);
+    if (!def || s.ownedBusinesses.includes(id)) return false;
+    if (s.money < def.price) {
+      s.showToast('เงินไม่พอลงทุนธุรกิจ', `ต้องการ ฿${def.price.toLocaleString()}`);
+      return false;
+    }
+    set({ money: s.money - def.price, ownedBusinesses: [...s.ownedBusinesses, id], mood: Math.min(100, s.mood + 20) });
+    get().unlockAchievement('boss');
+    get().addXp(160);
+    persistProgress(get());
+    get().showBanner('ร่วมลงทุนธุรกิจสำเร็จ!', def.name, `รับรายได้ Passive +฿${def.dailyIncome}/เช้า ทุกวันที่ตื่นนอน!`);
+    return true;
+  },
+  buyGardenUpgrade: (id) => {
+    const s = get();
+    const def = GARDEN_UPGRADE_CATALOG.find((g) => g.id === id);
+    if (!def || s.gardenUpgrades[id]) return false;
+    if (s.money < def.price) {
+      s.showToast('เงินไม่พอแต่งสวนหน้าบ้าน', `ต้องการ ฿${def.price.toLocaleString()}`);
+      return false;
+    }
+    set({
+      money: s.money - def.price,
+      gardenUpgrades: { ...s.gardenUpgrades, [id]: true },
+      mood: Math.min(100, s.mood + 20),
+    });
+    get().addXp(90);
+    persistProgress(get());
+    get().showBanner('อัปเกรดสวนหน้าบ้านสำเร็จ!', def.name, def.desc);
+    return true;
+  },
+  harvestGardenVeggies: () => {
+    const s = get();
+    if (!s.gardenUpgrades.veggie_plot) {
+      s.showToast('ยังไม่มีแปลงผักสวนครัว', 'ซื้อได้ที่เมนู ชีวิต & ธุรกิจ → ลงทุน & แต่งสวน');
+      return;
+    }
+    const nextInv = s.inventory.map((e) => ({ ...e }));
+    const ex = nextInv.find((e) => e.itemId === 'krapao_box');
+    if (ex) ex.qty += 1;
+    else nextInv.push({ itemId: 'krapao_box', qty: 1 });
+    set({ veggiesCount: s.veggiesCount + 2, inventory: nextInv, mood: Math.min(100, s.mood + 12) });
+    persistProgress(get());
+    s.showToast('เก็บผักสวนครัวสดจากหลังบ้านแล้ว!', 'ได้ข้าวกล่องผักสดเข้ากระเป๋า +1 กล่อง · อารมณ์ +12%');
+  },
+  buyOrEquipOutfit: (who, id) => {
+    const s = get();
+    const def = OUTFIT_CATALOG.find((o) => o.id === id);
+    if (!def) return false;
+    const owned = def.price <= 0 || s.settings.sandboxFreeVehicles || s.ownedOutfits.includes(id);
+    if (!owned) {
+      if (s.money < def.price) {
+        s.showToast('เงินไม่พอซื้อเสื้อผ้า', `ต้องการ ฿${def.price}`);
+        return false;
+      }
+      set({
+        money: s.money - def.price,
+        ownedOutfits: [...s.ownedOutfits, id],
+        ...(who === 'player' ? { playerOutfit: id } : { minOutfit: id }),
+      });
+      persistProgress(get());
+      s.showToast(`ซื้อ "${def.name}" แล้ว!`, `สวมใส่ให้${who === 'player' ? 'ตัวเรา' : 'น้องมิน'}เรียบร้อย`);
+      return true;
+    }
+    set(who === 'player' ? { playerOutfit: id } : { minOutfit: id });
+    persistProgress(get());
+    s.showToast(`เปลี่ยนชุด${who === 'player' ? 'ตัวเรา' : 'น้องมิน'}เป็น "${def.name}"`);
+    return true;
+  },
+  setFestivalMode: (festivalMode) => {
+    set({ festivalMode });
+    const info = FESTIVAL_INFO[festivalMode];
+    get().showToast(`เทศกาล: ${info.name}`, info.bonus);
+  },
+  toggleCarWindow: () => {
+    set((s) => ({ windowOpen: !s.windowOpen }));
+    const open = get().windowOpen;
+    get().showToast(open ? 'เลื่อนกระจกรถลงรับลมแล้ว [V]' : 'ปิดกระจกรถเรียบร้อย', open ? 'ได้ยินเสียงทะเล/ฝน/ธรรมชาติรอบข้างชัดขึ้น!' : '');
+  },
+  startTowMission: () => {
+    const s = get();
+    if (s.towMission?.active) {
+      s.showToast('กำลังทำภารกิจลากรถเสียอยู่', `ลาก ${s.towMission.carLabel} กลับไปที่อู่ซ่อม/ปั๊ม`);
+      return;
+    }
+    const spots = [
+      { label: 'รถเก๋งเสีย กม.1.2 (เชิงเขา)', x: -8, z: 690, dx: -14, dz: 420, reward: 1450 },
+      { label: 'รถตู้เสีย กม.1.6 (ใกล้ชายหาด)', x: 18, z: 1480, dx: 2, dz: 2720, reward: 1750 },
+    ];
+    const pick = s.playerZ < 1100 ? spots[0] : spots[1];
+    set({
+      towMission: {
+        active: true,
+        carLabel: pick.label,
+        brokenX: pick.x,
+        brokenZ: pick.z,
+        hooked: false,
+        dropX: pick.dx,
+        dropZ: pick.dz,
+        reward: pick.reward,
+      },
+      activeModal: 'none',
+      navPin: { label: `ลากรถ: ${pick.label}`, x: pick.x, z: pick.z },
+    });
+    s.showBanner('รับงานรถยกฉุกเฉิน!', pick.label, `ขับไปเกี่ยวรถเสียแล้วลากกลับปั๊ม/อู่ · รางวัล +฿${pick.reward.toLocaleString()}`);
+  },
+  updateTowMission: (x, z) => {
+    const s = get();
+    const tm = s.towMission;
+    if (!tm || !tm.active) return;
+    if (!tm.hooked) {
+      if (Math.hypot(x - tm.brokenX, z - tm.brokenZ) < 16) {
+        set({
+          towMission: { ...tm, hooked: true },
+          navPin: { label: 'ส่งรถเสียที่ปั๊ม/อู่ซ่อม', x: tm.dropX, z: tm.dropZ },
+        });
+        s.showToast('เกี่ยวสลิงลากรถเสียแล้ว!', 'ค่อยๆ ขับลากกลับไปส่งที่ปั๊มน้ำมันตามหมุดนำทาง!');
+      }
+    } else if (Math.hypot(x - tm.dropX, z - tm.dropZ) < 26) {
+      const bonus = s.festivalMode === 'songkran' ? 1.25 : 1.0;
+      const pay = Math.round(tm.reward * bonus);
+      set({ money: s.money + pay, towMission: null, navPin: null });
+      get().addXp(180);
+      get().unlockAchievement('first_job');
+      persistProgress(get());
+      get().showBanner('ลากรถเสียถึงอู่สำเร็จ!', `+฿${pay.toLocaleString()}`, `ขอบคุณบริการรถยก ทล.104 (+180 XP)`);
+    }
+  },
+  adjustTaxiRating: (delta, reason) => {
+    const s = get();
+    if (!s.deliveryJob?.id.startsWith('taxi_')) return;
+    const next = Math.max(1.0, Math.min(5.0, Number((s.taxiRating + delta).toFixed(1))));
+    if (next !== s.taxiRating) {
+      set({ taxiRating: next });
+      if (reason && delta < 0) {
+        s.showToast(`ผู้โดยสารบ่น: ${reason}`, `คะแนนแท็กซี่ลดเหลือ ${next.toFixed(1)}★`);
+      }
+    }
+  },
+  goOnDateWithMin: (spot) => {
+    const s = get();
+    const spots = {
+      cafe: { name: 'จิบกาแฟดริป ดอยหมอก คาเฟ่', cost: 120, imp: 28, rel: 14, mood: 28, line: 'กาแฟกับวิวหมอกกับเธอ โรแมนติกที่สุดเลย!' },
+      sunset: { name: 'ชมพระอาทิตย์ตก แหลมชมตะวัน', cost: 80, imp: 34, rel: 16, mood: 34, line: 'อยากหยุดเวลาตรงพระอาทิตย์ตกนี้ไว้กับเธอตลอดไปเลย' },
+      steak: { name: 'ดินเนอร์สเต๊กสุดพิเศษที่บ้าน 2 ชั้น', cost: 190, imp: 38, rel: 18, mood: 38, line: 'กับข้าวฝีมือเธออร่อยกว่าร้านดังอีกนะ รักเธอมากเลย!' },
+    };
+    const info = spots[spot];
+    if (s.money < info.cost) {
+      s.showToast('เงินไม่พอพาแฟนไปเดต', `ต้องการ ฿${info.cost}`);
+      return;
+    }
+    const festMult = s.festivalMode === 'loykrathong' ? 2 : 1;
+    const nextImp = Math.min(100, s.dateImpression + info.imp * festMult);
+    const nextRel = Math.min(100, (s.relationships.min ?? 60) + info.rel * festMult);
+    const unlockRing = nextImp >= 100 && !s.hasWeddingRing;
+    set({
+      money: s.money - info.cost,
+      dateImpression: nextImp,
+      hasWeddingRing: s.hasWeddingRing || unlockRing,
+      mood: Math.min(100, s.mood + info.mood),
+      energy: Math.min(100, s.energy + 20),
+      relationships: { ...s.relationships, min: nextRel },
+      activeModal: 'none',
+      timeHours: spot === 'sunset' ? 17.8 : s.timeHours,
+    });
+    get().unlockAchievement('soulmate');
+    persistProgress(get());
+    if (unlockRing) {
+      get().showBanner('แหวนคู่ปลดล็อก! คู่แท้ ทล.104', 'ความประทับใจ 100%!', 'น้องมินยิ้มน้ำตาคลอ: "ขอบคุณที่ดูแลกันมาตลอดนะ!"');
+    } else {
+      s.showToast(`ออกเดต: ${info.name}`, `น้องมิน: "${info.line}" · ความประทับใจ ${nextImp}%`);
+    }
+  },
   removeAllParts: () => {
     set((s) => ({
       custom: {
@@ -1890,6 +2288,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
     const pick: ActiveDeliveryJob = { ...base, integrity: 100, timeLeftSec: timeSec };
     set({
       deliveryJob: pick,
+      taxiRating: kind === 'taxi' ? 5.0 : s.taxiRating,
       activeModal: 'none',
       navPin: { label: `งาน: ${pick.destLabel}`, x: pick.destX, z: pick.destZ },
     });
@@ -1912,6 +2311,8 @@ export const gameStore = createStore<GameState>((set, get) => ({
       homeUpgrades: { ...s.homeUpgrades, [id]: true },
       mood: Math.min(100, s.mood + 22),
     });
+    const upCount = Object.values(get().homeUpgrades).filter(Boolean).length;
+    if (upCount >= 3) get().unlockAchievement('home_owner');
     get().addXp(120);
     persistProgress(get());
     get().showBanner('อัปเกรดบ้านสำเร็จ!', def.name, `${def.floor} · ${def.buff}`);
@@ -1950,6 +2351,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
       activeModal: 'none',
     });
     get().addXp(25);
+    get().unlockAchievement('iron_chef');
     persistProgress(get());
     s.showToast(
       `ทำ "${rec.name}" กินอิ่มอร่อยที่บ้าน!`,
@@ -2032,6 +2434,21 @@ export const gameStore = createStore<GameState>((set, get) => ({
     const relGain = withPartner ? (hasDouble ? 16 : 10) : 0;
     const morningBonus = hasDouble ? 150 : 0;
     const nextDay = s.dayCount + 1;
+    // Passive Business Income minus small Daily Utility Bill!
+    const passiveGain = s.ownedBusinesses.reduce((sum, bid) => {
+      const b = BUSINESS_CATALOG.find((x) => x.id === bid);
+      return sum + (b ? b.dailyIncome : 0);
+    }, 0);
+    const utilityBill = 120;
+    const netDaily = morningBonus + passiveGain - utilityBill;
+    const autoFest: FestivalMode =
+      nextDay % 7 === 0
+        ? 'songkran'
+        : nextDay % 7 === 3
+          ? 'loykrathong'
+          : nextDay % 7 === 5 || nextDay % 7 === 6
+            ? 'nightmarket'
+            : 'normal';
     const nextRel = { ...s.relationships };
     if (withPartner) {
       nextRel.min = Math.min(100, (nextRel.min ?? 60) + relGain);
@@ -2041,7 +2458,8 @@ export const gameStore = createStore<GameState>((set, get) => ({
       timeHours: 6.5,
       energy: 100,
       mood: Math.min(100, s.mood + mGain),
-      money: s.money + morningBonus,
+      money: Math.max(0, s.money + netDaily),
+      festivalMode: autoFest,
       relationships: nextRel,
       activeModal: 'none',
       lifeActivity: {
@@ -2053,19 +2471,18 @@ export const gameStore = createStore<GameState>((set, get) => ({
           : hasDouble
             ? 'หลับสบายเต็มตื่นบนเตียงคู่คิงไซส์...'
             : 'เข้านอนพักผ่อนบนชั้น 2...',
-        sub: `เข้าสู่วันที่ ${nextDay} · 06:30 น. · พลังงาน 100%${withPartner ? ` · น้องมิน +${relGain} ♥` : ''}`,
+        sub: `วันที่ ${nextDay} (${FESTIVAL_INFO[autoFest].name}) · กำไรธุรกิจ +฿${passiveGain} · ค่าน้ำไฟ -฿${utilityBill}`,
         withPartner,
       },
     });
+    if ((nextRel.min ?? 0) >= 90) get().unlockAchievement('soulmate');
     persistProgress(get());
     window.setTimeout(() => {
       if (get().lifeActivity?.kind === 'sleep') {
         set({ lifeActivity: null });
         get().showToast(
-          `อรุณสวัสดิ์ วันที่ ${nextDay}! (06:30 น.)`,
-          withPartner
-            ? `ตื่นเช้าสดชื่นพร้อมน้องมิน${morningBonus > 0 ? ` · โบนัสเตียงคู่ +฿${morningBonus}` : ''}`
-            : `ตื่นนอนสดชื่น 100% พร้อมขับรถออกไปทำงาน`
+          `อรุณสวัสดิ์ วันที่ ${nextDay}! (${FESTIVAL_INFO[autoFest].name})`,
+          `รายได้ธุรกิจ +฿${passiveGain} · ค่าน้ำไฟ -฿${utilityBill}${morningBonus > 0 ? ` · โบนัสเตียงคู่ +฿${morningBonus}` : ''}`
         );
       }
     }, 3000);
@@ -2200,22 +2617,28 @@ export const gameStore = createStore<GameState>((set, get) => ({
     const d = Math.hypot(x - s.deliveryJob.destX, z - s.deliveryJob.destZ);
     if (d < 24) {
       const j = s.deliveryJob;
+      const isTaxi = j.id.startsWith('taxi_');
       const isRankS = j.integrity >= 90 && j.timeLeftSec > 10;
       const isRankA = j.integrity >= 65 && j.timeLeftSec > 0;
       const rank = isRankS ? 'RANK S' : isRankA ? 'RANK A' : 'RANK B';
       const mult = isRankS ? 1.4 : isRankA ? 1.15 : 1.0;
-      const totalPay = Math.round(j.reward * mult);
+      const festMult = s.festivalMode === 'songkran' ? 1.25 : 1.0;
+      const tipBonus = isTaxi ? Math.round((s.taxiRating >= 4.7 ? 0.35 : s.taxiRating >= 4.0 ? 0.15 : 0) * j.reward) : 0;
+      const totalPay = Math.round(j.reward * mult * festMult) + tipBonus;
       set({
         money: s.money + totalPay,
         deliveryJob: null,
         navPin: null,
+        taxiRating: 5.0,
       });
+      get().unlockAchievement('first_job');
+      if (isTaxi && s.taxiRating >= 4.8) get().unlockAchievement('five_star');
       get().addXp(isRankS ? 160 : isRankA ? 110 : 75);
       persistProgress(get());
       get().showBanner(
-        `${rank} · ส่งงานสำเร็จ!`,
-        `+฿${totalPay.toLocaleString()}`,
-        `${j.parcelName} · สภาพสินค้า ${j.integrity}%`
+        isTaxi ? `แท็กซี่ ${s.taxiRating.toFixed(1)}★ · ถึงที่หมาย!` : `${rank} · ส่งงานสำเร็จ!`,
+        `+฿${totalPay.toLocaleString()}${tipBonus > 0 ? ` (รวมทิป +฿${tipBonus})` : ''}`,
+        `${j.parcelName} · สภาพ ${j.integrity}%${s.festivalMode === 'songkran' ? ' · โบนัสสงกรานต์ +25%' : ''}`
       );
       return true;
     }
@@ -2433,6 +2856,9 @@ export const gameStore = createStore<GameState>((set, get) => ({
         total += def.price * qty;
         totalUnits += qty;
       }
+    }
+    if (s.festivalMode === 'nightmarket') {
+      total = Math.round(total * 0.75);
     }
     if (totalUnits === 0) return false;
     if (total > s.money) {

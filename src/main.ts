@@ -5,7 +5,7 @@ import { WorldEnvironment } from './core/Environment';
 import { InputManager } from './core/InputManager';
 import { AudioEngine } from './core/AudioEngine';
 import { assetUrl } from './core/assets';
-import { gameStore, VEHICLE_CATALOG, VehicleId } from './state/gameStore';
+import { gameStore, OUTFIT_CATALOG, VEHICLE_CATALOG, VehicleId } from './state/gameStore';
 import { createPBRMaterials, setTextureQuality } from './world/Textures';
 import { buildStarterHome } from './world/StarterHome';
 import { buildCityZone } from './world/CityZone';
@@ -26,8 +26,9 @@ import { GrandWorld2, GrandWorld2Callbacks } from './world/GrandWorld2';
 import { NPCManager } from './entities/NPCManager';
 import { VehicleController } from './entities/VehicleController';
 import { PlayerController } from './entities/PlayerController';
-import { GirlfriendCompanion } from './entities/GirlfriendCompanion';
+import { applyGirlfriendOutfitColors, GirlfriendCompanion } from './entities/GirlfriendCompanion';
 import { CREW_BANTER_LINES, FriendCompanion } from './entities/FriendCompanions';
+import { PetCompanion } from './entities/PetCompanion';
 import { GameHUD } from './ui/HUD';
 import { TouchControls } from './ui/TouchControls';
 
@@ -85,6 +86,7 @@ setTextureQuality(initSettings.graphics);
 
 const starterHome = buildStarterHome(materials);
 starterHome.applyHomeUpgrades(gameStore.getState().homeUpgrades);
+starterHome.applyGardenUpgrades(gameStore.getState().gardenUpgrades);
 scene.add(starterHome.group);
 
 const cityZone = buildCityZone(materials);
@@ -98,6 +100,10 @@ scene.add(openWorld.group);
 // Wire Live 2-Story Home Upgrades & Sims-Style Home Activities (Shower, Sofa Movie, Floor-2 Bed w/ Nong Min!)
 window.addEventListener('roadtrip:home-upgraded', () => {
   starterHome.applyHomeUpgrades(gameStore.getState().homeUpgrades);
+  audio.playReward();
+});
+window.addEventListener('roadtrip:garden-upgraded', () => {
+  starterHome.applyGardenUpgrades(gameStore.getState().gardenUpgrades);
   audio.playReward();
 });
 window.addEventListener('roadtrip:home-shower', () => {
@@ -496,6 +502,15 @@ const ghostCallbacks: GhostCallbacks = {
     } else if (kind === 'windshield') {
       audio.playGhostSting();
       s.showToast('เฮ้ย!! มีคนคลานโผล่หัวขึ้นตรงกระจกหน้า!!', 'รีบกด [K] เปิดที่ปัดน้ำฝน หรือ [H] บีบแตรไล่!');
+    } else if (kind === 'tani') {
+      audio.playGhostWhisper();
+      s.showToast('ข้างทางตรงดงกล้วย... ผีตานีชุดเขียวกำลังจ้องมอง!', 'รีบขับผ่านหรือกด [H] บีบแตรขอทาง!');
+    } else if (kind === 'preta') {
+      audio.playGhostWhisper();
+      s.showToast('เฮ้ย!! ผีเปรตตัวสูงเสียดฟ้าอยู่ริมถนน!!', 'เงยหน้ามองยอดต้นไม้ข้างทาง · กด [H] บีบแตรไล่!');
+    } else if (kind === 'krasue') {
+      audio.playGhostSting();
+      s.showToast('แสงแดง-เขียวลอยข้ามถนน... ผีกระสือ!!', 'ระวังขับชนกระสือ · กด [H] บีบแตรไล่ได้เลย!');
     } else if (kind === 'road') {
       audio.playGhostWhisper();
       s.showToast('ข้างหน้ากลางถนนเปลี่ยว... ใครยืนชุดขาวอยู่?!', 'ระวังข้างหน้า! กด [H] บีบแตรไล่ได้เลย');
@@ -541,14 +556,26 @@ const girlfriend = new GirlfriendCompanion(scene);
 const friendBas = new FriendCompanion(scene, 'bas');
 const friendMay = new FriendCompanion(scene, 'may');
 const allFriends = [friendBas, friendMay];
+const petCompanion = new PetCompanion(scene);
+petCompanion.setPetType(gameStore.getState().petType);
 let friendBanterTimer = 38.0;
 const camp = new CampSystem(scene);
 
-// Subscribe to live 360° vehicle customization, 3D interior cockpit upgrades & Thai license plate changes
+// Subscribe to live 360° vehicle customization, 3D interior cockpit upgrades, outfits, pets & Thai license plate changes
 let lastCustomRef = gameStore.getState().custom;
 let lastInteriorRef = gameStore.getState().interiorCustom;
 let lastOrnRef = gameStore.getState().dashboardOrnament;
 let lastPlateRef = gameStore.getState().licensePlate;
+let lastPetRef = gameStore.getState().petType;
+let lastPlayerOutfitRef = gameStore.getState().playerOutfit;
+let lastMinOutfitRef = gameStore.getState().minOutfit;
+const applyInitialOutfits = () => {
+  const po = OUTFIT_CATALOG.find((o) => o.id === gameStore.getState().playerOutfit);
+  if (po) player.applyOutfit(po.playerJacket, po.playerPants);
+  const mo = OUTFIT_CATALOG.find((o) => o.id === gameStore.getState().minOutfit);
+  if (mo) applyGirlfriendOutfitColors(mo.minCardigan, mo.minDenim);
+};
+applyInitialOutfits();
 gameStore.subscribe((s) => {
   if (s.custom !== lastCustomRef) {
     lastCustomRef = s.custom;
@@ -562,6 +589,20 @@ gameStore.subscribe((s) => {
   if (s.licensePlate !== lastPlateRef) {
     lastPlateRef = s.licensePlate;
     vehicle.updateLicensePlate(s.licensePlate);
+  }
+  if (s.petType !== lastPetRef) {
+    lastPetRef = s.petType;
+    petCompanion.setPetType(s.petType);
+  }
+  if (s.playerOutfit !== lastPlayerOutfitRef) {
+    lastPlayerOutfitRef = s.playerOutfit;
+    const po = OUTFIT_CATALOG.find((o) => o.id === s.playerOutfit);
+    if (po) player.applyOutfit(po.playerJacket, po.playerPants);
+  }
+  if (s.minOutfit !== lastMinOutfitRef) {
+    lastMinOutfitRef = s.minOutfit;
+    const mo = OUTFIT_CATALOG.find((o) => o.id === s.minOutfit);
+    if (mo) applyGirlfriendOutfitColors(mo.minCardigan, mo.minDenim);
   }
 });
 
@@ -1114,10 +1155,14 @@ input.onKeyDown((code) => {
     return;
   }
 
-  if (code === 'KeyV' && s.controlMode === 'foot') {
-    s.toggleFootCameraMode();
-    const mode = gameStore.getState().footCameraMode;
-    s.showToast(mode === 'third' ? 'มุมมองบุคคลที่ 3 (Third-Person)' : 'มุมมองบุคคลที่ 1 (First-Person)');
+  if (code === 'KeyV') {
+    if (s.controlMode === 'foot') {
+      s.toggleFootCameraMode();
+      const mode = gameStore.getState().footCameraMode;
+      s.showToast(mode === 'third' ? 'มุมมองบุคคลที่ 3 (Third-Person)' : 'มุมมองบุคคลที่ 1 (First-Person)');
+    } else {
+      s.toggleCarWindow();
+    }
     return;
   }
 
@@ -1555,7 +1600,7 @@ function animate(): void {
     if (inGarage || inCarWash || inPhotoStudio) {
       const vp = vehicle.root.position;
       if (inGarage && state.garageViewMode === 'interior' && state.selectedVehicleId !== 'moto') {
-        vehicle.positionGarageInteriorCamera(camera);
+        vehicle.positionGarageInteriorCamera(camera, state.garageFocusPart);
       } else if (inCarWash) {
         const yaw = vehicle.root.rotation.y + 0.36; // clean open front-3/4 angle along bay axis!
         const r = 4.35;
@@ -1585,6 +1630,11 @@ function animate(): void {
     const focusPos = isDriving || inGarage ? vehicle.root.position : player.position;
     gameStore.getState().tickDeliveryTimer(dt);
     gameStore.getState().completeDeliveryIfAtDest(focusPos.x, focusPos.z);
+    gameStore.getState().updateTowMission(focusPos.x, focusPos.z);
+    if (gameStore.getState().visitedLandmarks.length >= 4 && !gameStore.getState().achievements.includes('legend_104')) {
+      gameStore.getState().unlockAchievement('legend_104');
+    }
+    petCompanion.update(dt, elapsed, isDriving, player.position, vehicle.root, gameStore.getState().petFollowCar);
     scenicStars.update(elapsed, focusPos, gameStore.getState().collectedStars, (starId, label) => {
       if (gameStore.getState().collectScenicStar(starId, label)) {
         audio.playStarCollect();
@@ -1616,10 +1666,11 @@ function animate(): void {
       }
     }
 
-    // Auto-drifting romantic golden Thai sky lanterns over Temple & Sunset Bay at Dusk/Night!
-    if (isNight && skyLanterns.length < 14) {
+    // Auto-drifting romantic golden Thai sky lanterns over Temple & Sunset Bay at Dusk/Night (extra festive during Loy Krathong!)
+    const maxLanterns = curStateNow.festivalMode === 'loykrathong' ? 28 : 14;
+    if ((isNight || curStateNow.festivalMode === 'loykrathong') && skyLanterns.length < maxLanterns) {
       autoLanternTimer += dt;
-      if (autoLanternTimer > 2.2) {
+      if (autoLanternTimer > (curStateNow.festivalMode === 'loykrathong' ? 0.9 : 2.2)) {
         autoLanternTimer = 0;
         const nearBay = focusPos.z > 2400;
         const lm = new THREE.Mesh(lanternGeo, lanternMat);
@@ -1965,9 +2016,10 @@ function animate(): void {
     audio.updateAmbience(
       dt,
       elapsed,
-      liveState.weather === 'rain' || liveState.weather === 'storm',
+      liveState.weather === 'rain' || liveState.weather === 'storm' || liveState.festivalMode === 'songkran',
       nearWaterSound,
-      isNight
+      isNight,
+      liveState.windowOpen
     );
     if (templeBellCooldown > 0) templeBellCooldown -= dt;
     if (Math.abs(focusPos.z - 555) < 42 && templeBellCooldown <= 0) {

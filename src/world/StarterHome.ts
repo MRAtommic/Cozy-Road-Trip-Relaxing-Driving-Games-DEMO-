@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PBRMaterialSet } from './Textures';
 import { spawnModel } from './ModelLibrary';
 import { createThaiSpiritHouse } from './ThaiLandmarks';
-import { HomeUpgrades } from '../state/gameStore';
+import { GardenUpgrades, HomeUpgrades } from '../state/gameStore';
 import { WorldHotspot } from './OpenWorld';
 
 export interface WorldItem {
@@ -23,6 +23,7 @@ export interface StarterHomeResult {
   interiorLights: THREE.PointLight[];
   spawnPoint: THREE.Vector3;
   applyHomeUpgrades: (upgrades: HomeUpgrades) => void;
+  applyGardenUpgrades: (garden: GardenUpgrades) => void;
 }
 
 /**
@@ -792,8 +793,80 @@ export function buildStarterHome(mats: PBRMaterialSet): StarterHomeResult {
     };
   });
 
-  // In-Home Interactive Sims Hotspots (Floor 1 + Floor 2!)
+  // =========================================================================
+  // 7. UPGRADEABLE THAI GARDEN, KOI POND, VEGGIE PLOT & MOOKRATHA SALA
+  // =========================================================================
+  const veggieGroup = new THREE.Group();
+  const soilMat = new THREE.MeshStandardMaterial({ color: 0x4c3526, roughness: 0.96 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x3b7a3e, roughness: 0.8 });
+  addBox(3.2, 0.24, 2.2, 22.8, 0.14, 7.6, mats.warmTimber, false, veggieGroup);
+  addBox(2.9, 0.26, 1.9, 22.8, 0.17, 7.6, soilMat, false, veggieGroup);
+  for (let vx = 21.8; vx <= 23.8; vx += 0.65) {
+    for (let vz = 7.1; vz <= 8.1; vz += 0.52) {
+      const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.18, 0), leafMat);
+      bush.position.set(vx, 0.42, vz);
+      veggieGroup.add(bush);
+    }
+  }
+  group.add(veggieGroup);
+
+  const koiPondGroup = new THREE.Group();
+  const pondBorderMat = new THREE.MeshStandardMaterial({ color: 0x6b6f75, roughness: 0.9 });
+  const pondWaterMat = new THREE.MeshStandardMaterial({
+    color: 0x1c788a,
+    roughness: 0.12,
+    metalness: 0.35,
+    transparent: true,
+    opacity: 0.86,
+  });
+  const pondRim = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.65, 0.28, 18), pondBorderMat);
+  pondRim.position.set(17.4, 0.14, 6.2);
+  const pondWater = new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.32, 0.30, 18), pondWaterMat);
+  pondWater.position.set(17.4, 0.15, 6.2);
+  const koiOrange = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 });
+  const koiWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+  for (const [kx, kz, mat] of [[17.1, 5.9, koiOrange], [17.7, 6.5, koiWhite], [17.5, 5.7, koiOrange]] as const) {
+    const fish = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.18, 4, 8), mat);
+    fish.rotation.x = Math.PI / 2;
+    fish.position.set(kx, 0.28, kz);
+    koiPondGroup.add(fish);
+  }
+  koiPondGroup.add(pondRim, pondWater);
+  group.add(koiPondGroup);
+
+  const salaGroup = new THREE.Group();
+  for (const [sx, sz] of [[18.6, 8.8], [21.6, 8.8], [18.6, 11.4], [21.6, 11.4]]) {
+    addBox(0.14, 2.35, 0.14, sx, 1.2, sz, mats.warmTimber, false, salaGroup);
+  }
+  addBox(3.6, 0.18, 3.2, 20.1, 2.45, 10.1, mats.roofTile, false, salaGroup);
+  addBox(1.55, 0.12, 1.1, 20.1, 0.72, 10.1, mats.warmTimber, false, salaGroup); // Mookratha table
+  const grillPan = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.26, 0.08, 14), mats.darkSteel);
+  grillPan.position.set(20.1, 0.82, 10.1);
+  salaGroup.add(grillPan);
+  addBox(1.6, 0.42, 0.42, 20.1, 0.26, 9.2, mats.warmTimber, false, salaGroup);
+  addBox(1.6, 0.42, 0.42, 20.1, 0.26, 11.0, mats.warmTimber, false, salaGroup);
+  group.add(salaGroup);
+
+  const gardenLightsGroup = new THREE.Group();
+  for (const [lx, lz] of [[10.4, 8.4], [14.8, 8.4], [16.0, 5.2], [19.8, 5.2], [22.8, 5.8], [11.2, -6.5]]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.65, 8), mats.darkSteel);
+    post.position.set(lx, 0.34, lz);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), warmGlowMat);
+    bulb.position.set(lx, 0.72, lz);
+    gardenLightsGroup.add(post, bulb);
+  }
+  group.add(gardenLightsGroup);
+
+  // In-Home Interactive Sims Hotspots (Floor 1 + Floor 2 + Garden!)
   const hotspots: WorldHotspot[] = [
+    {
+      id: 'home_harvest_veggies',
+      type: 'harvest_veggies',
+      position: new THREE.Vector3(22.8, 0.2, 6.2),
+      radius: 2.3,
+      label: 'เก็บผักสวนครัวหลังบ้าน',
+      sublabel: 'เก็บผักสดทำข้าวกล่องฟรี + เพิ่มอารมณ์ดี',
+    },
     {
       id: 'home_upgrade_board',
       type: 'home_upgrade',
@@ -850,7 +923,14 @@ export function buildStarterHome(mats: PBRMaterialSet): StarterHomeResult {
     balconyUpgradeGroup.visible = u.balconyLounge;
   };
 
-  // Initialize default basic home look
+  const applyGardenUpgrades = (g: GardenUpgrades) => {
+    veggieGroup.visible = g.veggie_plot;
+    koiPondGroup.visible = g.koi_pond;
+    salaGroup.visible = g.mookratha_sala;
+    gardenLightsGroup.visible = g.garden_lights;
+  };
+
+  // Initialize default basic home & garden look
   applyHomeUpgrades({
     kitchenPro: false,
     sofaLounge: false,
@@ -858,6 +938,12 @@ export function buildStarterHome(mats: PBRMaterialSet): StarterHomeResult {
     rainShower: false,
     doubleBed: false,
     balconyLounge: false,
+  });
+  applyGardenUpgrades({
+    mookratha_sala: false,
+    koi_pond: false,
+    veggie_plot: false,
+    garden_lights: false,
   });
 
   return {
@@ -869,5 +955,6 @@ export function buildStarterHome(mats: PBRMaterialSet): StarterHomeResult {
     interiorLights,
     spawnPoint: new THREE.Vector3(17.8, 0.2, -1.2),
     applyHomeUpgrades,
+    applyGardenUpgrades,
   };
 }

@@ -27,6 +27,7 @@ export interface CharacterInstance {
   root: THREE.Group;
   carryAnchor: THREE.Group;
   setAction: (clip: 'Idle' | 'Walk' | 'Carry', speedScale?: number) => void;
+  setOutfitColors: (jacketHex: number, pantsHex: number) => void;
   update: (dt: number) => void;
 }
 
@@ -52,6 +53,9 @@ export function createRiggedCharacter(appearance: CharacterAppearance = {}): Cha
   let currentClip: 'Idle' | 'Walk' | 'Carry' = 'Idle';
   let desiredClip: 'Idle' | 'Walk' | 'Carry' = 'Idle';
   let desiredSpeed = 1.0;
+  const jacketMats: THREE.MeshStandardMaterial[] = [];
+  const shirtMats: THREE.MeshStandardMaterial[] = [];
+  const pantsMats: THREE.MeshStandardMaterial[] = [];
 
   loadRiggedCharacterGLB().then((gltf) => {
     if (!gltf) return;
@@ -72,12 +76,15 @@ export function createRiggedCharacter(appearance: CharacterAppearance = {}): Cha
         const clonedMats = srcMats.map((m) => {
           if (!(m instanceof THREE.MeshStandardMaterial)) return m;
           const copy = m.clone();
-          if (copy.name.includes('Char_Jacket') && appearance.jacketColor !== undefined) {
-            copy.color.setHex(appearance.jacketColor);
-          } else if (copy.name.includes('Char_Shirt') && appearance.jacketColor !== undefined) {
-            copy.color.setHex(appearance.jacketColor).multiplyScalar(0.85);
-          } else if (copy.name.includes('Char_Pants') && appearance.pantsColor !== undefined) {
-            copy.color.setHex(appearance.pantsColor);
+          if (copy.name.includes('Char_Jacket')) {
+            if (appearance.jacketColor !== undefined) copy.color.setHex(appearance.jacketColor);
+            jacketMats.push(copy);
+          } else if (copy.name.includes('Char_Shirt')) {
+            if (appearance.jacketColor !== undefined) copy.color.setHex(appearance.jacketColor).multiplyScalar(0.85);
+            shirtMats.push(copy);
+          } else if (copy.name.includes('Char_Pants')) {
+            if (appearance.pantsColor !== undefined) copy.color.setHex(appearance.pantsColor);
+            pantsMats.push(copy);
           } else if (copy.name.includes('Char_Hair') && appearance.hairColor !== undefined) {
             copy.color.setHex(appearance.hairColor);
           }
@@ -121,9 +128,15 @@ export function createRiggedCharacter(appearance: CharacterAppearance = {}): Cha
     }
   };
 
+  const setOutfitColors = (jacketHex: number, pantsHex: number) => {
+    for (const m of jacketMats) m.color.setHex(jacketHex);
+    for (const m of shirtMats) m.color.setHex(jacketHex).multiplyScalar(0.85);
+    for (const m of pantsMats) m.color.setHex(pantsHex);
+  };
+
   const update = (dt: number) => {
     mixer?.update(dt);
   };
 
-  return { root, carryAnchor, setAction, update };
+  return { root, carryAnchor, setAction, setOutfitColors, update };
 }

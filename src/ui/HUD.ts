@@ -1,13 +1,19 @@
 import {
+  ACHIEVEMENT_CATALOG,
   AMBIENT_COLOR_CATALOG,
+  BUSINESS_CATALOG,
   CLUSTER_STYLE_CATALOG,
   ColorPreset,
   CONSOLE_TRIM_CATALOG,
   CUP_ITEM_CATALOG,
   DASHBOARD_ORNAMENTS,
   DashboardOrnament,
+  FESTIVAL_INFO,
+  FestivalMode,
   gameStore,
   GameState,
+  GarageFocusPart,
+  GARDEN_UPGRADE_CATALOG,
   GraphicsQuality,
   HOME_RECIPES,
   HOME_UPGRADE_CATALOG,
@@ -17,9 +23,12 @@ import {
   MARKET_CATALOG,
   MEAT_RECIPES,
   MIRROR_CHARM_CATALOG,
+  OUTFIT_CATALOG,
+  OutfitId,
   OWNABLE_PROPERTIES,
   PAINT_SWATCHES,
   PaintFinish,
+  PetType,
   PolaroidPhoto,
   RIM_SWATCHES,
   SCREEN_STYLE_CATALOG,
@@ -198,6 +207,10 @@ export class GameHUD {
   private dlgRelLabel!: HTMLElement;
   private lastHomeSig = '';
   private garageTab: 'exterior' | 'cockpit' | 'decor' = 'exterior';
+  private lifeHubScrim!: HTMLElement;
+  private lifeHubBodyEl!: HTMLElement;
+  private lifeTab: 'pet' | 'biz' | 'date' | 'ach' = 'pet';
+  private lastLifeSig = '';
 
   private dashCluster!: HTMLElement;
   private speedNeedle!: SVGElement;
@@ -926,6 +939,7 @@ export class GameHUD {
           <div class="cel-sub" id="cel-sub">ส่งสินค้าสมบูรณ์ 100%</div>
         </div>
         <div class="hud-top-right">
+          <button class="hud-util-btn" id="btn-hud-life">ชีวิต &amp; ธุรกิจ</button>
           <button class="hud-util-btn" id="btn-hud-home">บ้าน 2 ชั้น</button>
           <button class="hud-util-btn" id="btn-hud-photo">สตูดิโอภาพ</button>
           <button class="hud-util-btn" id="btn-hud-garage">แต่งรถ [U]</button>
@@ -1092,6 +1106,17 @@ export class GameHUD {
           </div>
         </div>
 
+        <!-- Unified Life-Sim Hub Modal (Pet / Business & Garden / Date & Outfits / Festivals & Achievements) -->
+        <div class="modal-scrim hidden" id="life-hub-scrim">
+          <div class="bag-layout" style="max-width:740px;">
+            <div class="modal-top">
+              <div class="modal-title">ชีวิต &amp; ธุรกิจ · ทางหลวง 104</div>
+              <button class="modal-close-btn" id="life-hub-close">[Esc] ปิด</button>
+            </div>
+            <div id="life-hub-body"></div>
+          </div>
+        </div>
+
         <!-- Home Kitchen Cooking Modal -->
         <div class="modal-scrim hidden" id="home-cook-scrim">
           <div class="bag-layout" style="max-width:660px;">
@@ -1242,6 +1267,20 @@ export class GameHUD {
 
                 <div class="atlas-pane hidden" id="atlas-pane-act">
                   <div class="atlas-ledger">
+                    <button class="atlas-row" id="phone-tow-btn">
+                      <span class="atlas-row-copy">
+                        <span class="atlas-row-title">ภารกิจรถยก ลากรถเสียข้างทาง</span>
+                        <span class="atlas-row-sub">ขับไปเกี่ยวรถเสียแล้วลากกลับปั๊ม/อู่ซ่อม</span>
+                      </span>
+                      <span class="atlas-row-tag">+฿1,450–1,750</span>
+                    </button>
+                    <button class="atlas-row" id="phone-life-btn">
+                      <span class="atlas-row-copy">
+                        <span class="atlas-row-title">ชีวิต &amp; ธุรกิจ (สัตว์เลี้ยง/ลงทุน/เดต/ชุด/เทศกาล)</span>
+                        <span class="atlas-row-sub">รับเลี้ยงหมาแมว แต่งสวน ชวนน้องมินเดต ซื้อหุ้นธุรกิจ</span>
+                      </span>
+                      <span class="atlas-row-tag">เปิดศูนย์</span>
+                    </button>
                     <button class="atlas-row" id="phone-home-upgrade">
                       <span class="atlas-row-copy">
                         <span class="atlas-row-title">ตกแต่ง &amp; อัปเกรดบ้าน 2 ชั้น</span>
@@ -1478,6 +1517,20 @@ export class GameHUD {
     this.homeUpgradeBodyEl = document.getElementById('home-upgrade-body')!;
     this.homeCookScrim = document.getElementById('home-cook-scrim')!;
     this.homeCookBodyEl = document.getElementById('home-cook-body')!;
+    this.lifeHubScrim = document.getElementById('life-hub-scrim')!;
+    this.lifeHubBodyEl = document.getElementById('life-hub-body')!;
+    document.getElementById('life-hub-close')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+    });
+    document.getElementById('btn-hud-life')!.addEventListener('click', () => {
+      gameStore.getState().openModal('life_hub');
+    });
+    document.getElementById('phone-life-btn')!.addEventListener('click', () => {
+      gameStore.getState().openModal('life_hub');
+    });
+    document.getElementById('phone-tow-btn')!.addEventListener('click', () => {
+      gameStore.getState().startTowMission();
+    });
     this.lifeOverlayEl = document.getElementById('life-activity-overlay')!;
     this.lifeOverlayTitle = document.getElementById('life-overlay-title')!;
     this.lifeOverlaySub = document.getElementById('life-overlay-sub')!;
@@ -2197,22 +2250,45 @@ export class GameHUD {
     `;
 
     const tabBarHtml = `
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid rgba(242,236,224,0.16);">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px; padding-bottom:8px; border-bottom:1px solid rgba(242,236,224,0.16);">
         <div class="g-chips">
           <button class="g-chip ${this.garageTab === 'exterior' ? 'active' : ''}" data-gtab="exterior">ภายนอก &amp; สมรรถนะ</button>
-          <button class="g-chip ${this.garageTab === 'cockpit' ? 'active' : ''}" data-gtab="cockpit">ห้องโดยสาร (จอ/พวงมาลัย/เกียร์)</button>
-          <button class="g-chip ${this.garageTab === 'decor' ? 'active' : ''}" data-gtab="decor">ของห้อย &amp; ของตั้งในรถ</button>
+          <button class="g-chip ${this.garageTab === 'cockpit' ? 'active' : ''}" data-gtab="cockpit">ห้องโดยสาร</button>
+          <button class="g-chip ${this.garageTab === 'decor' ? 'active' : ''}" data-gtab="decor">ของห้อย &amp; ของตั้ง</button>
         </div>
         ${
           !isMoto
             ? `<button class="g-chip ${s.garageViewMode === 'interior' ? 'active' : ''}" id="btn-garage-cam">
-                ${s.garageViewMode === 'interior' ? 'สลับมุมนอกรถ 360°' : 'ดูมุมห้องโดยสาร'}
+                ${s.garageViewMode === 'interior' ? 'ดูนอกรถ 360°' : 'ดูในรถ'}
               </button>`
             : ''
         }
       </div>
+      ${
+        !isMoto && s.garageViewMode === 'interior'
+          ? `<div class="g-chips" style="margin-bottom:8px;">
+              ${(
+                [
+                  ['overview', 'ภาพรวม'],
+                  ['steering', 'พวงมาลัย'],
+                  ['cluster', 'หน้าปัด'],
+                  ['screen', 'จอกลาง'],
+                  ['shifter', 'เกียร์'],
+                  ['mirror', 'ของห้อย'],
+                  ['cup', 'แก้วน้ำ'],
+                  ['ornament', 'คอนโซล'],
+                ] as Array<[GarageFocusPart, string]>
+              )
+                .map(
+                  ([fp, lbl]) =>
+                    `<button class="g-chip ${s.garageFocusPart === fp ? 'active' : ''}" data-gfocus="${fp}" style="font-size:10.5px; padding:3px 7px;">${lbl}</button>`
+                )
+                .join('')}
+            </div>`
+          : ''
+      }
       <div style="font-size:11.5px; color:rgba(242,236,224,0.72); margin-bottom:10px;">
-        เงินในกระเป๋า: <b style="color:#f4d37e;">฿${s.money.toLocaleString()}</b> · ของที่ซื้อแล้วสามารถกดใส่/ถอด/สลับได้ฟรีตลอด
+        เงินในกระเป๋า: <b style="color:#f4d37e;">฿${s.money.toLocaleString()}</b> · คลิกชิ้นไหนกล้องซูมให้เห็นชัดด้านซ้ายอัตโนมัติ
       </div>
     `;
 
@@ -2370,12 +2446,28 @@ export class GameHUD {
       const cur = gameStore.getState().garageViewMode;
       gameStore.getState().setGarageViewMode(cur === 'interior' ? 'exterior' : 'interior');
     });
+    this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-gfocus]').forEach((b) => {
+      b.addEventListener('click', () => {
+        gameStore.getState().setGarageFocusPart(b.dataset.gfocus as GarageFocusPart);
+      });
+    });
     this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-islot]').forEach((b) => {
       b.addEventListener('click', () => {
         const slot = b.dataset.islot as keyof InteriorCustomConfig;
         const id = b.dataset.iid! as InteriorCustomConfig[typeof slot];
         const price = Number(b.dataset.iprice || 0);
         const name = b.dataset.iname || '';
+        const focusMap: Record<keyof InteriorCustomConfig, GarageFocusPart> = {
+          steeringStyle: 'steering',
+          screenStyle: 'screen',
+          clusterStyle: 'cluster',
+          shifterStyle: 'shifter',
+          mirrorCharm: 'mirror',
+          cupItem: 'cup',
+          consoleTrim: 'overview',
+          ambientColor: 'overview',
+        };
+        gameStore.getState().setGarageFocusPart(focusMap[slot] ?? 'overview');
         gameStore.getState().buyOrSelectInterior(slot, id, price, name);
       });
     });
@@ -2396,6 +2488,7 @@ export class GameHUD {
     this.garageBodyEl.querySelectorAll<HTMLButtonElement>('[data-orn]').forEach((b) => {
       b.addEventListener('click', () => {
         const orn = b.dataset.orn as DashboardOrnament;
+        gameStore.getState().setGarageFocusPart('ornament');
         gameStore.getState().buyOrSelectOrnament(orn);
       });
     });
@@ -3122,6 +3215,7 @@ export class GameHUD {
     this.carWashScrim.classList.toggle('hidden', s.activeModal !== 'carwash');
     this.homeUpgradeScrim.classList.toggle('hidden', s.activeModal !== 'home_upgrade');
     this.homeCookScrim.classList.toggle('hidden', s.activeModal !== 'home_cook');
+    this.lifeHubScrim.classList.toggle('hidden', s.activeModal !== 'life_hub');
 
     // Show sleek bottom driving control strip whenever driving (always shows [Q]/[E] gear buttons on PC!)
     this.radioPillEl.classList.toggle('hidden', !driving || modalOpen);
@@ -3211,6 +3305,8 @@ export class GameHUD {
       '|' +
       s.garageViewMode +
       '|' +
+      s.garageFocusPart +
+      '|' +
       this.garageTab +
       '|' +
       JSON.stringify(s.interiorCustom) +
@@ -3257,6 +3353,34 @@ export class GameHUD {
     if (s.activeModal === 'home_cook' && (this.lastModalState !== 'home_cook' || homeSig !== this.lastHomeSig)) {
       this.renderHomeCookModal(s);
     }
+    const lifeSig =
+      s.money +
+      '|' +
+      this.lifeTab +
+      '|' +
+      s.petType +
+      '|' +
+      s.petHappiness +
+      '|' +
+      s.petFollowCar +
+      '|' +
+      s.playerOutfit +
+      '|' +
+      s.minOutfit +
+      '|' +
+      s.festivalMode +
+      '|' +
+      s.dateImpression +
+      '|' +
+      s.ownedBusinesses.join(',') +
+      '|' +
+      JSON.stringify(s.gardenUpgrades) +
+      '|' +
+      s.achievements.join(',');
+    if (s.activeModal === 'life_hub' && (this.lastModalState !== 'life_hub' || lifeSig !== this.lastLifeSig)) {
+      this.renderLifeHubModal(s);
+    }
+    this.lastLifeSig = lifeSig;
     this.lastHomeSig = homeSig;
     this.lastModalState = s.activeModal;
     this.lastInvSignature = invSig;
@@ -3337,6 +3461,194 @@ export class GameHUD {
     } else {
       this.titleEl.classList.remove('hidden');
     }
+  }
+
+  private renderLifeHubModal(s: GameState): void {
+    const tabHtml = `
+      <div class="g-chips" style="margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid rgba(27,30,34,0.16);">
+        <button class="home-up-btn ${this.lifeTab === 'pet' ? '' : 'secondary'}" data-ltab="pet">สัตว์เลี้ยง</button>
+        <button class="home-up-btn ${this.lifeTab === 'biz' ? '' : 'secondary'}" data-ltab="biz">ลงทุน &amp; สวนบ้าน</button>
+        <button class="home-up-btn ${this.lifeTab === 'date' ? '' : 'secondary'}" data-ltab="date">เดต &amp; ชุดแต่งกาย</button>
+        <button class="home-up-btn ${this.lifeTab === 'ach' ? '' : 'secondary'}" data-ltab="ach">เทศกาล &amp; ฉายา</button>
+      </div>
+    `;
+
+    let body = '';
+    if (this.lifeTab === 'pet') {
+      const hasPet = s.petType !== 'none';
+      const petLabel = s.petType === 'dog' ? 'น้องหมาโกลเด้น' : s.petType === 'cat' ? 'น้องแมวส้มไทย' : 'ยังไม่ได้รับเลี้ยง';
+      body = `
+        <div class="home-summary-bar">
+          <span>คู่ใจปัจจุบัน: <b>${petLabel}</b> ${hasPet ? `· ความสุข ${s.petHappiness}%` : ''}</span>
+          <span>เงินคงเหลือ <b>฿${s.money.toLocaleString()}</b></span>
+        </div>
+        <div class="home-upgrade-grid">
+          <div class="home-up-card ${s.petType === 'dog' ? 'owned' : ''}">
+            <div class="home-up-title">รับเลี้ยง น้องหมาโกลเด้น</div>
+            <div class="home-up-desc">ขี้อ้อน กระดิกหาง วิ่งตามไปเที่ยวและขึ้นนั่งรถด้วยกันได้</div>
+            <button class="home-up-btn" data-pet="dog">${s.petType === 'dog' ? 'กำลังเลี้ยงอยู่ ✓' : 'รับเลี้ยง (ฟรี)'}</button>
+          </div>
+          <div class="home-up-card ${s.petType === 'cat' ? 'owned' : ''}">
+            <div class="home-up-title">รับเลี้ยง น้องแมวส้มไทย</div>
+            <div class="home-up-desc">น่ารักน่ากอด ช่วยเพิ่มความสุข (Mood) ทุกครั้งที่เล่นด้วย</div>
+            <button class="home-up-btn" data-pet="cat">${s.petType === 'cat' ? 'กำลังเลี้ยงอยู่ ✓' : 'รับเลี้ยง (ฟรี)'}</button>
+          </div>
+        </div>
+        ${
+          hasPet
+            ? `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+                <button class="home-up-btn" data-petact="feed">ให้อาหารน้อง (฿35)</button>
+                <button class="home-up-btn secondary" data-petact="play">ลูบหัวเล่น (+Mood)</button>
+                <button class="home-up-btn secondary" data-petact="toggle_car">${s.petFollowCar ? 'ให้น้องเฝ้าบ้าน' : 'พาน้องขึ้นรถไปด้วย'}</button>
+              </div>`
+            : ''
+        }
+      `;
+    } else if (this.lifeTab === 'biz') {
+      const passiveSum = s.ownedBusinesses.reduce((sum, bid) => sum + (BUSINESS_CATALOG.find((x) => x.id === bid)?.dailyIncome ?? 0), 0);
+      body = `
+        <div class="home-summary-bar">
+          <span>รายได้ Passive ทุกเช้า: <b>+฿${passiveSum.toLocaleString()}/วัน</b> (ค่าน้ำไฟ -฿120/วัน)</span>
+          <span>เงินคงเหลือ <b>฿${s.money.toLocaleString()}</b></span>
+        </div>
+        <div style="font-weight:700; font-size:13px; margin:6px 0;">ร่วมลงทุนธุรกิจทางหลวง 104</div>
+        <div class="home-upgrade-grid">
+          ${BUSINESS_CATALOG.map((b) => {
+            const owned = s.ownedBusinesses.includes(b.id);
+            return `<div class="home-up-card ${owned ? 'owned' : ''}">
+              <div class="home-up-meta"><span class="home-floor-tag">ธุรกิจ</span><span class="home-up-price">${owned ? 'เป็นหุ้นส่วนแล้ว' : `฿${b.price.toLocaleString()}`}</span></div>
+              <div class="home-up-title">${b.name}</div>
+              <div class="home-up-desc">${b.desc}</div>
+              <div class="home-up-buff">กำไร +฿${b.dailyIncome}/เช้า</div>
+              <button class="home-up-btn" data-biz="${b.id}" ${owned ? 'disabled' : ''}>${owned ? 'รับเงินทุกเช้า ✓' : `ลงทุน (฿${b.price.toLocaleString()})`}</button>
+            </div>`;
+          }).join('')}
+        </div>
+        <div style="font-weight:700; font-size:13px; margin:12px 0 6px;">ตกแต่งสวนหน้าบ้าน 2 ชั้น (เห็นจริง 3D!)</div>
+        <div class="home-upgrade-grid">
+          ${GARDEN_UPGRADE_CATALOG.map((g) => {
+            const owned = s.gardenUpgrades[g.id];
+            return `<div class="home-up-card ${owned ? 'owned' : ''}">
+              <div class="home-up-meta"><span class="home-floor-tag">สวนบ้าน</span><span class="home-up-price">${owned ? 'ติดตั้งแล้ว' : `฿${g.price.toLocaleString()}`}</span></div>
+              <div class="home-up-title">${g.name}</div>
+              <div class="home-up-desc">${g.desc}</div>
+              <button class="home-up-btn" data-gar="${g.id}" ${owned ? 'disabled' : ''}>${owned ? 'ติดตั้งแล้ว ✓' : `ซื้อ & ติดตั้ง (฿${g.price.toLocaleString()})`}</button>
+            </div>`;
+          }).join('')}
+        </div>
+      `;
+    } else if (this.lifeTab === 'date') {
+      body = `
+        <div class="home-summary-bar">
+          <span>ความประทับใจน้องมิน: <b>${s.dateImpression}%</b> ${s.hasWeddingRing ? '· แหวนคู่ปลดล็อกแล้ว ♥' : ''}</span>
+          <span>ความสัมพันธ์: <b>${s.relationships.min ?? 60}/100</b></span>
+        </div>
+        <div style="font-weight:700; font-size:13px; margin-bottom:6px;">ชวนน้องมินออกเดต (Date Night)</div>
+        <div class="home-upgrade-grid" style="margin-bottom:12px;">
+          <div class="home-up-card">
+            <div class="home-up-title">จิบกาแฟดริป ดอยหมอก คาเฟ่</div>
+            <div class="home-up-desc">บรรยากาศเย็นสบายบนดอย (+28% ประทับใจ)</div>
+            <button class="home-up-btn" data-date="cafe">ชวนไปเดต (฿120)</button>
+          </div>
+          <div class="home-up-card">
+            <div class="home-up-title">ชมพระอาทิตย์ตก แหลมชมตะวัน</div>
+            <div class="home-up-desc">ตัดเวลาสู่แสงทอง 17:48 น. (+34% ประทับใจ)</div>
+            <button class="home-up-btn" data-date="sunset">ชวนไปเดต (฿80)</button>
+          </div>
+          <div class="home-up-card">
+            <div class="home-up-title">ดินเนอร์สเต๊กที่บ้าน 2 ชั้น</div>
+            <div class="home-up-desc">ทำดินเนอร์อบอุ่นสองคน (+38% ประทับใจ)</div>
+            <button class="home-up-btn" data-date="steak">ชวนเดตที่บ้าน (฿190)</button>
+          </div>
+        </div>
+        <div style="font-weight:700; font-size:13px; margin-bottom:6px;">เปลี่ยนชุดตัวละคร (ตัวเรา &amp; น้องมิน)</div>
+        <div class="home-cook-list">
+          ${OUTFIT_CATALOG.map((o) => {
+            const owned = o.price <= 0 || s.settings.sandboxFreeVehicles || s.ownedOutfits.includes(o.id);
+            const pOn = s.playerOutfit === o.id;
+            const mOn = s.minOutfit === o.id;
+            return `<div class="home-cook-row">
+              <div class="home-cook-info">
+                <div class="home-up-title">${o.name} <span class="home-cook-cost">${owned ? 'มีแล้ว' : `฿${o.price}`}</span></div>
+              </div>
+              <div class="home-cook-actions">
+                <button class="home-up-btn ${pOn ? '' : 'secondary'}" data-outfit-who="player" data-outfit-id="${o.id}">${pOn ? 'เราใส่อยู่' : 'เราใส่'}</button>
+                <button class="home-up-btn ${mOn ? '' : 'secondary'}" data-outfit-who="min" data-outfit-id="${o.id}">${mOn ? 'มินใส่อยู่' : 'มินใส่'}</button>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+      `;
+    } else {
+      body = `
+        <div style="font-weight:700; font-size:13px; margin-bottom:6px;">เทศกาลประจำสัปดาห์ (${FESTIVAL_INFO[s.festivalMode].name})</div>
+        <div class="g-chips" style="margin-bottom:12px;">
+          ${(['normal', 'songkran', 'loykrathong', 'nightmarket'] as FestivalMode[]).map((fm) =>
+            `<button class="home-up-btn ${s.festivalMode === fm ? '' : 'secondary'}" data-fest="${fm}">${FESTIVAL_INFO[fm].name}</button>`
+          ).join('')}
+        </div>
+        <div style="font-size:12px; color:#4f5459; margin-bottom:12px;">โบนัสปัจจุบัน: <b>${FESTIVAL_INFO[s.festivalMode].bonus}</b></div>
+        <div style="font-weight:700; font-size:13px; margin-bottom:6px;">ฉายา &amp; ความสำเร็จ (${s.achievements.length}/${ACHIEVEMENT_CATALOG.length})</div>
+        <div class="home-upgrade-grid">
+          ${ACHIEVEMENT_CATALOG.map((a) => {
+            const done = s.achievements.includes(a.id);
+            return `<div class="home-up-card ${done ? 'owned' : ''}">
+              <div class="home-up-meta"><span class="home-floor-tag">${done ? 'ปลดล็อกแล้ว ✓' : 'ยังไม่ผ่าน'}</span><span class="home-up-price">+฿${a.reward}</span></div>
+              <div class="home-up-title">${a.title}</div>
+              <div class="home-up-desc">${a.desc}</div>
+            </div>`;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    this.lifeHubBodyEl.innerHTML = tabHtml + body;
+    this.lifeHubBodyEl.querySelectorAll<HTMLButtonElement>('[data-ltab]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.lifeTab = b.dataset.ltab as 'pet' | 'biz' | 'date' | 'ach';
+        this.renderLifeHubModal(gameStore.getState());
+      });
+    });
+    this.lifeHubBodyEl.querySelectorAll<HTMLButtonElement>('[data-pet]').forEach((b) => {
+      b.addEventListener('click', () => {
+        gameStore.getState().adoptPet(b.dataset.pet as PetType);
+      });
+    });
+    this.lifeHubBodyEl.querySelectorAll<HTMLButtonElement>('[data-petact]').forEach((b) => {
+      b.addEventListener('click', () => {
+        gameStore.getState().interactPet(b.dataset.petact as 'feed' | 'play' | 'toggle_car');
+      });
+    });
+    this.lifeHubBodyEl.querySelectorAll<HTMLButtonElement>('[data-biz]').forEach((b) => {
+      b.addEventListener('click', () => {
+        gameStore.getState().buyBusiness(b.dataset.biz as 'cafe_share' | 'gas_share' | 'market_stall');
+      });
+    });
+    this.lifeHubBodyEl.querySelectorAll<HTMLButtonElement>('[data-gar]').forEach((b) => {
+      b.addEventListener('click', () => {
+        if (gameStore.getState().buyGardenUpgrade(b.dataset.gar as 'mookratha_sala' | 'koi_pond' | 'veggie_plot' | 'garden_lights')) {
+          window.dispatchEvent(new CustomEvent('roadtrip:garden-upgraded'));
+        }
+      });
+    });
+    this.lifeHubBodyEl.querySelectorAll<HTMLButtonElement>('[data-date]').forEach((b) => {
+      b.addEventListener('click', () => {
+        gameStore.getState().goOnDateWithMin(b.dataset.date as 'cafe' | 'sunset' | 'steak');
+      });
+    });
+    this.lifeHubBodyEl.querySelectorAll<HTMLButtonElement>('[data-outfit-who]').forEach((b) => {
+      b.addEventListener('click', () => {
+        gameStore.getState().buyOrEquipOutfit(
+          b.dataset.outfitWho as 'player' | 'min',
+          b.dataset.outfitId as OutfitId
+        );
+      });
+    });
+    this.lifeHubBodyEl.querySelectorAll<HTMLButtonElement>('[data-fest]').forEach((b) => {
+      b.addEventListener('click', () => {
+        gameStore.getState().setFestivalMode(b.dataset.fest as FestivalMode);
+      });
+    });
   }
 
   private renderHomeUpgradeModal(s: GameState): void {

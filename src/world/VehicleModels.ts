@@ -1407,11 +1407,11 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
   radioTex.anisotropy = 4;
 
   const radioStand = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.058, 0.09, 12), trimMat);
-  radioStand.position.set(0.46, -0.295, 0.44);
+  radioStand.position.set(0.48, -0.295, 0.44);
   group.add(radioStand);
 
   const infotainGroup = new THREE.Group();
-  infotainGroup.position.set(0.46, -0.235, 0.382);
+  infotainGroup.position.set(0.48, -0.228, 0.388);
   infotainGroup.rotation.set(-0.10, Math.PI, 0);
   group.add(infotainGroup);
 
@@ -1430,27 +1430,27 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
   radioScreenMesh.name = 'CockpitRadioScreen';
   infotainGroup.add(radioScreenMesh);
 
-  // Extra screen upgrade props attached inside infotainGroup (Dual CarPlay Turbo Boost Pods + Retro 2-DIN Knobs)
+  // Extra screen upgrade props mounted cleanly ON TOP of bezel (ZERO collision with phone mount or gauges!)
   const carplayBoostPods = new THREE.Group();
   for (const [px, col] of [
-    [-0.195, 0x38bdf8],
-    [0.195, 0xf97316],
+    [-0.072, 0x38bdf8],
+    [0.072, 0xf97316],
   ] as const) {
-    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.038, 0.038, 16), trimMat);
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.034, 0.034, 16), trimMat);
     pod.rotation.x = Math.PI / 2;
-    pod.position.set(px, 0.02, 0.0);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.033, 0.004, 8, 18), silverMat);
-    ring.position.set(px, 0.02, 0.02);
+    pod.position.set(px, 0.116, 0.0);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.029, 0.0038, 8, 18), silverMat);
+    ring.position.set(px, 0.116, 0.018);
     const dial = new THREE.Mesh(
-      new THREE.CircleGeometry(0.03, 16),
+      new THREE.CircleGeometry(0.027, 16),
       new THREE.MeshBasicMaterial({ color: 0x0e141b })
     );
-    dial.position.set(px, 0.02, 0.021);
+    dial.position.set(px, 0.116, 0.019);
     const needle = new THREE.Mesh(
-      new THREE.BoxGeometry(0.004, 0.022, 0.003),
+      new THREE.BoxGeometry(0.004, 0.019, 0.003),
       new THREE.MeshBasicMaterial({ color: col })
     );
-    needle.position.set(px + 0.006, 0.024, 0.023);
+    needle.position.set(px + 0.005, 0.120, 0.021);
     needle.rotation.z = -0.65;
     carplayBoostPods.add(pod, ring, dial, needle);
   }
@@ -2518,20 +2518,21 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
     leftFootPivot,
   };
 
-  // 3. 3D Dashboard Suction-Cup Phone Mount + Real-Time GPS Smartphone (cleanly between wheel & touchscreen!)
-  const mountBase = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.016, 12), clampMat);
-  mountBase.position.set(0.245, -0.262, 0.54);
+  // 3. 3D Dashboard Suction-Cup Phone Mount + Real-Time GPS Smartphone
+  // Positioned cleanly on the DRIVER'S RIGHT cowl (x = -0.275) — 100% ZERO collision with Center Screen, Boost Pods, Cluster, or Mirror Charm!
+  const mountBase = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, 0.014, 12), clampMat);
+  mountBase.position.set(-0.275, -0.260, 0.50);
   group.add(mountBase);
 
-  const mountArm = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.012, 0.13, 10), clampMat);
-  mountArm.position.set(0.242, -0.198, 0.505);
-  mountArm.rotation.x = -0.42;
+  const mountArm = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.011, 0.115, 10), clampMat);
+  mountArm.position.set(-0.275, -0.202, 0.482);
+  mountArm.rotation.x = -0.32;
   group.add(mountArm);
 
   // Angled Phone Cradle aimed directly at the driver's eye via lookAt!
   const phoneCradle = new THREE.Group();
-  phoneCradle.position.set(0.238, -0.138, 0.472);
-  phoneCradle.lookAt(0, -0.03, 0);
+  phoneCradle.position.set(-0.275, -0.148, 0.460);
+  phoneCradle.lookAt(0, -0.02, 0);
   group.add(phoneCradle);
 
   // Back clamp plate & spring-loaded side grip jaws holding the phone!
@@ -2593,7 +2594,7 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
   // 6. Collectible 3D Dashboard Ornaments sitting on passenger dash shelf + Warm Night Ambient Light Strip!
   const ornaments: Partial<Record<DashboardOrnament, THREE.Group>> = {};
   const ornAnchor = new THREE.Group();
-  ornAnchor.position.set(0.76, -0.264, 0.56);
+  ornAnchor.position.set(0.82, -0.262, 0.50);
   group.add(ornAnchor);
 
   // 6a) Golden Thai Lucky Cat (แมวกวักนำโชคสีทอง!)
@@ -2753,9 +2754,10 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPo
     }
     shiftGateRing.material = cfg.shifterStyle === 'racing_ball' ? chromeMat : silverMat;
 
-    // 6. Center Screen Style (Stock 8" / Wide 12" Android / Dual CarPlay + Boost Pods / Retro 2-DIN)
+    // 6. Center Screen Style (Stock 8" / Wide 12" Android / Dual CarPlay + Top Boost Pods / Retro 2-DIN)
+    // Kept at clean 1.18x width so it NEVER touches the Instrument Cluster or Passenger Ornament!
     const isWide = cfg.screenStyle === 'wide_android' || cfg.screenStyle === 'dual_carplay';
-    infotainGroup.scale.set(isWide ? 1.32 : 1.0, isWide ? 1.06 : 1.0, 1.0);
+    infotainGroup.scale.set(isWide ? 1.18 : 1.0, isWide ? 1.05 : 1.0, 1.0);
     carplayBoostPods.visible = cfg.screenStyle === 'dual_carplay';
     retroDinOverlay.visible = cfg.screenStyle === 'retro_din';
 

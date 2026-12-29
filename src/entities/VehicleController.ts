@@ -807,15 +807,27 @@ export class VehicleController {
     this.cockpitRig?.applyInteriorCustomization?.(s.interiorCustom, s.dashboardOrnament);
   }
 
-  public positionGarageInteriorCamera(camera: THREE.PerspectiveCamera): void {
+  public positionGarageInteriorCamera(camera: THREE.PerspectiveCamera, focusPart = 'overview'): void {
     const [hx, hy, hz] = this.activeSpec.hoodCamLocal;
-    // Slightly elevated & centered inside the cabin so Steering Wheel, Cluster, Screen, Shifter, Cup & Mirror Charm are ALL in crisp frame!
-    const localEye = new THREE.Vector3(hx + 0.14, hy + 0.04, hz - 0.18);
-    const localLook = new THREE.Vector3(hx + 0.24, hy - 0.20, hz + 0.45);
+    // Smart Close-Up Focus Camera per interior slot, shifted cleanly into the LEFT open 60% of the screen
+    // so the right-side Garage Drawer NEVER blocks the steering wheel, gauges, screen, shifter, cup or charm!
+    const presets: Record<string, { eye: [number, number, number]; look: [number, number, number]; fov: number }> = {
+      overview: { eye: [-0.08, -0.02, -0.14], look: [0.34, -0.22, 0.44], fov: 60 },
+      steering: { eye: [-0.10, -0.10, -0.10], look: [0.09, -0.23, 0.34], fov: 50 },
+      cluster:  { eye: [-0.04, -0.12, -0.02], look: [0.07, -0.19, 0.51], fov: 44 },
+      screen:   { eye: [0.36, -0.12, -0.08],  look: [0.56, -0.22, 0.39], fov: 48 },
+      shifter:  { eye: [0.18, -0.12, -0.12],  look: [0.42, -0.39, 0.22], fov: 48 },
+      mirror:   { eye: [0.22, 0.12, -0.06],   look: [0.42, 0.08, 0.47],  fov: 46 },
+      cup:      { eye: [0.22, -0.14, -0.26],  look: [0.49, -0.40, 0.06], fov: 48 },
+      ornament: { eye: [0.64, -0.10, -0.04],  look: [0.89, -0.24, 0.50], fov: 46 },
+    };
+    const p = presets[focusPart] ?? presets.overview;
+    const localEye = new THREE.Vector3(hx + p.eye[0], hy + p.eye[1], hz + p.eye[2]);
+    const localLook = new THREE.Vector3(hx + p.look[0], hy + p.look[1], hz + p.look[2]);
     this.root.updateMatrixWorld(true);
     camera.position.copy(localEye.applyMatrix4(this.root.matrixWorld));
     camera.lookAt(localLook.applyMatrix4(this.root.matrixWorld));
-    camera.fov = 66;
+    camera.fov = p.fov;
     camera.updateProjectionMatrix();
   }
 
@@ -1620,6 +1632,7 @@ export class VehicleController {
             const crashInfo = npcManager.triggerCarCrash(i);
             gameStore.getState().setCrash(crashInfo);
             gameStore.getState().damageDeliveryCargo(18);
+            gameStore.getState().adjustTaxiRating(-0.6, 'ขับชนรถคันอื่นแรงมาก!');
           }
           break;
         }
@@ -2050,8 +2063,19 @@ export class VehicleController {
           );
         }
 
-        // 2) Solve 100% PURE COCKPIT-LOCAL 2-BONE IK + EXACT RIM-LOCKED HAND ROTATION!
+        // 2) Solve 100% PURE COCKPIT-LOCAL 2-BONE IK — hide driver arms/hands during Garage Interior Preview so ZERO obstruction!
+        if (this.cockpitRig.leftArmIK && this.cockpitRig.rightArmIK) {
+          for (const arm of [this.cockpitRig.leftArmIK, this.cockpitRig.rightArmIK]) {
+            const vis = !showGarageInterior;
+            arm.shoulderCap.visible = vis;
+            arm.upperArm.visible = vis;
+            arm.elbowJoint.visible = vis;
+            arm.forearm.visible = vis;
+            arm.handGroup.visible = vis;
+          }
+        }
         if (
+          !showGarageInterior &&
           this.cockpitRig.wheelTiltHolder &&
           this.cockpitRig.leftArmIK &&
           this.cockpitRig.rightArmIK &&

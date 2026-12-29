@@ -71,6 +71,10 @@ export class PlayerController {
     this.rig.update(dt);
   }
 
+  public applyOutfit(jacketHex: number, pantsHex: number): void {
+    this.rig.setOutfitColors(jacketHex, pantsHex);
+  }
+
   public canEnterVehicle(): boolean {
     return this.nearbyEnterVehicle;
   }
@@ -398,6 +402,8 @@ export class PlayerController {
             window.dispatchEvent(new CustomEvent('roadtrip:home-sofa'));
           } else if (h.type === 'home_bed') {
             window.dispatchEvent(new CustomEvent('roadtrip:home-bed'));
+          } else if (h.type === 'harvest_veggies') {
+            state.harvestGardenVeggies();
           } else if (h.type === 'fuel') {
             state.refuelVehicle();
           } else if (h.type === 'job') {

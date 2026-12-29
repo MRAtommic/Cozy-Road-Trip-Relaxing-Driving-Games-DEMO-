@@ -664,15 +664,17 @@ export class AudioEngine {
     elapsed: number,
     isRaining: boolean,
     nearCoast: boolean,
-    isNight: boolean
+    isNight: boolean,
+    windowOpen = false
   ): void {
     if (!this.started || !this.ctx || !this.rainGain || !this.oceanGain || this.muted) return;
     const now = this.ctx.currentTime;
-    const rainTarget = isRaining ? 0.14 : 0.0;
+    const winMult = windowOpen ? 1.85 : 1.0;
+    const rainTarget = isRaining ? 0.14 * winMult : 0.0;
     this.rainGain.gain.setTargetAtTime(rainTarget, now, 0.35);
 
     const waveLfo = 0.55 + 0.45 * Math.sin(elapsed * 0.55);
-    const oceanTarget = nearCoast ? 0.11 * waveLfo : 0.0;
+    const oceanTarget = nearCoast ? 0.11 * waveLfo * winMult : 0.0;
     this.oceanGain.gain.setTargetAtTime(oceanTarget, now, 0.4);
 
     // Gentle Thai countryside night crickets chirp every ~3.2s
