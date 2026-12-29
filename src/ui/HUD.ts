@@ -54,7 +54,8 @@ import {
 } from '../state/gameStore';
 import { MAP_DESTINATIONS, PhoneGPSController } from './PhoneMap';
 import { CarWashMiniGame, WashTool } from './CarWashMiniGame';
-import { COOLER_CATALOG, CoolerItemDef, getCoolerDef, mountCoolerOrganizer } from './CoolerOrganizer';
+import { COOLER_CATALOG, CoolerItemDef, CoolerPlacedItem, getCoolerDef } from './CoolerOrganizer';
+import { mountCooler3DStage } from './Cooler3DStage';
 import { OPENING_STORY_SCENES, StoryPortrait3D, StorySpeakerId } from './StoryPortrait3D';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -224,14 +225,16 @@ export class GameHUD {
   private coolerHostEl!: HTMLElement;
   private coolerToolbarEl!: HTMLElement;
   private coolerSelectedUid: number | null = null;
-  private coolerCleanup: (() => void) | null = null;
+  private coolerStage: { update: (items: CoolerPlacedItem[], sel: number | null) => void; setTopView: (top: boolean) => void; dispose: () => void } | null = null;
+  private coolerTopView = false;
   private lastCoolerSig = '';
   private drunkEl!: HTMLElement;
   private fridgeScrim!: HTMLElement;
   private fridgeHostEl!: HTMLElement;
   private fridgeToolbarEl!: HTMLElement;
   private fridgeSelectedUid: number | null = null;
-  private fridgeCleanup: (() => void) | null = null;
+  private fridgeStage: { update: (items: CoolerPlacedItem[], sel: number | null) => void; setTopView: (top: boolean) => void; dispose: () => void } | null = null;
+  private fridgeTopView = false;
   private lastFridgeSig = '';
   private breathScrim!: HTMLElement;
   private breathBodyEl!: HTMLElement;
@@ -3730,21 +3733,21 @@ export class GameHUD {
     if (s.activeModal === 'life_hub' && (this.lastModalState !== 'life_hub' || lifeSig !== this.lastLifeSig)) {
       this.renderLifeHubModal(s);
     }
-    const coolerSig = s.money + '|' + this.coolerSelectedUid + '|' + JSON.stringify(s.coolerItems);
+    const coolerSig = s.money + '|' + this.coolerSelectedUid + '|' + this.coolerTopView + '|' + JSON.stringify(s.coolerItems);
     if (s.activeModal === 'cooler' && (this.lastModalState !== 'cooler' || coolerSig !== this.lastCoolerSig)) {
       this.renderCoolerModal(s);
     } else if (s.activeModal !== 'cooler' && this.lastModalState === 'cooler') {
-      this.coolerCleanup?.();
-      this.coolerCleanup = null;
+      this.coolerStage?.dispose();
+      this.coolerStage = null;
     }
     this.lastCoolerSig = coolerSig;
 
-    const fridgeSig = s.money + '|' + this.fridgeSelectedUid + '|' + JSON.stringify(s.fridgeItems);
+    const fridgeSig = s.money + '|' + this.fridgeSelectedUid + '|' + this.fridgeTopView + '|' + JSON.stringify(s.fridgeItems);
     if (s.activeModal === 'fridge' && (this.lastModalState !== 'fridge' || fridgeSig !== this.lastFridgeSig)) {
       this.renderFridgeModal(s);
     } else if (s.activeModal !== 'fridge' && this.lastModalState === 'fridge') {
-      this.fridgeCleanup?.();
-      this.fridgeCleanup = null;
+      this.fridgeStage?.dispose();
+      this.fridgeStage = null;
     }
     this.lastFridgeSig = fridgeSig;
 
@@ -3872,21 +3875,33 @@ export class GameHUD {
   }
 
   private renderCoolerModal(s: GameState): void {
-    this.coolerCleanup?.();
     const hasIce = s.coolerItems.some((c) => c.kind === 'ice');
     const metaEl = document.getElementById('cooler-meta');
     if (metaEl) {
-      metaEl.innerHTML = `ของในกระติก <b>${s.coolerItems.length}/24 ชิ้น</b> · ความเย็น: <b style="color:${hasIce ? '#0284c7' : '#b45309'};">${hasIce ? 'เย็นเจี๊ยบ (มีน้ำแข็ง)' : 'เริ่มอุ่น (เพิ่มถุงน้ำแข็งได้)'}</b> · เงินคงเหลือ <b>฿${s.money.toLocaleString()}</b>`;
-    }
-    this.coolerCleanup = mountCoolerOrganizer(this.coolerHostEl, s.coolerItems, this.coolerSelectedUid, {
-      onSelect: (uid) => {
-        this.coolerSelectedUid = uid;
+      metaEl.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+        <span>กระติก 3D: <b>${s.coolerItems.length}/24 ชิ้น</b> · ความเย็น: <b style="color:${hasIce ? '#0284c7' : '#b45309'};">${hasIce ? 'เย็นเจี๊ยบ' : 'เริ่มอุ่น'}</b> · <b>฿${s.money.toLocaleString()}</b></span>
+        <button class="home-up-btn secondary" style="padding:3px 8px; font-size:11px;" id="btn-cl-view">${this.coolerTopView ? 'มุมเฉียง 3D' : 'มุมบน Top'}</button>
+      </div>`;
+      document.getElementById('btn-cl-view')?.addEventListener('click', () => {
+        this.coolerTopView = !this.coolerTopView;
+        this.coolerStage?.setTopView(this.coolerTopView);
         this.renderCoolerModal(gameStore.getState());
-      },
-      onMove: (uid, x, y) => {
-        gameStore.getState().moveCoolerItem(uid, x, y);
-      },
-    });
+      });
+    }
+    if (!this.coolerStage) {
+      this.coolerStage = mountCooler3DStage(this.coolerHostEl, 'cooler', s.coolerItems, this.coolerSelectedUid, {
+        onSelect: (uid) => {
+          this.coolerSelectedUid = uid;
+          this.renderCoolerModal(gameStore.getState());
+        },
+        onMove: (uid, x, y) => {
+          gameStore.getState().moveCoolerItem(uid, x, y);
+        },
+      });
+      this.coolerStage.setTopView(this.coolerTopView);
+    } else {
+      this.coolerStage.update(s.coolerItems, this.coolerSelectedUid);
+    }
 
     const sel = s.coolerItems.find((i) => i.uid === this.coolerSelectedUid) ?? null;
     const selDef = sel ? getCoolerDef(sel.kind) : null;
@@ -4209,20 +4224,32 @@ export class GameHUD {
   // ===== v75 Mega Life-Sim Modal Renderers =====
 
   private renderFridgeModal(s: GameState): void {
-    this.fridgeCleanup?.();
     const metaEl = document.getElementById('fridge-meta');
     if (metaEl) {
-      metaEl.innerHTML = `ของในตู้เย็นบ้าน <b>${s.fridgeItems.length}/28 ชิ้น</b> · กระติกท้ายรถ <b>${s.coolerItems.length}/24 ชิ้น</b> · ลากจัดเรียงอิสระและโอนสลับได้`;
-    }
-    this.fridgeCleanup = mountCoolerOrganizer(this.fridgeHostEl, s.fridgeItems, this.fridgeSelectedUid, {
-      onSelect: (uid) => {
-        this.fridgeSelectedUid = uid;
+      metaEl.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+        <span>ตู้เย็นบ้าน 3D: <b>${s.fridgeItems.length}/28 ชิ้น</b> · กระติกท้ายรถ <b>${s.coolerItems.length}/24 ชิ้น</b></span>
+        <button class="home-up-btn secondary" style="padding:3px 8px; font-size:11px;" id="btn-fr-view">${this.fridgeTopView ? 'มุมเฉียง 3D' : 'มุมบน Top'}</button>
+      </div>`;
+      document.getElementById('btn-fr-view')?.addEventListener('click', () => {
+        this.fridgeTopView = !this.fridgeTopView;
+        this.fridgeStage?.setTopView(this.fridgeTopView);
         this.renderFridgeModal(gameStore.getState());
-      },
-      onMove: (uid, x, y) => {
-        gameStore.getState().moveFridgeItem(uid, x, y);
-      },
-    });
+      });
+    }
+    if (!this.fridgeStage) {
+      this.fridgeStage = mountCooler3DStage(this.fridgeHostEl, 'fridge', s.fridgeItems, this.fridgeSelectedUid, {
+        onSelect: (uid) => {
+          this.fridgeSelectedUid = uid;
+          this.renderFridgeModal(gameStore.getState());
+        },
+        onMove: (uid, x, y) => {
+          gameStore.getState().moveFridgeItem(uid, x, y);
+        },
+      });
+      this.fridgeStage.setTopView(this.fridgeTopView);
+    } else {
+      this.fridgeStage.update(s.fridgeItems, this.fridgeSelectedUid);
+    }
     const sel = s.fridgeItems.find((i) => i.uid === this.fridgeSelectedUid) ?? null;
     const selDef = sel ? getCoolerDef(sel.kind) : null;
     this.fridgeToolbarEl.innerHTML = sel && selDef

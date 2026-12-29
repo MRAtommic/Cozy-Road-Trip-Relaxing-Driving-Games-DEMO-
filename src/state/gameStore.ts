@@ -1,5 +1,6 @@
 import { createStore } from 'zustand/vanilla';
 import { CoolerItemDef, CoolerPlacedItem, getCoolerDef } from '../ui/CoolerOrganizer';
+import { emitConsume3D } from '../world/ConsumableProps3D';
 
 export type GameMode = 'title' | 'playing' | 'paused';
 export type ControlMode = 'foot' | 'driving';
@@ -2348,8 +2349,10 @@ export const gameStore = createStore<GameState>((set, get) => ({
       energy: Math.min(100, s.energy + (def.energy ?? 0)),
       mood: Math.min(100, s.mood + (def.mood ?? 0)),
       alcoholLevel: nextAlc,
+      activeModal: 'none',
     });
     persistCooler(next);
+    emitConsume3D(target.kind, def.label);
     s.showToast(
       `หยิบ "${def.label}" จากกระติกมากิน/ดื่มแล้ว!`,
       alcDelta > 0
@@ -2392,8 +2395,10 @@ export const gameStore = createStore<GameState>((set, get) => ({
       energy: Math.min(100, s.energy + (def.energy ?? 0)),
       mood: Math.min(100, s.mood + (def.mood ?? 0)),
       alcoholLevel: nextAlc,
+      activeModal: 'none',
     });
     persistFridge(next);
+    emitConsume3D(target.kind, def.label);
     s.showToast(`หยิบ "${def.label}" จากตู้เย็นบ้านมากินแล้ว!`);
   },
   transferCoolerToFridge: (uid) => {
@@ -3018,6 +3023,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
     get().addXp(25);
     get().unlockAchievement('iron_chef');
     persistProgress(get());
+    emitConsume3D(rec.packItemId || rec.name, rec.name);
     s.showToast(
       `ทำ "${rec.name}" กินอิ่มอร่อยที่บ้าน!`,
       `ความอิ่ม +${Math.round(rec.hunger * proMult)}% · อารมณ์ +${rec.mood}%`
@@ -3453,6 +3459,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
     });
     const done = get().completeMission('drink_coffee');
     persistProgress(get());
+    emitConsume3D('coffee', 'กาแฟดริป ดอยหมอก');
     if (!done) {
       s.showToast('กาแฟดริปหอมกรุ่น (฿45)', 'พลังงาน +55% · ความสดชื่น +35% หายง่วงทันที!');
     }
@@ -3599,8 +3606,10 @@ export const gameStore = createStore<GameState>((set, get) => ({
       hunger: Math.min(100, s.hunger + (def.hungerGain ?? 0)),
       thirst: Math.min(100, s.thirst + (def.thirstGain ?? 0)),
       energy: Math.min(100, s.energy + (def.energyGain ?? 0)),
+      activeModal: 'none',
     });
     persistProgress(get());
+    emitConsume3D(def.id || def.name, def.name);
     s.showToast(`ใช้ "${def.name}" แล้ว`, def.desc);
   },
   emergencyRefuel: () => {

@@ -1049,6 +1049,63 @@ export class AudioEngine {
   }
 
   /**
+   * Realistic rhythmic glug-glug liquid swallow SFX for drinking water/beer/liquor/tea/coffee!
+   */
+  public playDrinkGlug(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    [0, 0.28, 0.56].forEach((offset, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      const base = 185 + i * 24;
+      osc.frequency.setValueAtTime(base, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(base * 2.1, now + offset + 0.08);
+      osc.frequency.exponentialRampToValueAtTime(base * 0.9, now + offset + 0.19);
+      g.gain.setValueAtTime(0.001, now + offset);
+      g.gain.linearRampToValueAtTime(0.11 * this.masterVol, now + offset + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.21);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.23);
+    });
+  }
+
+  /**
+   * Realistic crisp munch/crunch SFX for eating pork/beef/rice/noodles/snacks!
+   */
+  public playEatCrunch(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    [0, 0.3, 0.62].forEach((offset) => {
+      if (!this.ctx || !this.masterGain) return;
+      const len = Math.floor(this.ctx.sampleRate * 0.11);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 950 + Math.random() * 480;
+      bp.Q.value = 1.6;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.12 * this.masterVol, now + offset);
+      g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.12);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.masterGain);
+      src.start(now + offset);
+    });
+  }
+
+  /**
    * Happy friendly Thai Soi Dog double bark!
    */
   public playDogBark(): void {

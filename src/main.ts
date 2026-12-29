@@ -26,6 +26,7 @@ import { GrandWorld2, GrandWorld2Callbacks } from './world/GrandWorld2';
 import { NPCManager } from './entities/NPCManager';
 import { VehicleController } from './entities/VehicleController';
 import { PlayerController } from './entities/PlayerController';
+import { ConsumeAnimator3D } from './entities/ConsumeAnimator3D';
 import { applyGirlfriendOutfitColors, GirlfriendCompanion } from './entities/GirlfriendCompanion';
 import { CREW_BANTER_LINES, FriendCompanion } from './entities/FriendCompanions';
 import { PetCompanion } from './entities/PetCompanion';
@@ -563,6 +564,7 @@ const allColliders: THREE.Box3[] = [
 const npcManager = new NPCManager(scene);
 const vehicle = new VehicleController(scene);
 const player = new PlayerController(scene, starterHome.spawnPoint);
+const consumeAnim = new ConsumeAnimator3D(camera, scene, audio);
 const girlfriend = new GirlfriendCompanion(scene);
 const friendBas = new FriendCompanion(scene, 'bas');
 const friendMay = new FriendCompanion(scene, 'may');
@@ -1526,7 +1528,8 @@ function animate(): void {
         camera.fov = 50;
         camera.updateProjectionMatrix();
         camera.lookAt(landmarkPhoto.lookAt);
-        gameRenderer.render();
+        consumeAnim.update(0);
+  gameRenderer.render();
         const url = gameRenderer.captureSnapshotDataUrl();
         const st = gameStore.getState();
         const h = Math.floor(st.timeHours) % 24;
@@ -2123,6 +2126,7 @@ function animate(): void {
   if (state.gameMode === 'playing' && state.controlMode === 'driving' && state.cameraMode === 'hood' && state.activeModal !== 'garage') {
     vehicle.renderMirrors(gameRenderer.renderer, scene, state.settings.graphics);
   }
+  consumeAnim.update(dt);
   gameRenderer.render();
 }
 

@@ -5,6 +5,7 @@ import { buildInstancedTrees } from './Trees';
 import { buildTraditionalThaiHouse, createThaiSpiritHouse } from './ThaiLandmarks';
 import { createOverheadGantrySign } from './SignFactory';
 import { CoolerItemDef } from '../ui/CoolerOrganizer';
+import { createConsumableProp3D } from './ConsumableProps3D';
 
 export interface WalkInShopItem {
   id: string;
@@ -17,70 +18,19 @@ export interface WalkInShopItem {
 }
 
 export function createShopItemMesh(kind: CoolerItemDef['kind']): THREE.Group {
-  const g = new THREE.Group();
-  if (kind === 'pork' || kind === 'beef' || kind === 'shrimp') {
-    const tray = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.08, 0.28),
-      new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.35 })
-    );
-    tray.position.y = 0.04;
-    const meatHex = kind === 'pork' ? 0xd97a72 : kind === 'beef' ? 0x8f2420 : 0xea7c42;
-    const meat = new THREE.Mesh(
-      new THREE.BoxGeometry(0.34, 0.08, 0.2),
-      new THREE.MeshStandardMaterial({ color: meatHex, roughness: 0.45 })
-    );
-    meat.position.y = 0.09;
-    const wrap = new THREE.Mesh(
-      new THREE.BoxGeometry(0.43, 0.02, 0.29),
-      new THREE.MeshStandardMaterial({ color: 0xe6f4ff, transparent: true, opacity: 0.42, roughness: 0.12 })
-    );
-    wrap.position.y = 0.14;
-    g.add(tray, meat, wrap);
-  } else if (kind === 'water') {
-    const mat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.85, roughness: 0.18 });
-    const capMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.3 });
-    for (const [bx, bz] of [[-0.08, -0.05], [0.08, -0.05], [-0.08, 0.05], [0.08, 0.05]]) {
-      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.28, 10), mat);
-      b.position.set(bx, 0.14, bz);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.04, 8), capMat);
-      cap.position.set(bx, 0.3, bz);
-      g.add(b, cap);
+  if (kind === 'water') {
+    // 4-pack of gleaming printed water bottles on the Mini-Mart shelf!
+    const pack = new THREE.Group();
+    for (const [bx, bz] of [[-0.075, -0.055], [0.075, -0.055], [-0.075, 0.055], [0.075, 0.055]]) {
+      const b = createConsumableProp3D('water');
+      b.position.set(bx, 0, bz);
+      pack.add(b);
     }
-  } else if (kind === 'liquor' || kind === 'beer') {
-    const glassCol = kind === 'liquor' ? 0x7c3f1d : 0x166534;
-    const labelCol = kind === 'liquor' ? 0xfde68a : 0xfacc15;
-    const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.055, 0.06, 0.24, 12),
-      new THREE.MeshStandardMaterial({ color: glassCol, roughness: 0.14, metalness: 0.25 })
-    );
-    body.position.y = 0.12;
-    const neck = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.02, 0.048, 0.12, 10),
-      new THREE.MeshStandardMaterial({ color: glassCol, roughness: 0.14, metalness: 0.25 })
-    );
-    neck.position.y = 0.29;
-    const lbl = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.058, 0.058, 0.085, 12),
-      new THREE.MeshStandardMaterial({ color: labelCol, roughness: 0.5 })
-    );
-    lbl.position.y = 0.13;
-    g.add(body, neck, lbl);
-  } else if (kind === 'ice') {
-    const bag = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.38, 0.22),
-      new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.86, roughness: 0.2 })
-    );
-    bag.position.y = 0.19;
-    g.add(bag);
-  } else {
-    const cup = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.065, 0.045, 0.2, 12),
-      new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3 })
-    );
-    cup.position.y = 0.1;
-    g.add(cup);
+    return pack;
   }
-  return g;
+  const m = createConsumableProp3D(kind);
+  m.scale.setScalar(1.08);
+  return m;
 }
 
 export interface CityZoneResult {
