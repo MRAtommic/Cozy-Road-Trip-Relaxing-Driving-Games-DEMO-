@@ -275,12 +275,12 @@ export class TouchControls {
     tap('#t-fs', () => toggleFullscreenMode(), true);
     tap('#t-set', () => this.input.triggerKey('KeyO'), true);
     tap('#t-interact', () => this.input.triggerKey('KeyE'));
-    tap('#t-drive-act', () => this.input.triggerKey('KeyE'));
+    tap('#t-drive-act', () => this.input.triggerKey('KeyY'));
     tap('#t-enter', () => this.input.triggerKey('KeyF'));
     tap('#t-exit', () => this.input.triggerKey('KeyF'));
     tap('#t-horn', () => this.input.triggerKey('KeyH'));
     tap('#t-gear-down', () => this.input.triggerKey('KeyQ'));
-    tap('#t-gear-up', () => this.input.triggerKey('ShiftRight'));
+    tap('#t-gear-up', () => this.input.triggerKey('KeyE'));
 
     tap('#t-view', () => {
       // Triggers V on foot (1st/3rd) OR C while driving (chase/cockpit)
@@ -381,7 +381,10 @@ export class TouchControls {
       }
     } else {
       const prompt = s.interactionPrompt;
-      if (prompt && prompt.key === 'E') {
+      if (s.fuel <= 0.15) {
+        this.btnDriveAct.textContent = 'เติมน้ำมันฉุกเฉิน (+40%)';
+        this.btnDriveAct.classList.remove('hidden');
+      } else if (prompt && (prompt.key === 'Y' || prompt.key === 'E')) {
         this.btnDriveAct.textContent = prompt.label;
         this.btnDriveAct.classList.remove('hidden');
       } else {
