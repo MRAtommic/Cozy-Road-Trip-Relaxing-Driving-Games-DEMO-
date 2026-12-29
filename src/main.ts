@@ -187,7 +187,7 @@ const policeCallbacks: PoliceCallbacks = {
     );
   },
   onChaseCaught: (reason) => {
-    gameStore.getState().issuePoliceFine(400, `โดนตำรวจทางหลวงสกัดจับ (${reason}) · ชำระค่าปรับ ฿400`);
+    gameStore.getState().issuePoliceFine(200, `โดนตำรวจทางหลวงสกัดจับ (${reason}) · ชำระค่าปรับ ฿200`);
   },
   onAlertUpdate: (alert) => {
     const cur = gameStore.getState().policeAlert;
