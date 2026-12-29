@@ -566,9 +566,7 @@ function buildMountainOverlook(
  * Zone 4: Animated Turquoise Ocean + Red-and-White Coastal Lighthouse Landmark (Z = 1560)
  */
 function buildCoastalLighthouseAndOcean(
-  mats: PBRMaterialSet,
-  colliders: THREE.Box3[],
-  hotspots: WorldHotspot[]
+  _mats: PBRMaterialSet
 ): {
   group: THREE.Group;
   oceanMesh: THREE.Mesh;
@@ -629,88 +627,16 @@ function buildCoastalLighthouseAndOcean(
     pondShader.update(elapsed, sunDir, fogColor, fogDensity);
   };
 
-  // Coastal Lighthouse & Beach Overlook at Z = 1560
+  // Coastal Lighthouse Promontory, Keeper Cottage & Rotating Beam are built in LandmarkMasterpieces.ts (10-Pillar Upgrade!)
   const z = 1560;
   const rx = getRoadCenterX(z);
   const ry = getRoadElevation(z);
-  const lhX = rx + 20;
-
-  // Beachfront concrete parking & timber promenade
-  const lot = new THREE.Mesh(new THREE.BoxGeometry(22, 0.2, 34), mats.concrete);
-  lot.position.set(rx + 14, ry + 0.04, z);
-  lot.receiveShadow = true;
-  g.add(lot);
-
-  // Classic Red-and-White Striped Lighthouse Tower (16m tall!)
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf4eee2, roughness: 0.6 });
-  const redMat = new THREE.MeshStandardMaterial({ color: 0xc23e2b, roughness: 0.55 });
-  const bandHeights = [
-    { y: 1.5, r1: 2.3, r2: 2.05, h: 3.0, m: whiteMat },
-    { y: 4.5, r1: 2.05, r2: 1.8, h: 3.0, m: redMat },
-    { y: 7.5, r1: 1.8, r2: 1.55, h: 3.0, m: whiteMat },
-    { y: 10.5, r1: 1.55, r2: 1.32, h: 3.0, m: redMat },
-    { y: 13.0, r1: 1.32, r2: 1.25, h: 2.0, m: whiteMat },
-  ];
-  for (const b of bandHeights) {
-    const seg = new THREE.Mesh(new THREE.CylinderGeometry(b.r2, b.r1, b.h, 20), b.m);
-    seg.position.set(lhX + 5, ry + b.y, z);
-    seg.castShadow = true;
-    seg.receiveShadow = true;
-    g.add(seg);
-  }
-  // Lantern room glass + domed roof + warm beacon light
-  const gallery = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 1.65, 0.28, 20), mats.darkSteel);
-  gallery.position.set(lhX + 5, ry + 14.1, z);
-  g.add(gallery);
-
-  const lanternGlass = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.15, 1.15, 1.8, 16),
-    new THREE.MeshBasicMaterial({ color: 0xffe8a3 })
-  );
-  lanternGlass.position.set(lhX + 5, ry + 15.1, z);
-  g.add(lanternGlass);
-
-  const dome = new THREE.Mesh(new THREE.ConeGeometry(1.5, 1.6, 16), redMat);
-  dome.position.set(lhX + 5, ry + 16.8, z);
-  g.add(dome);
-
-  const beacon = new THREE.PointLight(0xffdd88, 6.0, 48, 1.4);
-  beacon.position.set(lhX + 5, ry + 15.2, z);
-  g.add(beacon);
-
-  colliders.push(
-    new THREE.Box3(
-      new THREE.Vector3(lhX + 2.4, ry, z - 2.6),
-      new THREE.Vector3(lhX + 7.6, ry + 16, z + 2.6)
-    )
-  );
-
-  // Coastal Landmark Sign (Zero occlusion park wooden sign!)
-  const board = createParkWoodenSign('#1b5869', 'แหลมประภาคาร · หาดทางไกล', 'LANDMARK · ปลายทางชายทะเล', 3.4, 1.45);
-  board.position.set(rx + 12, ry + 0.1, z - 8);
-  board.rotation.y = -Math.PI / 2;
-  g.add(board);
-
-  spawnModel(g, '/assets/models/ph/painted_wooden_bench/painted_wooden_bench_1k.gltf', {
-    position: new THREE.Vector3(rx + 15, ry + 0.14, z + 8),
-    rotationY: Math.PI / 2,
-    targetHeight: 0.88,
-  });
-
-  hotspots.push({
-    id: 'landmark_lighthouse',
-    type: 'landmark',
-    landmarkId: 'coastal_lighthouse',
-    position: new THREE.Vector3(rx + 16, ry, z),
-    radius: 8.5,
-    label: 'เช็กอินแลนด์มาร์ค "แหลมประภาคาร หาดทางไกล"',
-    sublabel: 'ถึงปลายทางชายทะเล! บันทึกตราประทับลงสมุดเดินทาง',
-  });
+  const lhX = rx + 25;
 
   return {
     group: g,
     oceanMesh,
-    beaconPos: new THREE.Vector3(lhX + 5, ry + 15.2, z),
+    beaconPos: new THREE.Vector3(lhX, ry + 18.8, z),
     updateWater,
   };
 }
@@ -762,11 +688,10 @@ export function buildOpenWorld(mats: PBRMaterialSet): OpenWorldResult {
     sublabel: 'เขย่ากระบอกไม้ไผ่ดูดวงการเดินทาง',
   });
 
-  // 4. Zone 3: Pine Mountain Overlook Landmark
-  farGroup.add(buildMountainOverlook(mats, hotspots));
+  // 4. Zone 3: Pine Mountain Skywalk Overlook is built in LandmarkMasterpieces.ts (10-Pillar Upgrade!)
 
-  // 5. Zone 4: Reflective Ocean, Fishing Pier & Coastal Lighthouse Landmark
-  const coast = buildCoastalLighthouseAndOcean(mats, colliders, hotspots);
+  // 5. Zone 4: Reflective Ocean & Sea Stacks (Lighthouse Promontory built in LandmarkMasterpieces.ts!)
+  const coast = buildCoastalLighthouseAndOcean(mats);
   farGroup.add(coast.group);
   hotspots.push({
     id: 'pier_fishing',

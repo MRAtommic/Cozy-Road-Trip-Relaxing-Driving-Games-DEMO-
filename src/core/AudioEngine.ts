@@ -1,4 +1,5 @@
 import { VehicleId } from '../state/gameStore';
+import { assetUrl } from './assets';
 
 /**
  * Procedural Web Audio API Car Engine & Road-Trip Sound Synthesizer
@@ -20,14 +21,16 @@ export class AudioEngine {
   private engineVol = 0.75;
   private muted = false;
 
-  // Cozy Procedural Car Radio / Lo-Fi Music Player (0 KB file bloat!)
+  // Real MP3 In-Car Road-Trip Radio Player (Plays/Pauses real Thai MP3 tracks on 3D car monitor!)
   public radioPlaying = false;
   public radioStationIdx = 0;
   public static readonly RADIO_STATIONS = [
-    { name: 'Lo-Fi ยามเช้า', freq: '91.5 FM', color: '#e6a23c', chords: [[261.6, 329.6, 392.0, 493.9], [220.0, 261.6, 329.6, 392.0], [174.6, 220.0, 261.6, 329.6], [196.0, 246.9, 293.7, 349.2]] },
-    { name: 'อะคูสติกริมทะเล', freq: '98.0 FM', color: '#4cb5ab', chords: [[293.7, 370.0, 440.0, 554.4], [246.9, 293.7, 370.0, 440.0], [196.0, 246.9, 293.7, 370.0], [220.0, 277.2, 329.6, 392.0]] },
-    { name: 'แจ๊สยามค่ำ', freq: '104.5 FM', color: '#c85a32', chords: [[233.1, 293.7, 349.2, 440.0], [196.0, 233.1, 293.7, 349.2], [155.6, 196.0, 233.1, 293.7], [174.6, 220.0, 261.6, 311.1]] },
+    { name: 'คืนไฟราว Lo-Fi ขับชิลล์', freq: '91.5 FM', color: '#e6a23c', url: '/audio/radio/track_lofi.mp3', chords: [[261.6, 329.6, 392.0, 493.9], [220.0, 261.6, 329.6, 392.0], [174.6, 220.0, 261.6, 329.6], [196.0, 246.9, 293.7, 349.2]] },
+    { name: 'พิณแคนยามแลง ชมวิวเขา', freq: '98.0 FM', color: '#4cb5ab', url: '/audio/radio/track_dusk.mp3', chords: [[293.7, 370.0, 440.0, 554.4], [246.9, 293.7, 370.0, 440.0], [196.0, 246.9, 293.7, 370.0], [220.0, 277.2, 329.6, 392.0]] },
+    { name: 'ปูปลาร้าฟังก์ ซิ่งริมหาด', freq: '101.5 FM', color: '#f28b50', url: '/audio/radio/track_funk.mp3', chords: [[233.1, 293.7, 349.2, 440.0], [196.0, 233.1, 293.7, 349.2], [155.6, 196.0, 233.1, 293.7], [174.6, 220.0, 261.6, 311.1]] },
+    { name: 'โจ๊ะซิ่งทางไกล 104', freq: '104.5 FM', color: '#c85a32', url: '/audio/radio/track_zing.mp3', chords: [[261.6, 329.6, 392.0, 493.9], [220.0, 261.6, 329.6, 392.0], [174.6, 220.0, 261.6, 329.6], [196.0, 246.9, 293.7, 349.2]] },
   ];
+  private radioAudioEl: HTMLAudioElement | null = null;
   private musicTimer: number | null = null;
   private musicStep = 0;
   private radioGain: GainNode | null = null;
@@ -176,9 +179,9 @@ export class AudioEngine {
     this.unlock();
     this.radioPlaying = !this.radioPlaying;
     if (this.radioPlaying) {
-      this.startRadioLoop();
+      this.playRealRadioTrack(false);
     } else {
-      this.stopRadioLoop();
+      this.pauseRealRadioTrack();
     }
     return this.radioPlaying;
   }
@@ -186,11 +189,38 @@ export class AudioEngine {
   public nextRadioStation(): string {
     this.unlock();
     this.radioStationIdx = (this.radioStationIdx + 1) % AudioEngine.RADIO_STATIONS.length;
-    if (!this.radioPlaying) {
-      this.radioPlaying = true;
-      this.startRadioLoop();
-    }
+    this.radioPlaying = true;
+    this.playRealRadioTrack(true);
     return AudioEngine.RADIO_STATIONS[this.radioStationIdx].name;
+  }
+
+  private playRealRadioTrack(forceReload: boolean): void {
+    this.stopRadioLoop();
+    const st = AudioEngine.RADIO_STATIONS[this.radioStationIdx];
+    const fullUrl = assetUrl(st.url);
+
+    if (!this.radioAudioEl) {
+      const el = new Audio(fullUrl);
+      el.loop = true;
+      el.crossOrigin = 'anonymous';
+      this.radioAudioEl = el;
+    } else if (forceReload || !this.radioAudioEl.src.endsWith(st.url)) {
+      this.radioAudioEl.src = fullUrl;
+      this.radioAudioEl.currentTime = 0;
+    }
+    this.radioAudioEl.muted = this.muted;
+    this.radioAudioEl.volume = Math.max(0, Math.min(1, this.masterVol * 0.55));
+    void this.radioAudioEl.play().catch(() => {
+      // Fallback to cozy synth groove if browser blocks audio
+      if (this.radioPlaying) this.startRadioLoop();
+    });
+  }
+
+  private pauseRealRadioTrack(): void {
+    this.stopRadioLoop();
+    if (this.radioAudioEl) {
+      this.radioAudioEl.pause();
+    }
   }
 
   private startRadioLoop(): void {
@@ -500,6 +530,10 @@ export class AudioEngine {
     this.muted = muted;
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(muted ? 0 : master, this.ctx.currentTime, 0.04);
+    }
+    if (this.radioAudioEl) {
+      this.radioAudioEl.muted = muted;
+      this.radioAudioEl.volume = Math.max(0, Math.min(1, master * 0.55));
     }
   }
 

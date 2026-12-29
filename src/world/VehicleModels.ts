@@ -1601,10 +1601,6 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   footwellLedStrip.position.set(0.0, -0.455, 0.49);
   pedalBox.add(footwellLedStrip);
 
-  const footwellLight = new THREE.PointLight(0xffdfb0, 1.35, 0.95, 1.8);
-  footwellLight.position.set(0.0, -0.48, 0.46);
-  pedalBox.add(footwellLight);
-
   const makePedal = (
     px: number,
     pz: number,

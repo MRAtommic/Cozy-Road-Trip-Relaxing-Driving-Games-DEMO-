@@ -18,6 +18,7 @@ import { WeatherSystem } from './graphics/WeatherSystem';
 import { ScenicStarManager } from './world/ScenicStars';
 import { SpeedTrapManager } from './world/SpeedTraps';
 import { buildScenicWonders } from './world/ScenicWonders';
+import { buildLandmarkMasterpieces } from './world/LandmarkMasterpieces';
 import { GhostCallbacks, ThaiGhostManager } from './world/ThaiGhostSystem';
 import { PoliceCallbacks, ThaiPoliceSystem } from './world/PoliceSystem';
 import { GrandWorld2, GrandWorld2Callbacks } from './world/GrandWorld2';
@@ -110,6 +111,8 @@ const scenicStars = new ScenicStarManager(scene, gameStore.getState().collectedS
 const speedTraps = new SpeedTrapManager(scene);
 const scenicWonders = buildScenicWonders(openWorld.hotspots);
 scene.add(scenicWonders.group);
+const landmarkMasterpieces = buildLandmarkMasterpieces(materials, openWorld.colliders, openWorld.hotspots);
+scene.add(landmarkMasterpieces.group);
 const ghostManager = new ThaiGhostManager(scene);
 const policeSystem = new ThaiPoliceSystem(scene);
 const grandWorld2 = new GrandWorld2(scene, openWorld.hotspots);
@@ -490,6 +493,24 @@ const lanternMat = new THREE.MeshBasicMaterial({ color: 0xffd06e });
 
 const raycaster = new THREE.Raycaster();
 const pointerNdc = new THREE.Vector2();
+
+// Subtle pointer hover cursor on 3D In-Car Radio Touchscreen & Phone Mount so clicking feels tactile!
+canvas.addEventListener('pointermove', (e) => {
+  const s = gameStore.getState();
+  if (s.gameMode !== 'playing' || s.controlMode !== 'driving' || s.cameraMode !== 'hood' || s.activeModal !== 'none') {
+    canvas.style.cursor = '';
+    return;
+  }
+  const rect = canvas.getBoundingClientRect();
+  pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointerNdc, camera);
+  const radioMesh = vehicle.getCockpitRadioMesh();
+  const phoneMesh = vehicle.getCockpitPhoneMesh();
+  const hitRadio = radioMesh && raycaster.intersectObject(radioMesh, false).length > 0;
+  const hitPhone = phoneMesh && raycaster.intersectObject(phoneMesh, false).length > 0;
+  canvas.style.cursor = hitRadio || hitPhone ? 'pointer' : '';
+});
 
 canvas.addEventListener('click', (e) => {
   const s = gameStore.getState();
@@ -889,6 +910,7 @@ function animate(): void {
   const isNight = h >= 17.6 || h <= 6.2;
 
   openWorld.updateWater(elapsed, environment.sunPos, environment.fog.color, environment.fog.density);
+  landmarkMasterpieces.update(elapsed, isNight, environment.sunPos, environment.fog.color, environment.fog.density);
   scenicWonders.update(elapsed);
   worldProps.update(elapsed, isNight);
   volumetric.update(elapsed, environment.daylight, environment.golden, environment.sunPos);
@@ -1252,7 +1274,8 @@ window.setTimeout(() => {
   setBootProgress(78, 'กำลังอุ่นเชดเดอร์กราฟิก 3D (Shader Warm-up) เพื่อความลื่นไหลบน PC...');
   requestAnimationFrame(() => {
     try {
-      // Pre-compile all PBR & foliage WebGL shaders once during loading screen so first drive/chase has ZERO freeze!
+      // Pre-compile all PBR, foliage, cockpit & mirror shaders once during loading screen so switching camera [C] or police chase has ZERO freeze!
+      vehicle.warmUpCockpit(gameRenderer.renderer, scene);
       gameRenderer.renderer.compile(scene, camera);
       gameRenderer.render();
     } catch {

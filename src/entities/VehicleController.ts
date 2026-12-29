@@ -550,6 +550,33 @@ export class VehicleController {
    * Renders live, real-world rear reflections onto the 3D Left Side Mirror, Right Side Mirror,
    * and Center Rearview Mirror inside the vehicle cockpit!
    */
+  /**
+   * Pre-compiles cockpitRig shaders & all 3 mirror WebGLRenderTargets ONCE during the Boot Loading Screen
+   * so pressing [C] to switch Chase <-> 1st-Person Cockpit is 100% INSTANT (0ms freeze)!
+   */
+  public warmUpCockpit(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
+    const rig = this.cockpitRig;
+    if (!rig) return;
+    const prevVis = rig.group.visible;
+    rig.group.visible = true;
+    this.root.updateMatrixWorld(true);
+    const prevRT = renderer.getRenderTarget();
+    const prevAuto = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    try {
+      for (const rt of [this.mirrorLeftRT, this.mirrorRightRT, this.mirrorCenterRT]) {
+        renderer.setRenderTarget(rt);
+        renderer.clear();
+        renderer.render(scene, this.mirrorCam);
+      }
+    } catch {
+      // ignore if context lost
+    }
+    renderer.setRenderTarget(prevRT);
+    renderer.shadowMap.autoUpdate = prevAuto;
+    rig.group.visible = prevVis;
+  }
+
   public renderMirrors(
     renderer: THREE.WebGLRenderer,
     scene: THREE.Scene,
