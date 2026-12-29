@@ -960,6 +960,7 @@ export class GameHUD {
               </div>
               <div style="display:flex; flex-direction:column; gap:6px;">
                 <button class="btn-checkout" id="phone-job-btn" style="margin-top:0; padding:8px 10px; font-size:12.5px;">รับงานส่งของ/รับส่งชาวบ้าน (+฿)</button>
+                <button class="btn-checkout" id="phone-contraband-btn" style="margin-top:0; padding:8px 10px; font-size:12px; background:#9a3412;">งานลับ: ขนแป้งสาลีไม่เสียภาษี (+฿2,400 · เสี่ยงด่าน!)</button>
                 <button class="phone-clear-btn" id="phone-fuel-rescue" style="border-color:#e6a23c; color:#f4d37e;">เรียกพี่วินส่งน้ำมัน (+45% · ฿150)</button>
                 <button class="phone-clear-btn" id="phone-clear-pin">ยกเลิกหมุดนำทาง</button>
               </div>
@@ -1362,6 +1363,10 @@ export class GameHUD {
     });
     document.getElementById('phone-job-btn')!.addEventListener('click', () => {
       gameStore.getState().startDeliveryJob();
+      gameStore.getState().closeModal();
+    });
+    document.getElementById('phone-contraband-btn')!.addEventListener('click', () => {
+      gameStore.getState().startContrabandJob();
       gameStore.getState().closeModal();
     });
     document.getElementById('phone-fuel-rescue')!.addEventListener('click', () => {
@@ -2182,7 +2187,10 @@ export class GameHUD {
       const distM = Math.round(Math.hypot(j.destX - s.playerX, j.destZ - s.playerZ));
       const mm = Math.floor(j.timeLeftSec / 60);
       const ss = Math.floor(j.timeLeftSec % 60);
-      this.jobHudTitle.textContent = `${j.parcelName} → ${j.destLabel}`;
+      this.jobHudTitle.textContent = j.isContraband
+        ? `[เสี่ยงด่าน!] ${j.parcelName} → ${j.destLabel}`
+        : `${j.parcelName} → ${j.destLabel}`;
+      this.jobHudEl.style.borderColor = j.isContraband ? '#ef4444' : 'rgba(244, 211, 126, 0.42)';
       this.jobHudMeta.textContent = `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')} · ${distM} ม. · สภาพ ${j.integrity}%`;
       this.jobHudFill.style.width = `${j.integrity}%`;
       this.jobHudFill.style.background = j.integrity >= 70 ? '#4ade80' : j.integrity >= 40 ? '#facc15' : '#ef4444';

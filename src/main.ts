@@ -148,21 +148,36 @@ const grandWorld2Callbacks: GrandWorld2Callbacks = {
 
 const policeCallbacks: PoliceCallbacks = {
   onInspectionStart: (label) => {
+    const hasFlour = !!gameStore.getState().deliveryJob?.isContraband;
     gameStore.getState().setDialogue({
       name: 'ร.ต.อ. สมชาย · ตำรวจทางหลวง',
       role: label,
-      text: 'สวัสดีครับ ขอตรวจสอบใบขับขี่และตรวจสภาพรถสักครู่นะครับ... (กำลังตรวจเช็ก)',
+      text: hasFlour
+        ? 'สวัสดีครับ ขอเปิดดูท้ายรถหน่อยนะครับ... เอ๊ะ?! กระสอบแป้งสาลีพวกนี้ไม่มีใบเสียภาษีนิครับ!!'
+        : 'สวัสดีครับ ขอตรวจสอบใบขับขี่และตรวจสภาพรถสักครู่นะครับ... (กำลังตรวจเช็ก)',
     });
   },
   onInspectionPass: (label) => {
+    const st = gameStore.getState();
+    if (st.deliveryJob?.isContraband) {
+      // Police discover & confiscate the Untaxed Wheat Flour -> FAIL mission + trigger immediate Police Chase!
+      st.confiscateContrabandJob();
+      st.setDialogue(null);
+      policeSystem.startChase(
+        vehicle.root.position,
+        'ตำรวจตรวจพบและยึดแป้งสาลีไม่เสียภาษีท้ายรถ! รีบขับหนีเดี๋ยวนี้!',
+        policeCallbacks
+      );
+      return;
+    }
     audio.playReward();
-    gameStore.getState().setDialogue({
+    st.setDialogue({
       name: 'ร.ต.อ. สมชาย · ตำรวจทางหลวง',
       role: `${label} · ผ่านการตรวจ`,
       text: 'เอกสารครบถ้วน รถเรียบร้อยดีมากครับ! ขอบคุณที่ให้ความร่วมมือ เดินทางปลอดภัยนะครับ เชิญผ่านได้เลยครับ!',
     });
-    gameStore.getState().grantBonus(100, 'ผ่านด่านตรวจเรียบร้อย (+฿100)', 'พลเมืองดีมีวินัยจราจร · +40 XP');
-    gameStore.getState().addXp(40);
+    st.grantBonus(100, 'ผ่านด่านตรวจเรียบร้อย (+฿100)', 'พลเมืองดีมีวินัยจราจร · +40 XP');
+    st.addXp(40);
     window.setTimeout(() => {
       if (gameStore.getState().activeDialogue?.name.includes('ตำรวจทางหลวง')) {
         gameStore.getState().setDialogue(null);
@@ -919,22 +934,34 @@ function animate(): void {
       }
     }
 
-    // 360° Live Orbit Camera while Garage, Real 3D Car Wash, OR Photo Mode Studio is open!
+    // 360° Live Orbit Camera while Garage or Photo Studio is open;
+    // During Real 3D Car Wash -> Lock to a clean UNOBSTRUCTED front-3/4 elevated view inside the open bay entrance (ZERO wall blocking your car!)
     if (inGarage || inCarWash || inPhotoStudio) {
-      if (inPhotoStudio) {
-        const md = input.consumeMouseDelta();
-        garageOrbitAngle -= md.x * 0.008;
-      } else {
-        garageOrbitAngle += dt * (inCarWash ? 0.16 : 0.36);
-      }
       const vp = vehicle.root.position;
-      const r = inPhotoStudio ? 6.2 : inCarWash ? 4.9 : 5.4;
-      camera.position.set(
-        vp.x + Math.sin(garageOrbitAngle) * r,
-        vp.y + (inCarWash ? 2.15 : 1.9),
-        vp.z + Math.cos(garageOrbitAngle) * r
-      );
-      camera.lookAt(vp.x, vp.y + 0.95, vp.z);
+      if (inCarWash) {
+        const yaw = vehicle.root.rotation.y + 0.36; // clean open front-3/4 angle along bay axis!
+        const r = 4.35;
+        camera.position.set(
+          vp.x + Math.sin(yaw) * r,
+          vp.y + 2.25,
+          vp.z + Math.cos(yaw) * r
+        );
+        camera.lookAt(vp.x, vp.y + 0.92, vp.z);
+      } else {
+        if (inPhotoStudio) {
+          const md = input.consumeMouseDelta();
+          garageOrbitAngle -= md.x * 0.008;
+        } else {
+          garageOrbitAngle += dt * 0.36;
+        }
+        const r = inPhotoStudio ? 6.2 : 5.4;
+        camera.position.set(
+          vp.x + Math.sin(garageOrbitAngle) * r,
+          vp.y + 1.9,
+          vp.z + Math.cos(garageOrbitAngle) * r
+        );
+        camera.lookAt(vp.x, vp.y + 0.95, vp.z);
+      }
     }
 
     const focusPos = isDriving || inGarage ? vehicle.root.position : player.position;

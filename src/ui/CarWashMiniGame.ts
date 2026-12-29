@@ -229,57 +229,144 @@ export class CarWashMiniGame {
       ctx.fill();
     }
 
-    // 3. Real Flexible Curved Rubber Pressure-Washer Hose OR Yellow Car-Wash Sponge!
+    // 3. Realistic High-Pressure Car Wash Spray Gun + Matte-Black Braided Hydraulic Hose OR Contoured Yellow-Black Sponge!
     if (this.tool === 'hose_soak' || this.tool === 'hose_rinse') {
-      // Hose stretches organically from bottom-left wall reel to nozzle under your finger/mouse!
-      ctx.strokeStyle = '#0369a1';
-      ctx.lineWidth = 14;
+      const gunX = this.pointerX + 26;
+      const gunY = this.pointerY + 42;
+      const startX = -12;
+      const startY = h + 12;
+      const ctrlX = gunX * 0.42;
+      const ctrlY = h - 18;
+
+      // 3a. Soft drop shadow beneath heavy black hydraulic pressure hose
+      ctx.save();
       ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.38)';
+      ctx.lineWidth = 17;
       ctx.beginPath();
-      ctx.moveTo(12, h - 14);
-      ctx.quadraticCurveTo(this.pointerX * 0.42, h - 22, this.pointerX, this.pointerY + 18);
+      ctx.moveTo(startX + 4, startY + 6);
+      ctx.quadraticCurveTo(ctrlX + 4, ctrlY + 6, gunX + 18, gunY + 40);
       ctx.stroke();
 
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 6;
+      // 3b. Heavy Matte-Black Braided High-Pressure Rubber Hose Body
+      ctx.strokeStyle = '#14181e';
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, gunX + 16, gunY + 36);
       ctx.stroke();
 
-      // Chrome High-Pressure Spray Gun Nozzle
-      ctx.fillStyle = '#1e293b';
+      // Subtle dark-slate cylindrical highlight + braided reinforcement stitch sheen along hose!
+      ctx.strokeStyle = '#333b46';
+      ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.arc(this.pointerX, this.pointerY + 12, 11, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#e2e8f0';
-      ctx.beginPath();
-      ctx.arc(this.pointerX, this.pointerY + 12, 6.5, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(startX - 2, startY - 2);
+      ctx.quadraticCurveTo(ctrlX - 2, ctrlY - 3, gunX + 14, gunY + 34);
+      ctx.stroke();
 
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 8]);
+      ctx.beginPath();
+      ctx.moveTo(startX - 2, startY - 3);
+      ctx.quadraticCurveTo(ctrlX - 2, ctrlY - 4, gunX + 14, gunY + 33);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Yellow rubber kink-guard collar where hose connects into spray gun handle
+      ctx.strokeStyle = '#eab308';
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.moveTo(gunX + 18, gunY + 42);
+      ctx.lineTo(gunX + 10, gunY + 22);
+      ctx.stroke();
+
+      // 3c. Ergonomic Industrial High-Pressure Spray Gun + Stainless Steel Lance + Brass Nozzle!
+      ctx.translate(this.pointerX, this.pointerY);
+      const aimAngle = -0.68;
+      ctx.rotate(aimAngle);
+
+      // High-Pressure Wide Flat Fan-Jet Water Spray Cone shooting straight out of brass nozzle!
       if (this.pointerDown) {
-        const sprayG = ctx.createRadialGradient(this.pointerX, this.pointerY, 4, this.pointerX, this.pointerY, 54);
-        sprayG.addColorStop(0, 'rgba(224, 242, 254, 0.85)');
-        sprayG.addColorStop(0.55, 'rgba(56, 189, 248, 0.34)');
-        sprayG.addColorStop(1, 'rgba(56, 189, 248, 0)');
-        ctx.fillStyle = sprayG;
+        const coneG = ctx.createLinearGradient(0, 0, -135, 0);
+        coneG.addColorStop(0, 'rgba(240, 249, 255, 0.92)');
+        coneG.addColorStop(0.35, 'rgba(186, 230, 253, 0.45)');
+        coneG.addColorStop(1, 'rgba(186, 230, 253, 0.0)');
+        ctx.fillStyle = coneG;
         ctx.beginPath();
-        ctx.arc(this.pointerX, this.pointerY, 54, 0, Math.PI * 2);
+        ctx.moveTo(-2, -3);
+        ctx.lineTo(-132, -38);
+        ctx.lineTo(-132, 38);
+        ctx.lineTo(-2, 3);
+        ctx.closePath();
         ctx.fill();
       }
+
+      // Brass Quick-Connect Nozzle Tip at (0, 0)
+      ctx.fillStyle = '#d4a017';
+      ctx.strokeStyle = '#713f12';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-2, -5, 11, 10);
+      ctx.strokeRect(-2, -5, 11, 10);
+
+      // Brushed Stainless Steel Extension Lance Pipe
+      const lanceG = ctx.createLinearGradient(0, -4, 0, 4);
+      lanceG.addColorStop(0, '#94a3b8');
+      lanceG.addColorStop(0.5, '#f1f5f9');
+      lanceG.addColorStop(1, '#475569');
+      ctx.fillStyle = lanceG;
+      ctx.fillRect(9, -3.5, 48, 7);
+
+      // Industrial Yellow-Black Pressure Gun Body
+      ctx.fillStyle = '#1e242b';
+      ctx.beginPath();
+      ctx.roundRect(54, -10, 42, 20, 5);
+      ctx.fill();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.roundRect(60, -7, 28, 12, 3);
+      ctx.fill();
+
+      // Ergonomic Pistol Grip & Squeeze Trigger
+      ctx.fillStyle = '#14181e';
+      ctx.beginPath();
+      ctx.roundRect(72, 6, 18, 34, 5);
+      ctx.fill();
+      ctx.fillStyle = this.pointerDown ? '#ef4444' : '#f97316';
+      ctx.fillRect(this.pointerDown ? 68 : 64, 10, 5, 14);
+      ctx.restore();
     } else {
-      // Tactile Yellow Car-Wash Sponge following finger/cursor!
+      // Contoured 3D-Shaded Ergonomic Yellow & Charcoal Car-Wash Sponge!
       ctx.save();
       ctx.translate(this.pointerX, this.pointerY);
-      ctx.rotate(this.pointerDown ? Math.sin(performance.now() * 0.025) * 0.18 : -0.1);
-      ctx.fillStyle = '#facc15';
-      ctx.strokeStyle = '#854d0e';
-      ctx.lineWidth = 2.5;
+      ctx.rotate(this.pointerDown ? Math.sin(performance.now() * 0.025) * 0.16 : -0.1);
+      // Soft contact shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
       ctx.beginPath();
-      ctx.roundRect(-28, -18, 56, 36, 10);
+      ctx.roundRect(-28, -14, 62, 38, 12);
+      ctx.fill();
+      // Top dark ergonomic grip foam pad
+      ctx.fillStyle = '#272c33';
+      ctx.beginPath();
+      ctx.roundRect(-30, -21, 60, 14, 7);
+      ctx.fill();
+      // Thick contoured golden-yellow wash sponge body with 3D lighting gradient
+      const spG = ctx.createLinearGradient(0, -12, 0, 20);
+      spG.addColorStop(0, '#fde047');
+      spG.addColorStop(0.55, '#eab308');
+      spG.addColorStop(1, '#a16207');
+      ctx.fillStyle = spG;
+      ctx.strokeStyle = '#713f12';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-30, -12, 60, 30, 10);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#ca8a04';
-      for (const [ox, oy] of [[-14, -6], [0, 4], [13, -5], [-6, 8], [10, 7]]) {
+      // Fine sponge pores
+      ctx.fillStyle = 'rgba(113, 63, 18, 0.45)';
+      for (const [ox, oy] of [[-16, -2], [-4, 5], [10, -3], [19, 6], [-11, 9], [4, 11]]) {
         ctx.beginPath();
-        ctx.arc(ox, oy, 2.5, 0, Math.PI * 2);
+        ctx.arc(ox, oy, 2.3, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();

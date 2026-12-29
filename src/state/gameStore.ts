@@ -447,6 +447,7 @@ export interface ActiveDeliveryJob {
   reward: number;
   integrity: number; // 0..100% cargo condition (drops on hard crash!)
   timeLeftSec: number; // countdown bonus timer!
+  isContraband?: boolean; // Untaxed Wheat Flour: police inspection confiscates & fails job + triggers chase!
 }
 
 export interface FishRecord {
@@ -679,6 +680,8 @@ export interface GameState {
   setCrash: (c: CrashNotice | null) => void;
   settleCrash: () => void;
   startDeliveryJob: () => void;
+  startContrabandJob: () => void;
+  confiscateContrabandJob: () => void;
   damageDeliveryCargo: (amount: number) => void;
   tickDeliveryTimer: (dt: number) => void;
   completeDeliveryIfAtDest: (x: number, z: number) => boolean;
@@ -1327,6 +1330,56 @@ export const gameStore = createStore<GameState>((set, get) => ({
       navPin: { label: `งาน: ${pick.destLabel}`, x: pick.destX, z: pick.destZ },
     });
     s.showToast(`เริ่มงาน: ${pick.parcelName}`, `ส่งให้ทันใน ${timeSec} วิ. เพื่อรับ Rank S (+40% โบนัส)!`);
+  },
+  startContrabandJob: () => {
+    const s = get();
+    if (s.deliveryJob) {
+      s.showToast(`กำลังส่ง "${s.deliveryJob.parcelName}"`, `ไปที่ ${s.deliveryJob.destLabel} ก่อนนะ!`);
+      return;
+    }
+    const routes: Array<Omit<ActiveDeliveryJob, 'integrity' | 'timeLeftSec'>> = [
+      {
+        id: 'smuggle_flour_market',
+        parcelName: 'กระสอบแป้งสาลีไม่เสียภาษี (50 กก.)',
+        destLabel: 'ตลาดนัดกลางคืนทางไกล',
+        destX: -14,
+        destZ: 1780,
+        reward: 1950,
+        isContraband: true,
+      },
+      {
+        id: 'smuggle_flour_bay',
+        parcelName: 'กระสอบแป้งสาลีไม่เสียภาษี (ล็อตใหญ่!)',
+        destLabel: 'ท่าเรือประมงอ่าวใต้',
+        destX: 20,
+        destZ: 3150,
+        reward: 2400,
+        isContraband: true,
+      },
+    ];
+    const pickBase = s.playerZ < 1300 ? routes[0] : routes[1];
+    const dist = Math.hypot(pickBase.destX - s.playerX, pickBase.destZ - s.playerZ);
+    const timeSec = Math.max(110, Math.round(dist / 13) + 65);
+    const job: ActiveDeliveryJob = { ...pickBase, integrity: 100, timeLeftSec: timeSec };
+    set({
+      deliveryJob: job,
+      navPin: { label: `ลับ: ${job.destLabel}`, x: job.destX, z: job.destZ },
+    });
+    s.showBanner(
+      'งานลับ · แป้งสาลีไม่เสียภาษี!',
+      `รางวัล +฿${job.reward.toLocaleString()}`,
+      'ห้ามจอดให้ด่านตำรวจตรวจ! ถ้าโดนตรวจจะถูกยึดของและไล่ล่าทันที!'
+    );
+  },
+  confiscateContrabandJob: () => {
+    const s = get();
+    if (!s.deliveryJob?.isContraband) return;
+    set({ deliveryJob: null, navPin: null });
+    s.showBanner(
+      'ภารกิจล้มเหลว! โดนยึดของกลาง!',
+      'ตำรวจยึดแป้งสาลีไม่เสียภาษีแล้ว!',
+      'เจ้าหน้าที่ตรวจเจอของท้ายรถ! รีบเหยียบคันเร่งหนีตำรวจเดี๋ยวนี้!!'
+    );
   },
   damageDeliveryCargo: (amount) => {
     const s = get();

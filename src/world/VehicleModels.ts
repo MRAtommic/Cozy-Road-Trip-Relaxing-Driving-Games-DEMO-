@@ -951,36 +951,91 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     group.add(visor);
   }
 
-  // 2. SCULPTED FULL-WIDTH PBR DASHBOARD, GLOVEBOX, INFOTAINMENT SCREEN & CENTER CONSOLE
-  const dashTop = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.15, 0.48), dashMat);
-  dashTop.position.set(0.26, -0.34, 0.64);
+  // 2. SCULPTED CURVED AUTOMOTIVE PBR DASHBOARD (Rounded beveled cowl, arched gauge brow, curved chrome vents & start button!)
+  const dashUpperShape = new THREE.Shape();
+  dashUpperShape.moveTo(-0.24, -0.075);
+  dashUpperShape.lineTo(0.18, -0.075);
+  dashUpperShape.quadraticCurveTo(0.24, -0.075, 0.24, 0.0);
+  dashUpperShape.quadraticCurveTo(0.24, 0.082, 0.14, 0.082);
+  dashUpperShape.lineTo(-0.20, 0.068);
+  dashUpperShape.quadraticCurveTo(-0.24, 0.064, -0.24, 0.02);
+  dashUpperShape.closePath();
+  const dashExtrude = new THREE.ExtrudeGeometry(dashUpperShape, {
+    depth: 1.70,
+    bevelEnabled: true,
+    bevelThickness: 0.014,
+    bevelSize: 0.012,
+    bevelSegments: 3,
+  });
+  dashExtrude.rotateY(Math.PI / 2);
+  dashExtrude.translate(-0.59, -0.34, 0.64);
+  const dashTop = new THREE.Mesh(dashExtrude, dashMat);
   group.add(dashTop);
 
-  // Lower dashboard knee bolster & glovebox door on passenger side
-  const dashLower = new THREE.Mesh(new THREE.BoxGeometry(1.70, 0.30, 0.32), dashMat);
-  dashLower.position.set(0.26, -0.54, 0.68);
+  // Soft curved stitched leather bolster roll running along the entire front edge of the dashboard!
+  const dashBolster = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 1.70, 14), leatherMat);
+  dashBolster.rotation.z = Math.PI / 2;
+  dashBolster.position.set(0.26, -0.295, 0.432);
+  group.add(dashBolster);
+
+  // Lower curved dashboard knee bolster & rounded glovebox door on passenger side
+  const dashLower = new THREE.Mesh(createRoundedMirrorHousing(1.68, 0.28, 0.30, 0.04), dashMat);
+  dashLower.position.set(0.26, -0.54, 0.67);
   group.add(dashLower);
 
-  const gloveboxTrim = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.18, 0.02), trimMat);
-  gloveboxTrim.position.set(0.76, -0.50, 0.515);
+  const gloveboxTrim = new THREE.Mesh(createRoundedMirrorHousing(0.48, 0.17, 0.022, 0.028), trimMat);
+  gloveboxTrim.position.set(0.76, -0.50, 0.514);
   group.add(gloveboxTrim);
-  const gloveLatch = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.018, 0.018), silverMat);
-  gloveLatch.position.set(0.62, -0.44, 0.50);
+  const gloveLatch = new THREE.Mesh(createRoundedMirrorHousing(0.082, 0.02, 0.018, 0.006), silverMat);
+  gloveLatch.position.set(0.62, -0.44, 0.498);
   group.add(gloveLatch);
 
-  // Continuous Terracotta Contrast Stitching Strip cleanly ON TOP of dash front edge (z=0.415, y=-0.261 — never touches wheel!)
-  const dashStitch = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.008, 0.008), accentMat);
-  dashStitch.position.set(0.26, -0.261, 0.415);
+  // Continuous Terracotta Contrast Stitching & Brushed Aluminum Accent Piping along curved dash!
+  const dashStitch = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 1.66, 8), accentMat);
+  dashStitch.rotation.z = Math.PI / 2;
+  dashStitch.position.set(0.26, -0.260, 0.422);
   group.add(dashStitch);
+  const dashChromeStrip = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 1.64, 8), silverMat);
+  dashChromeStrip.rotation.z = Math.PI / 2;
+  dashChromeStrip.position.set(0.26, -0.335, 0.415);
+  group.add(dashChromeStrip);
 
-  // Sculpted Instrument Cluster Hood raised into the OPEN TOP WINDOW of the steering wheel (100% unobstructed!)
-  const binnacle = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.24), dashMat);
-  binnacle.position.set(0.0, -0.188, 0.64);
-  group.add(binnacle);
+  // Graceful Arched Curved Instrument Cluster Brow Hood arching cleanly over the OLED Gauges!
+  const binnacleBack = new THREE.Mesh(createRoundedMirrorHousing(0.42, 0.135, 0.22, 0.045), dashMat);
+  binnacleBack.position.set(0.0, -0.192, 0.635);
+  group.add(binnacleBack);
 
-  const binnacleTrim = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.118, 0.014), silverMat);
+  const binnacleArch = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.215, 0.215, 0.26, 20, 1, true, 0, Math.PI),
+    leatherMat
+  );
+  binnacleArch.rotation.z = Math.PI / 2;
+  binnacleArch.rotation.y = Math.PI / 2;
+  binnacleArch.scale.set(1.0, 0.42, 1.0);
+  binnacleArch.position.set(0.0, -0.21, 0.61);
+  group.add(binnacleArch);
+
+  const binnacleTrim = new THREE.Mesh(createRoundedMirrorHousing(0.39, 0.118, 0.014, 0.032), silverMat);
   binnacleTrim.position.set(0.0, -0.188, 0.526);
   group.add(binnacleTrim);
+
+  // Illuminated Red Engine Push-Start/Stop Button right beside the steering column!
+  const startRing = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.0035, 8, 18), silverMat);
+  startRing.position.set(0.155, -0.345, 0.398);
+  const startCap = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.015, 0.015, 0.01, 16),
+    new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x991b1b, emissiveIntensity: 0.9, roughness: 0.3 })
+  );
+  startCap.rotation.x = Math.PI / 2;
+  startCap.position.set(0.155, -0.345, 0.397);
+  group.add(startRing, startCap);
+
+  // Sculpted Curved Driver-Side Oval Chrome A/C Air Vent!
+  const drvVentFrame = new THREE.Mesh(createRoundedMirrorHousing(0.125, 0.068, 0.022, 0.024), silverMat);
+  drvVentFrame.position.set(-0.34, -0.312, 0.402);
+  const drvVentCore = new THREE.Mesh(createRoundedMirrorHousing(0.11, 0.054, 0.026, 0.018), trimMat);
+  drvVentCore.position.set(-0.34, -0.312, 0.398);
+  group.add(drvVentFrame, drvVentCore);
 
   // High-Res Live OLED Instrument Cluster Gauges (visible cleanly above steering horn boss!)
   const clusterFace = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.104), pbr.clusterGaugeMat);
@@ -988,7 +1043,7 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   clusterFace.rotation.y = Math.PI;
   group.add(clusterFace);
 
-  // Interactive Floating 8-inch Center Console Touchscreen Radio (strictly IN FRONT of & ABOVE dashTop z=0.40 -> 100% NEVER sunk!)
+  // Interactive Floating 8-inch Center Console Touchscreen Radio with Rounded Beveled Tablet Corners!
   const radioCanvas = document.createElement('canvas');
   radioCanvas.width = 512;
   radioCanvas.height = 288;
@@ -997,22 +1052,19 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   radioTex.colorSpace = THREE.SRGBColorSpace;
   radioTex.anisotropy = 4;
 
-  // Pedestal mount anchoring floating screen cleanly onto dashboard
-  const radioStand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.12), trimMat);
+  const radioStand = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.058, 0.09, 12), trimMat);
   radioStand.position.set(0.46, -0.295, 0.44);
   group.add(radioStand);
 
   const infotainGroup = new THREE.Group();
   infotainGroup.position.set(0.46, -0.235, 0.382);
-  // Straight & flush centered parallel to the dashboard (subtle 6° upward tilt, ZERO sideways skew!)
   infotainGroup.rotation.set(-0.10, Math.PI, 0);
   group.add(infotainGroup);
 
-  // Slim aluminum & carbon tablet housing sitting strictly behind the live screen face
-  const radioTrim = new THREE.Mesh(new THREE.BoxGeometry(0.304, 0.178, 0.012), silverMat);
+  const radioTrim = new THREE.Mesh(createRoundedMirrorHousing(0.306, 0.180, 0.012, 0.018), silverMat);
   radioTrim.position.z = -0.010;
   infotainGroup.add(radioTrim);
-  const radioBezel = new THREE.Mesh(new THREE.BoxGeometry(0.296, 0.170, 0.018), trimMat);
+  const radioBezel = new THREE.Mesh(createRoundedMirrorHousing(0.296, 0.170, 0.018, 0.015), trimMat);
   radioBezel.position.z = -0.002;
   infotainGroup.add(radioBezel);
 
@@ -1024,55 +1076,45 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   radioScreenMesh.name = 'CockpitRadioScreen';
   infotainGroup.add(radioScreenMesh);
 
-  // Lower Console Climate Control Bar strictly IN FRONT of dashTop front edge (z = 0.382 < 0.40!)
-  const knobPlate = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.072, 0.024), trimMat);
+  // Lower Rounded Console Climate Control Bar w/ Illuminated Amber Rotary Dials!
+  const knobPlate = new THREE.Mesh(createRoundedMirrorHousing(0.30, 0.074, 0.024, 0.018), trimMat);
   knobPlate.position.set(0.46, -0.378, 0.384);
   group.add(knobPlate);
+  const dialGlowMat = new THREE.MeshBasicMaterial({ color: 0xffa726 });
   for (const kx of [0.37, 0.46, 0.55]) {
-    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.023, 0.022, 14), silverMat);
+    const kRing = new THREE.Mesh(new THREE.TorusGeometry(0.023, 0.0028, 6, 18), dialGlowMat);
+    kRing.position.set(kx, -0.378, 0.372);
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.022, 0.022, 16), silverMat);
     knob.rotation.x = Math.PI / 2;
     knob.position.set(kx, -0.378, 0.366);
-    group.add(knob);
+    group.add(kRing, knob);
   }
 
-  // Horizontal AC Vent Strip strictly IN FRONT of dashTop front edge on passenger side!
-  const ventStrip = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.048, 0.024), trimMat);
+  // Rounded Passenger Chrome-Rimmed A/C Vent Strip!
+  const ventStrip = new THREE.Mesh(createRoundedMirrorHousing(0.34, 0.052, 0.024, 0.020), silverMat);
   ventStrip.position.set(0.84, -0.315, 0.390);
-  group.add(ventStrip);
-  for (const vy of [-0.303, -0.315, -0.327]) {
+  const ventInner = new THREE.Mesh(createRoundedMirrorHousing(0.32, 0.040, 0.026, 0.014), trimMat);
+  ventInner.position.set(0.84, -0.315, 0.386);
+  group.add(ventStrip, ventInner);
+  for (const vy of [-0.305, -0.315, -0.325]) {
     const louver = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.004, 0.028), silverMat);
-    louver.position.set(0.84, vy, 0.378);
+    louver.position.set(0.84, vy, 0.376);
     group.add(louver);
   }
 
-  // 3. CENTER TRANSMISSION TUNNEL, GEAR SHIFTER, HANDBRAKE, CUPHOLDERS & ICED COFFEE CUP!
-  const tunnel = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 1.38), dashMat);
+  // 3. CURVED CENTER TRANSMISSION TUNNEL, HANDBRAKE, CUPHOLDERS & ICED COFFEE CUP!
+  const tunnel = new THREE.Mesh(createRoundedMirrorHousing(0.32, 0.28, 1.38, 0.045), dashMat);
   tunnel.position.set(0.36, -0.64, 0.02);
   group.add(tunnel);
 
-  const consoleTop = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.025, 1.05), trimMat);
+  const consoleTop = new THREE.Mesh(createRoundedMirrorHousing(0.28, 0.026, 1.05, 0.012), trimMat);
   consoleTop.position.set(0.36, -0.495, 0.06);
   group.add(consoleTop);
 
-  // Sculpted Automatic Gear Shifter Boot + Leather/Aluminum Knob
-  const boot = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.08, 4), seatLeatherMat);
-  boot.rotation.y = Math.PI / 4;
-  boot.position.set(0.36, -0.455, 0.26);
-  group.add(boot);
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.14, 8), chromeMat);
-  shaft.position.set(0.36, -0.39, 0.26);
-  group.add(shaft);
-  const knob = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.045, 0.068), seatLeatherMat);
-  knob.position.set(0.36, -0.32, 0.26);
-  group.add(knob);
-  const knobCap = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.01, 0.048), silverMat);
-  knobCap.position.set(0.36, -0.295, 0.26);
-  group.add(knobCap);
-
   // Handbrake Lever
-  const hbLever = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.03, 0.24), seatLeatherMat);
-  hbLever.position.set(0.29, -0.43, 0.06);
-  hbLever.rotation.x = 0.22;
+  const hbLever = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.20, 6, 10), seatLeatherMat);
+  hbLever.position.set(0.24, -0.43, 0.06);
+  hbLever.rotation.x = Math.PI / 2 + 0.22;
   group.add(hbLever);
 
   // Dual Recessed Cupholders + Cozy Road-Trip Takeaway Coffee Cup!
@@ -1116,8 +1158,9 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     const sill = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.045, 1.38), dashMat);
     sill.position.set(sideX, -0.15, 0.04);
     group.add(sill);
-    // Padded leather armrest bolster
-    const armrest = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.065, 0.56), seatLeatherMat);
+    // Padded curved leather armrest bolster (rounded capsule instead of sharp box!)
+    const armrest = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.48, 8, 12), seatLeatherMat);
+    armrest.rotation.x = Math.PI / 2;
     armrest.position.set(sideX + sign * 0.055, -0.36, -0.02);
     group.add(armrest);
     // Brushed aluminum interior door handle
