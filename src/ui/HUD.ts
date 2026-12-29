@@ -261,6 +261,7 @@ export class GameHUD {
   private carnivalDarts = 3;
   private carnivalHits = 0;
   private carnival3D: CarnivalDart3DHandle | null = null;
+  private lastCarnivalSig = '';
   private socialScrim!: HTMLElement;
   private socialBodyEl!: HTMLElement;
   private socialTab: 'bank' | 'gram' | 'radar' = 'bank';
@@ -1226,6 +1227,7 @@ export class GameHUD {
               <div class="modal-title">ปาร์ตี้หมูกระทะกับแก๊ง · บ้านพัก ทล.104</div>
               <button class="modal-close-btn" id="party-close">[Esc] ปิด</button>
             </div>
+            <div id="party-3d-host"></div>
             <div id="party-body"></div>
           </div>
         </div>
@@ -1237,6 +1239,7 @@ export class GameHUD {
               <div class="modal-title">ซ่อมรถเอง Pit Stop · ประหยัดค่าช่าง (฿90)</div>
               <button class="modal-close-btn" id="pit-close">[Esc] ปิด</button>
             </div>
+            <div id="pit-3d-host"></div>
             <div id="pit-body"></div>
           </div>
         </div>
@@ -1248,6 +1251,7 @@ export class GameHUD {
               <div class="modal-title">งานวัดกลางคืน · ปาลูกโป่ง &amp; สลากเลขเด็ด 2 ตัว</div>
               <button class="modal-close-btn" id="carnival-close">[Esc] ปิด</button>
             </div>
+            <div id="carnival-3d-host"></div>
             <div id="carnival-body"></div>
           </div>
         </div>
@@ -1259,6 +1263,7 @@ export class GameHUD {
               <div class="modal-title">งานแต่งริมหาดอ่าวใต้ · ต้น ♥ น้องมิน</div>
               <button class="modal-close-btn" id="wedding-close">[Esc] ปิด</button>
             </div>
+            <div id="wedding-3d-host"></div>
             <div id="wedding-body"></div>
           </div>
         </div>
@@ -1788,14 +1793,32 @@ export class GameHUD {
     document.getElementById('wedding-close')?.addEventListener('click', () => {
       gameStore.getState().closeModal();
     });
-    document.getElementById('btn-rand-yes')?.addEventListener('click', (e) => {
+    const handleAcceptCall = (e: Event) => {
+      e.preventDefault();
       e.stopPropagation();
+      if (!gameStore.getState().randomEvent) return;
       gameStore.getState().acceptRandomEvent();
-    });
-    document.getElementById('btn-rand-no')?.addEventListener('click', (e) => {
+      this.randEvEl.classList.add('hidden');
+    };
+    const handleDismissCall = (e: Event) => {
+      e.preventDefault();
       e.stopPropagation();
+      if (!gameStore.getState().randomEvent) return;
       gameStore.getState().dismissRandomEvent();
-    });
+      this.randEvEl.classList.add('hidden');
+    };
+    this.randEvEl.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    this.randEvEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+    const btnRandYes = document.getElementById('btn-rand-yes');
+    const btnRandNo = document.getElementById('btn-rand-no');
+    btnRandYes?.addEventListener('click', handleAcceptCall);
+    btnRandYes?.addEventListener('touchend', handleAcceptCall, { passive: false });
+    btnRandNo?.addEventListener('click', handleDismissCall);
+    btnRandNo?.addEventListener('touchend', handleDismissCall, { passive: false });
+    // Guarantee #rand-event-card sits at top-level document.body above EVERY layer & HUD!
+    if (this.randEvEl.parentElement !== document.body) {
+      document.body.appendChild(this.randEvEl);
+    }
     document.getElementById('btn-export-save')?.addEventListener('click', () => {
       const json = gameStore.getState().exportSaveJson();
       const blob = new Blob([json], { type: 'application/json' });
@@ -3720,12 +3743,12 @@ export class GameHUD {
     this.carnivalScrim.classList.toggle('hidden', s.activeModal !== 'carnival');
     this.socialScrim.classList.toggle('hidden', s.activeModal !== 'social_os');
     this.weddingScrim.classList.toggle('hidden', s.activeModal !== 'wedding');
-    if (s.randomEvent && s.activeModal === 'none') {
+    if (s.randomEvent && s.activeModal === 'none' && s.gameMode === 'playing') {
       const av = document.getElementById('rand-ev-avatar')!;
-      av.textContent = s.randomEvent.caller.slice(0, 1);
-      av.style.background = s.randomEvent.color;
-      document.getElementById('rand-ev-caller')!.textContent = s.randomEvent.caller;
-      document.getElementById('rand-ev-role')!.textContent = s.randomEvent.role;
+      av.textContent = (s.randomEvent.caller || '?').slice(0, 1);
+      av.style.background = s.randomEvent.color || '#1e563b';
+      document.getElementById('rand-ev-caller')!.textContent = s.randomEvent.caller || 'เพื่อน';
+      document.getElementById('rand-ev-role')!.textContent = s.randomEvent.role || '';
       document.getElementById('rand-ev-title')!.textContent = s.randomEvent.title;
       document.getElementById('rand-ev-desc')!.textContent = s.randomEvent.desc;
       this.randEvEl.classList.remove('hidden');
@@ -3932,6 +3955,11 @@ export class GameHUD {
     }
     if (s.activeModal === 'pitstop' && this.lastModalState !== 'pitstop') {
       this.pitState = { lug: 0, tire: 0, oil: 0 };
+      const ph = document.getElementById('pit-3d-host');
+      if (ph) {
+        this.pit3D?.dispose();
+        this.pit3D = mountPitStop3D(ph);
+      }
       this.renderPitStopModal();
     } else if (s.activeModal !== 'pitstop' && this.lastModalState === 'pitstop') {
       this.pit3D?.dispose();
@@ -3939,7 +3967,6 @@ export class GameHUD {
     }
     if (s.activeModal === 'wedding' && this.lastModalState !== 'wedding') {
       this.weddingBodyEl.innerHTML = `
-        <div id="wedding-3d-host" style="width:100%; margin-bottom:10px; border:1px solid rgba(27,30,34,0.28); border-radius:2px; overflow:hidden;"></div>
         <div class="v75-card" style="text-align:center;">
           <div class="v75-card-title" style="font-size:16px; color:#c85a32;">ยินดีด้วย! ต้น ♥ น้องมิน</div>
           <div class="v75-card-sub">ไอ้บาส พี่เมย์ และเพื่อนๆ มาร่วมฉลองริมหาดอ่าวใต้ยามอาทิตย์ตก<br/>ความสัมพันธ์น้องมิน 100/100 · แหวนแต่งงานทองคำสวมเรียบร้อย!</div>
@@ -3954,12 +3981,26 @@ export class GameHUD {
       this.wedding3D?.dispose();
       this.wedding3D = null;
     }
-    if (s.activeModal === 'carnival' && (this.lastModalState !== 'carnival' || s.money + '|' + s.lotteryTickets.join(',') + '|' + s.prizePlushies.join(',') !== this.lastSocialSig)) {
-      this.renderCarnivalModal(s);
-    } else if (s.activeModal !== 'carnival' && this.lastModalState === 'carnival') {
+    const carnivalSig =
+      s.money +
+      '|' +
+      s.lotteryTickets.join(',') +
+      '|' +
+      s.prizePlushies.join(',') +
+      '|' +
+      (s.lastLotteryDraw?.day ?? 0);
+    if (s.activeModal === 'carnival') {
+      if (this.lastModalState !== 'carnival') {
+        this.mountCarnival3DStage();
+        this.renderCarnivalModal(s);
+      } else if (carnivalSig !== this.lastCarnivalSig) {
+        this.renderCarnivalModal(s);
+      }
+    } else if (this.lastModalState === 'carnival') {
       this.carnival3D?.dispose();
       this.carnival3D = null;
     }
+    this.lastCarnivalSig = carnivalSig;
     const socialSig =
       this.socialTab +
       '|' +
@@ -4720,7 +4761,6 @@ export class GameHUD {
     const drinks = s.coolerItems.filter((i) => i.kind === 'beer' || i.kind === 'liquor' || i.kind === 'tea' || i.kind === 'water').length;
     const hasMeat = coolerMeat + fridgeMeat > 0;
     this.partyBodyEl.innerHTML = `
-      <div id="party-3d-host" style="width:100%; margin-bottom:8px; border:1px solid rgba(27,30,34,0.28); border-radius:2px; overflow:hidden;"></div>
       <div class="v75-panel-grid" style="margin-bottom:8px;">
         <div class="v75-card" style="padding:7px 10px;">
           <div class="v75-card-title">หมู/เนื้อ/กุ้ง: <b style="color:${hasMeat ? '#1e563b' : '#c85a32'};">${coolerMeat + fridgeMeat} ชุด</b></div>
@@ -4762,8 +4802,7 @@ export class GameHUD {
     const allDone = lug >= 4 && tire >= 32 && oil >= 100;
     const s = gameStore.getState();
     this.pitBodyEl.innerHTML = `
-      <div id="pit-3d-host" style="width:100%; margin-bottom:8px; border:1px solid rgba(27,30,34,0.25); border-radius:2px; overflow:hidden;"></div>
-      <div style="font-size:12px; color:#4f5459; margin-bottom:8px;">
+      <div style="font-size:12px; color:#4f5459; margin-bottom:6px;">
         สภาพรถปัจจุบัน: <b>${Math.round(s.vehicleHealth)}%</b> · ลงมือซ่อมเอง 3 ขั้นตอน จ่ายเพียง <b>฿90</b> (+80 XP!)
       </div>
       <div class="pit-step ${lug >= 4 ? 'done' : ''}">
@@ -4787,16 +4826,10 @@ export class GameHUD {
         </div>
         <button class="home-up-btn ${oil >= 100 ? 'secondary' : ''}" id="btn-pit-oil" ${oil >= 100 ? 'disabled' : ''}>${oil >= 100 ? 'เสร็จแล้ว' : 'เติมน้ำมัน +25%'}</button>
       </div>
-      <div style="margin-top:10px; display:flex; justify-content:flex-end;">
+      <div style="margin-top:8px; display:flex; justify-content:flex-end;">
         <button class="home-up-btn" id="btn-pit-finish" ${allDone ? '' : 'disabled'}>ปิดฝากระโปรง &amp; ซ่อมเสร็จ 100% (฿90)</button>
       </div>
     `;
-    const ph = document.getElementById('pit-3d-host');
-    if (ph) {
-      this.pit3D?.dispose();
-      this.pit3D = mountPitStop3D(ph);
-      if (lug > 0) this.pit3D.tightenLug(lug);
-    }
     document.getElementById('btn-pit-lug')?.addEventListener('click', () => {
       this.pitState.lug = Math.min(4, this.pitState.lug + 1);
       window.dispatchEvent(new CustomEvent('roadtrip:wrench-sfx'));
@@ -4818,57 +4851,60 @@ export class GameHUD {
     });
   }
 
+  private mountCarnival3DStage(): void {
+    const dartHost = document.getElementById('carnival-3d-host');
+    if (!dartHost) return;
+    this.carnivalDarts = 3;
+    this.carnivalHits = 0;
+    this.carnival3D?.dispose();
+    this.carnival3D = mountCarnivalDart3D(dartHost, {
+      onPlayPop: () => window.dispatchEvent(new CustomEvent('roadtrip:carnival-sfx', { detail: 'pop' })),
+      onPlayThunk: () => window.dispatchEvent(new CustomEvent('roadtrip:carnival-sfx', { detail: 'thunk' })),
+      onThrowResult: (_hit, rem, hits) => {
+        this.carnivalDarts = rem;
+        this.carnivalHits = hits;
+        const stEl = document.getElementById('carnival-stats');
+        if (stEl) stEl.textContent = `ซุ้มปาลูกโป่ง 3D · ลูกดอกเหลือ ${rem} · แตก ${hits}`;
+        if (rem === 0) {
+          if (hits >= 3) {
+            gameStore.getState().claimCarnivalPrize('ตุ๊กตาหมีงานวัดจัมโบ้', 260);
+          } else if (hits >= 1) {
+            gameStore.getState().claimCarnivalPrize('พวงกุญแจปลาทอง', 90);
+          } else {
+            gameStore.getState().showToast('พลาดเป้าหมดเลย!', 'กด "เริ่มรอบใหม่ (ฟรี)" เพื่อปาใหม่อีกรอบ!');
+          }
+        }
+      },
+    });
+  }
+
   private renderCarnivalModal(s: GameState): void {
     const prizeText = s.prizePlushies.length > 0 ? s.prizePlushies.join(' · ') : 'ยังไม่มีตุ๊กตารางวัล';
     const lastDraw = s.lastLotteryDraw
       ? `งวดล่าสุด (วันที่ ${s.lastLotteryDraw.day}): เลขที่ออก <b>${s.lastLotteryDraw.winningNumber}</b> ${s.lastLotteryDraw.wonAmount > 0 ? `<span style="color:#1e563b; font-weight:700;">ถูกรางวัล +฿${s.lastLotteryDraw.wonAmount.toLocaleString()}!</span>` : '(ยังไม่ถูก)'}`
       : 'ยังไม่มีผลออกรางวัล (ออกทุกเช้าตอนตื่นนอน 06:30 น.)';
     this.carnivalBodyEl.innerHTML = `
-      <div class="v75-card" style="margin-bottom:10px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+        <div>
           <div class="v75-card-title" id="carnival-stats">ซุ้มปาลูกโป่ง 3D · ลูกดอกเหลือ ${this.carnivalDarts} · แตก ${this.carnivalHits}</div>
-          <button class="home-up-btn secondary" id="btn-carnival-reset">เริ่มรอบใหม่ (ฟรี)</button>
+          <div style="font-size:11px; color:#555b62;">ลากนิ้ว/เมาส์เล็งเป้าด้านบน แล้วปล่อยมือเพื่อปาลูกดอก! · ตุ๊กตา: ${prizeText}</div>
         </div>
-        <div style="font-size:11.5px; color:#555b62; margin-bottom:6px;">เลื่อนเมาส์หรือลากนิ้วเล็งเป้าสีเหลือง แล้วปล่อยมือ/คลิกเพื่อ <b>ปาลูกดอกจริง!</b></div>
-        <div id="carnival-3d-host" style="width:100%; border:1px solid rgba(27,30,34,0.28); border-radius:2px; overflow:hidden; margin-bottom:6px;"></div>
-        <div class="v75-card-sub">ตุ๊กตาสะสม: ${prizeText}</div>
+        <button class="home-up-btn secondary" id="btn-carnival-reset">เริ่มรอบใหม่ (ฟรี)</button>
       </div>
-      <div class="v75-card">
-        <div class="v75-card-title">แผงสลากกินแบ่งเลขท้าย 2 ตัว (ใบละ ฿80)</div>
-        <div class="v75-card-sub" style="margin-bottom:8px;">${lastDraw}</div>
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <input class="v75-input" id="lotto-num-input" maxlength="2" placeholder="00-99" inputmode="numeric" />
-          <button class="home-up-btn" id="btn-lotto-buy">ซื้อเลขนี้ (฿80)</button>
-          <button class="home-up-btn secondary" id="btn-lotto-rand">สุ่มเลขเด็ด</button>
+      <div class="v75-card" style="padding:7px 10px;">
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:space-between;">
+          <div style="font-size:11.5px; color:#1b1e22;"><b>สลากเลขท้าย 2 ตัว (฿80)</b> · ${lastDraw}</div>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <input class="v75-input" id="lotto-num-input" maxlength="2" placeholder="00-99" inputmode="numeric" style="width:68px;" />
+            <button class="home-up-btn" id="btn-lotto-buy">ซื้อ (฿80)</button>
+            <button class="home-up-btn secondary" id="btn-lotto-rand">สุ่ม</button>
+          </div>
         </div>
-        <div class="v75-card-sub" style="margin-top:8px;">
+        <div class="v75-card-sub" style="margin-top:4px;">
           สลากที่ถืออยู่: <b>${s.lotteryTickets.length > 0 ? s.lotteryTickets.join(', ') : 'ยังไม่ได้ซื้อ'}</b>
         </div>
       </div>
     `;
-    const dartHost = document.getElementById('carnival-3d-host');
-    if (dartHost) {
-      this.carnival3D?.dispose();
-      this.carnival3D = mountCarnivalDart3D(dartHost, {
-        onPlayPop: () => window.dispatchEvent(new CustomEvent('roadtrip:carnival-sfx', { detail: 'pop' })),
-        onPlayThunk: () => window.dispatchEvent(new CustomEvent('roadtrip:carnival-sfx', { detail: 'thunk' })),
-        onThrowResult: (_hit, rem, hits) => {
-          this.carnivalDarts = rem;
-          this.carnivalHits = hits;
-          const stEl = document.getElementById('carnival-stats');
-          if (stEl) stEl.textContent = `ซุ้มปาลูกโป่ง 3D · ลูกดอกเหลือ ${rem} · แตก ${hits}`;
-          if (rem === 0) {
-            if (hits >= 3) {
-              gameStore.getState().claimCarnivalPrize('ตุ๊กตาหมีงานวัดจัมโบ้', 260);
-            } else if (hits >= 1) {
-              gameStore.getState().claimCarnivalPrize('พวงกุญแจปลาทอง', 90);
-            } else {
-              gameStore.getState().showToast('พลาดเป้าหมดเลย!', 'กด "เริ่มรอบใหม่ (ฟรี)" เพื่อปาใหม่อีกรอบ!');
-            }
-          }
-        },
-      });
-    }
     document.getElementById('btn-carnival-reset')?.addEventListener('click', () => {
       this.carnivalDarts = 3;
       this.carnivalHits = 0;

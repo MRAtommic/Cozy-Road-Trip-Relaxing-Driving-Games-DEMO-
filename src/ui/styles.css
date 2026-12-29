@@ -534,7 +534,7 @@ body,
   border-radius: 2px;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.34);
   pointer-events: none;
-  z-index: 26;
+  z-index: 155;
   animation: bannerPop 0.22s ease-out;
 }
 
@@ -1407,7 +1407,7 @@ body,
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
   pointer-events: none;
   transition: opacity 0.22s ease, transform 0.22s ease;
-  z-index: 25;
+  z-index: 150;
 }
 
 .toast-slip.hidden {
@@ -3191,52 +3191,54 @@ body,
 
 @media (max-width: 900px) {
   .celebration-banner {
-    top: auto;
-    bottom: 66px;
-    min-width: 120px;
-    max-width: 48vw;
-    padding: 4px 10px;
-    background: rgba(14, 18, 22, 0.42);
-    backdrop-filter: blur(3px);
-    border-top: 1.5px solid rgba(110, 231, 183, 0.65);
+    top: max(54px, env(safe-area-inset-top));
+    bottom: auto;
+    min-width: 150px;
+    max-width: 72vw;
+    padding: 5px 12px;
+    background: rgba(16, 20, 24, 0.86);
+    backdrop-filter: blur(4px);
+    border-top: 2px solid rgba(110, 231, 183, 0.85);
     border-bottom: none;
-    box-shadow: none;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+    z-index: 155;
   }
 
   .cel-tag {
-    font-size: 8px;
-    color: rgba(244, 211, 126, 0.9);
+    font-size: 8.5px;
+    color: rgba(244, 211, 126, 0.96);
   }
 
   .cel-title {
-    font-size: 11.5px;
+    font-size: 12px;
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
   }
 
   .cel-sub {
-    font-size: 9px;
-    color: rgba(242, 236, 224, 0.8);
+    font-size: 9.5px;
+    color: rgba(242, 236, 224, 0.88);
   }
 
   .toast-slip {
-    top: auto;
-    bottom: 32px;
+    top: max(54px, env(safe-area-inset-top));
+    bottom: auto;
     right: auto;
     left: 50%;
     transform: translateX(-50%);
-    min-width: 120px;
-    max-width: 48vw;
-    padding: 3px 9px;
-    background: rgba(14, 18, 22, 0.38);
-    backdrop-filter: blur(3px);
+    min-width: 150px;
+    max-width: 72vw;
+    padding: 5px 12px;
+    background: rgba(16, 20, 24, 0.84);
+    backdrop-filter: blur(4px);
     text-align: center;
     border-left: none;
-    border-bottom: 1.5px solid rgba(255, 255, 255, 0.22);
-    box-shadow: none;
+    border-bottom: 2px solid #4ade80;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+    z-index: 150;
   }
 
   .toast-slip.hidden {
-    transform: translate(-50%, 6px);
+    transform: translate(-50%, -6px);
   }
 
   .toast-title {
@@ -4980,7 +4982,8 @@ body,
   left: max(8px, env(safe-area-inset-left)) !important;
   right: max(8px, env(safe-area-inset-right)) !important;
   bottom: max(8px, env(safe-area-inset-bottom)) !important;
-  max-height: 44dvh !important;
+  z-index: 92 !important;
+  max-height: 38dvh !important;
   overflow-y: auto !important;
   background: rgba(242, 236, 224, 0.90) !important;
   padding: 8px 10px !important;
@@ -5034,15 +5037,16 @@ body,
   top: max(54px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
-  z-index: 120;
+  z-index: 9999;
   width: min(390px, 94vw);
   background: #f2ece0;
   color: #1b1e22;
   border: 2px solid #1e563b;
   border-radius: 3px;
   padding: 10px 12px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
-  pointer-events: auto;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  pointer-events: auto !important;
+  touch-action: manipulation;
 }
 .rand-event-card.hidden {
   display: none !important;

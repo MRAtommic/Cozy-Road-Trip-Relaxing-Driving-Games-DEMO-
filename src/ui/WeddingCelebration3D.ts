@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { bindFullscreen3DResize } from './fullscreen3dHelper';
+import { acquireActivityRenderer, bindFullscreen3DResize, releaseActivityRenderer } from './fullscreen3dHelper';
 
 export interface Wedding3DHandle {
   dispose: () => void;
@@ -12,27 +12,19 @@ export interface Wedding3DHandle {
  * Ton & Nong Min standing hand-in-hand, and Bas & May cheering beside them!
  */
 export function mountWeddingCelebration3D(host: HTMLElement): Wedding3DHandle {
-  host.innerHTML = '';
   const width = Math.min(540, Math.max(260, host.clientWidth || 440));
   const height = 220;
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
-  renderer.setSize(width, height);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
-  renderer.domElement.style.width = '100%';
-  renderer.domElement.style.height = 'auto';
-  renderer.domElement.style.display = 'block';
-  renderer.domElement.style.borderRadius = '2px';
-  host.appendChild(renderer.domElement);
+  const renderer = acquireActivityRenderer(host, {
+    exposure: 1.1,
+    shadows: false,
+  });
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xefb474);
   const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 30);
-  camera.position.set(0, 1.85, 4.4);
-  camera.lookAt(0, 1.1, 0);
+  camera.position.set(0, 1.9, 4.9);
+  camera.lookAt(0, 0.72, 0);
   const stopResize = bindFullscreen3DResize(host, renderer, camera);
 
   scene.add(new THREE.HemisphereLight(0xffdfba, 0x8a6d4b, 1.0));
@@ -138,7 +130,7 @@ export function mountWeddingCelebration3D(host: HTMLElement): Wedding3DHandle {
     }
 
     camera.position.x = Math.sin(t * 0.35) * 0.55;
-    camera.lookAt(0, 1.05, 0);
+    camera.lookAt(0, 0.72, 0);
     renderer.render(scene, camera);
     rafId = requestAnimationFrame(loop);
   };
@@ -156,8 +148,7 @@ export function mountWeddingCelebration3D(host: HTMLElement): Wedding3DHandle {
           for (const m of mats) m?.dispose?.();
         }
       });
-      renderer.dispose();
-      renderer.domElement.remove();
+      releaseActivityRenderer(renderer, host);
     },
   };
 }

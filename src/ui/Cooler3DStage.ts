@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { COOLER_H, COOLER_W, CoolerPlacedItem } from './CoolerOrganizer';
 import { createConsumableProp3D } from '../world/ConsumableProps3D';
-import { bindFullscreen3DResize } from './fullscreen3dHelper';
+import { acquireActivityRenderer, bindFullscreen3DResize, releaseActivityRenderer } from './fullscreen3dHelper';
 
 export interface Cooler3DCallbacks {
   onSelect: (uid: number | null) => void;
@@ -22,26 +22,16 @@ export function mountCooler3DStage(
   selectedUid: number | null,
   callbacks: Cooler3DCallbacks
 ): { update: (nextItems: CoolerPlacedItem[], nextSel: number | null) => void; setTopView: (top: boolean) => void; dispose: () => void } {
-  host.innerHTML = '';
-
   const isMobile = typeof window !== 'undefined' && window.innerWidth <= 900;
   const width = Math.min(580, Math.max(280, host.clientWidth || (isMobile ? 340 : 540)));
   const height = isMobile ? 215 : 310;
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
-  renderer.setSize(width, height);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.domElement.style.width = '100%';
-  renderer.domElement.style.height = 'auto';
-  renderer.domElement.style.display = 'block';
-  renderer.domElement.style.touchAction = 'none';
-  renderer.domElement.style.cursor = 'grab';
-  host.appendChild(renderer.domElement);
+  const renderer = acquireActivityRenderer(host, {
+    exposure: 1.08,
+    shadows: true,
+    cursor: 'grab',
+    touchAction: 'none',
+  });
 
   const scene = new THREE.Scene();
   // Warm sunlit outdoor forest-meadow background for cooler, crisp chilled interior for fridge
@@ -73,14 +63,14 @@ export function mountCooler3DStage(
   let topView = false;
   const applyCamPose = () => {
     if (topView) {
-      camera.position.set(0, 3.05, 0.35);
-      camera.lookAt(0, 0, 0.02);
+      camera.position.set(0, 3.35, 0.55);
+      camera.lookAt(0, 0, 0.28);
     } else if (mode === 'fridge') {
-      camera.position.set(0, 1.65, 2.55);
-      camera.lookAt(0, 0.22, -0.05);
+      camera.position.set(0, 1.72, 2.82);
+      camera.lookAt(0, -0.06, 0.08);
     } else {
-      camera.position.set(0, 1.72, 2.68);
-      camera.lookAt(0, 0.14, -0.02);
+      camera.position.set(0, 1.80, 2.95);
+      camera.lookAt(0, -0.10, 0.08);
     }
   };
   applyCamPose();
@@ -517,8 +507,7 @@ export function mountCooler3DStage(
         }
       });
       envRT.dispose();
-      renderer.dispose();
-      renderer.domElement.remove();
+      releaseActivityRenderer(renderer, host);
     },
   };
 }

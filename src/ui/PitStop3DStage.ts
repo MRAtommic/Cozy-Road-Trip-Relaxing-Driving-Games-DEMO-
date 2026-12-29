@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { bindFullscreen3DResize } from './fullscreen3dHelper';
+import { acquireActivityRenderer, bindFullscreen3DResize, releaseActivityRenderer } from './fullscreen3dHelper';
 
 export interface PitStop3DHandle {
   tightenLug: (count: number) => void;
@@ -15,29 +15,20 @@ export interface PitStop3DHandle {
  * swinging chrome wrench animation, tire air pump glow, and amber motor oil pour!
  */
 export function mountPitStop3D(host: HTMLElement): PitStop3DHandle {
-  host.innerHTML = '';
   const isMobile = typeof window !== 'undefined' && (window.innerWidth <= 900 || window.innerHeight <= 560);
   const width = Math.min(520, Math.max(260, host.clientWidth || (isMobile ? 310 : 460)));
   const height = isMobile ? 165 : 225;
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
-  renderer.setSize(width, height);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
-  renderer.shadowMap.enabled = true;
-  renderer.domElement.style.width = '100%';
-  renderer.domElement.style.height = 'auto';
-  renderer.domElement.style.display = 'block';
-  renderer.domElement.style.borderRadius = '2px';
-  host.appendChild(renderer.domElement);
+  const renderer = acquireActivityRenderer(host, {
+    exposure: 1.08,
+    shadows: true,
+  });
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x1b2026);
   const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 20);
-  camera.position.set(1.25, 0.55, 2.35);
-  camera.lookAt(0, 0, 0);
+  camera.position.set(1.35, 0.48, 2.75);
+  camera.lookAt(0, -0.32, 0);
   const stopResize = bindFullscreen3DResize(host, renderer, camera);
 
   scene.add(new THREE.HemisphereLight(0xeef6ff, 0x202428, 0.9));
@@ -191,8 +182,7 @@ export function mountPitStop3D(host: HTMLElement): PitStop3DHandle {
           for (const m of mats) m?.dispose?.();
         }
       });
-      renderer.dispose();
-      renderer.domElement.remove();
+      releaseActivityRenderer(renderer, host);
     },
   };
 }

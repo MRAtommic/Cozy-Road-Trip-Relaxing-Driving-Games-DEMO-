@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { bindFullscreen3DResize } from './fullscreen3dHelper';
+import { acquireActivityRenderer, bindFullscreen3DResize, releaseActivityRenderer } from './fullscreen3dHelper';
 
 export interface CarnivalDart3DCallbacks {
   onThrowResult: (hit: boolean, remainingDarts: number, hits: number) => void;
@@ -24,33 +24,23 @@ export function mountCarnivalDart3D(
   host: HTMLElement,
   callbacks: CarnivalDart3DCallbacks
 ): CarnivalDart3DHandle {
-  host.innerHTML = '';
   const isMobile = typeof window !== 'undefined' && window.innerWidth <= 900;
   const width = Math.min(560, Math.max(280, host.clientWidth || (isMobile ? 330 : 520)));
   const height = isMobile ? 250 : 295;
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
-  renderer.setSize(width, height);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.domElement.style.width = '100%';
-  renderer.domElement.style.height = 'auto';
-  renderer.domElement.style.display = 'block';
-  renderer.domElement.style.borderRadius = '2px';
-  renderer.domElement.style.touchAction = 'none';
-  renderer.domElement.style.cursor = 'crosshair';
-  host.appendChild(renderer.domElement);
+  const renderer = acquireActivityRenderer(host, {
+    exposure: 1.08,
+    shadows: true,
+    cursor: 'crosshair',
+    touchAction: 'none',
+  });
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x1b1512);
 
   const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 20);
-  camera.position.set(0, 0.15, 3.65);
-  camera.lookAt(0, 0.12, 0);
+  camera.position.set(0, -0.08, 4.15);
+  camera.lookAt(0, -0.22, 0);
   const stopResize = bindFullscreen3DResize(host, renderer, camera);
 
   scene.add(new THREE.HemisphereLight(0xffe6b8, 0x261a14, 0.95));
@@ -341,9 +331,9 @@ export function mountCarnivalDart3D(
     // Crisp camera hit recoil shake
     if (shake > 0.002) {
       shake *= Math.pow(0.08, dt);
-      camera.position.set((Math.random() - 0.5) * shake, 0.15 + (Math.random() - 0.5) * shake, 3.65);
+      camera.position.set((Math.random() - 0.5) * shake, -0.08 + (Math.random() - 0.5) * shake, 4.15);
     } else {
-      camera.position.set(0, 0.15, 3.65);
+      camera.position.set(0, -0.08, 4.15);
     }
 
     renderer.render(scene, camera);
@@ -376,8 +366,7 @@ export function mountCarnivalDart3D(
           for (const m of mats) m?.dispose?.();
         }
       });
-      renderer.dispose();
-      renderer.domElement.remove();
+      releaseActivityRenderer(renderer, host);
     },
   };
 }

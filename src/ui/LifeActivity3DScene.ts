@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { bindFullscreen3DResize } from './fullscreen3dHelper';
+import { acquireActivityRenderer, bindFullscreen3DResize, releaseActivityRenderer } from './fullscreen3dHelper';
 
 export type LifeCutsceneKind = 'shower' | 'sleep' | 'sofa';
 
@@ -32,23 +32,13 @@ export function mountLifeActivity3D(
   kind: LifeCutsceneKind,
   withMin: boolean
 ): LifeActivity3DHandle {
-  host.innerHTML = '';
   const width = Math.min(480, Math.max(260, host.clientWidth || 420));
   const height = 220;
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
-  renderer.setSize(width, height);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.domElement.style.width = '100%';
-  renderer.domElement.style.height = 'auto';
-  renderer.domElement.style.display = 'block';
-  renderer.domElement.style.borderRadius = '2px';
-  host.appendChild(renderer.domElement);
+  const renderer = acquireActivityRenderer(host, {
+    exposure: 1.06,
+    shadows: true,
+  });
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(kind === 'shower' ? 0xdbe9f2 : kind === 'sleep' ? 0x162038 : 0x2a2420);
@@ -299,8 +289,7 @@ export function mountLifeActivity3D(
           for (const m of mats) m?.dispose?.();
         }
       });
-      renderer.dispose();
-      renderer.domElement.remove();
+      releaseActivityRenderer(renderer, host);
     },
   };
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { bindFullscreen3DResize } from './fullscreen3dHelper';
+import { acquireActivityRenderer, bindFullscreen3DResize, releaseActivityRenderer } from './fullscreen3dHelper';
 
 export interface MookrathaParty3DHandle {
   triggerCheers: () => void;
@@ -28,31 +28,21 @@ function makeSteamTex(): THREE.CanvasTexture {
  * cold beer bottles, warm fairy string lights, animated chopstick dipping & clinking glasses ("ชนแก้ว!")!
  */
 export function mountMookrathaParty3D(host: HTMLElement): MookrathaParty3DHandle {
-  host.innerHTML = '';
   const isMobile = typeof window !== 'undefined' && (window.innerWidth <= 900 || window.innerHeight <= 560);
   const width = Math.min(540, Math.max(260, host.clientWidth || (isMobile ? 320 : 480)));
   const height = isMobile ? 168 : 230;
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
-  renderer.setSize(width, height);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.domElement.style.width = '100%';
-  renderer.domElement.style.height = 'auto';
-  renderer.domElement.style.display = 'block';
-  renderer.domElement.style.borderRadius = '2px';
-  host.appendChild(renderer.domElement);
+  const renderer = acquireActivityRenderer(host, {
+    exposure: 1.12,
+    shadows: true,
+  });
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x1f1814);
 
   const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 20);
-  camera.position.set(0, 2.55, 3.65);
-  camera.lookAt(0, 0.68, 0);
+  camera.position.set(0, 2.75, 4.85);
+  camera.lookAt(0, 0.42, 0);
   const stopResize = bindFullscreen3DResize(host, renderer, camera);
 
   // Warm cozy backyard evening lighting + glowing charcoal fire center!
@@ -154,16 +144,16 @@ export function mountMookrathaParty3D(host: HTMLElement): MookrathaParty3DHandle
   const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xfef08a, transparent: true, opacity: 0.85, roughness: 0.12, clearcoat: 1.0 });
   const friends: Array<{ grp: THREE.Group; armR: THREE.Group; phase: number }> = [];
   const specs = [
-    { angle: Math.PI * 0.25, shirt: 0xb54c2e, hair: 0x1d1714, isGirl: false }, // Ton (You)
-    { angle: Math.PI * 0.75, shirt: 0xf4a8b8, hair: 0x3b241a, isGirl: true },  // Nong Min
-    { angle: Math.PI * 1.25, shirt: 0x2a6f97, hair: 0x1f1916, isGirl: false }, // Bas
-    { angle: Math.PI * 1.75, shirt: 0xe09f3e, hair: 0x2d1b14, isGirl: true },  // May
+    { angle: Math.PI * 0.14, shirt: 0xb54c2e, hair: 0x1d1714, isGirl: false }, // Ton (You)
+    { angle: Math.PI * 0.86, shirt: 0xf4a8b8, hair: 0x3b241a, isGirl: true },  // Nong Min
+    { angle: Math.PI * 1.28, shirt: 0x2a6f97, hair: 0x1f1916, isGirl: false }, // Bas
+    { angle: Math.PI * 1.72, shirt: 0xe09f3e, hair: 0x2d1b14, isGirl: true },  // May
   ];
 
   for (let i = 0; i < specs.length; i++) {
     const sp = specs[i];
     const g = new THREE.Group();
-    const dist = 1.62;
+    const dist = 1.52;
     g.position.set(Math.cos(sp.angle) * dist, 0, Math.sin(sp.angle) * dist);
     g.lookAt(0, 0, 0);
 
@@ -226,10 +216,10 @@ export function mountMookrathaParty3D(host: HTMLElement): MookrathaParty3DHandle
     lastTs = ts;
     const t = ts * 0.001;
 
-    // Gentle lively camera orbit around the cozy circle of friends!
-    const camAng = Math.sin(t * 0.25) * 0.45;
-    camera.position.set(Math.sin(camAng) * 3.6, 2.35, Math.cos(camAng) * 3.6);
-    camera.lookAt(0, 0.92, 0);
+    // Gentle lively camera orbit keeping ALL 4 friends + Mookratha pot cleanly above the bottom dock!
+    const camAng = Math.sin(t * 0.25) * 0.34;
+    camera.position.set(Math.sin(camAng) * 4.85, 2.75, Math.cos(camAng) * 4.85);
+    camera.lookAt(0, 0.42, 0);
 
     // Charcoal fire flicker
     potFire.intensity = 3.5 + Math.sin(t * 7.2) * 0.65;
@@ -283,8 +273,7 @@ export function mountMookrathaParty3D(host: HTMLElement): MookrathaParty3DHandle
           for (const m of mats) m?.dispose?.();
         }
       });
-      renderer.dispose();
-      renderer.domElement.remove();
+      releaseActivityRenderer(renderer, host);
     },
   };
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { bindFullscreen3DResize } from './fullscreen3dHelper';
+import { acquireActivityRenderer, bindFullscreen3DResize, releaseActivityRenderer } from './fullscreen3dHelper';
 
 export interface GrillCook3DOptions {
   mode: 'grill' | 'pan';
@@ -86,31 +86,21 @@ function cookColor(rawHex: number, progress: number, out: THREE.Color): THREE.Co
  * and sprinkled seasoning flakes!
  */
 export function mountGrillCook3DStage(host: HTMLElement, opts: GrillCook3DOptions): GrillCook3DHandle {
-  host.innerHTML = '';
   const isCompactMobile = typeof window !== 'undefined' && (window.innerWidth <= 900 || window.innerHeight <= 560);
   const width = Math.min(540, Math.max(260, host.clientWidth || (isCompactMobile ? 320 : 460)));
   const height = isCompactMobile ? 148 : 220;
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
-  renderer.setSize(width, height);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.domElement.style.width = '100%';
-  renderer.domElement.style.height = 'auto';
-  renderer.domElement.style.display = 'block';
-  renderer.domElement.style.borderRadius = '2px';
-  host.appendChild(renderer.domElement);
+  const renderer = acquireActivityRenderer(host, {
+    exposure: 1.08,
+    shadows: true,
+  });
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(opts.mode === 'grill' ? 0x1a1310 : 0x20252b);
 
   const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 20);
-  camera.position.set(0, 1.55, 2.05);
-  camera.lookAt(0, 0.12, 0);
+  camera.position.set(0, 1.65, 2.25);
+  camera.lookAt(0, -0.08, 0);
   const stopResize = bindFullscreen3DResize(host, renderer, camera);
 
   // Studio softbox reflection + warm fire / stove key light
@@ -439,8 +429,7 @@ export function mountGrillCook3DStage(host: HTMLElement, opts: GrillCook3DOption
           for (const m of mats) m?.dispose?.();
         }
       });
-      renderer.dispose();
-      renderer.domElement.remove();
+      releaseActivityRenderer(renderer, host);
     },
   };
 }
