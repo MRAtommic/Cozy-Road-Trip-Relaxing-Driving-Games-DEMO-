@@ -76,6 +76,7 @@ export class GameRenderer {
   private bloomPass: UnrealBloomPass | null = null;
   private gradePass: ShaderPass | null = null;
   private postEnabled = false;
+  private contextLost = false;
   private shadowFrameCounter = 0;
 
   constructor(canvas: HTMLCanvasElement, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
@@ -96,15 +97,25 @@ export class GameRenderer {
     // Manual shadow throttle cuts shadow-map GPU load by 66%!
     this.renderer.shadowMap.autoUpdate = false;
 
-    this.initPostProcessing();
-
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
+      this.contextLost = true;
       console.warn('WebGL context lost — waiting for restore');
+    });
+
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      this.composer = null;
+      this.bloomPass = null;
+      this.gradePass = null;
+      if (this.postEnabled) this.ensurePostProcessing();
+      this.resize(window.innerWidth, window.innerHeight);
+      this.renderer.shadowMap.needsUpdate = true;
     });
   }
 
-  private initPostProcessing(): void {
+  private ensurePostProcessing(): void {
+    if (this.composer) return;
     const w = window.innerWidth;
     const h = window.innerHeight;
     const composer = new EffectComposer(this.renderer);
@@ -192,11 +203,15 @@ export class GameRenderer {
       this.camera.far = 880;
     }
     this.camera.updateProjectionMatrix();
+    if (this.postEnabled) {
+      this.ensurePostProcessing();
+    }
     this.resize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.needsUpdate = true;
   }
 
   public resize(width: number, height: number): void {
+    if (this.contextLost) return;
     this.renderer.setSize(width, height);
     if (this.composer) {
       this.composer.setSize(width, height);
@@ -210,6 +225,7 @@ export class GameRenderer {
   }
 
   public render(): void {
+    if (this.contextLost) return;
     if (this.renderer.shadowMap.enabled) {
       this.shadowFrameCounter++;
       if (this.shadowFrameCounter >= 2) {

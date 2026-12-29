@@ -279,7 +279,7 @@ const policeCallbacks: PoliceCallbacks = {
     }
     const sp = policeSystem.getSuspectPosition();
     if (sp && cur.missionActive) {
-      gameStore.getState().setNavPin({ label: `🚨 คนร้าย: ${cur.suspectName}`, x: sp.x, z: sp.z });
+      gameStore.getState().setNavPin({ label: `คนร้าย: ${cur.suspectName}`, x: sp.x, z: sp.z });
     }
   },
 };
@@ -526,7 +526,7 @@ const handleKissGirlfriend = () => {
   if (vehicle.triggerGirlfriendKiss()) {
     audio.playChime(920);
     gameStore.setState((st) => ({ energy: Math.min(100, st.energy + 15) }));
-    playNongMinVoice('gf_kiss.mp3', 'จุ๊บ~ ตั้งใจขับรถด้วยนะคนเก่ง (+15% พลังใจ 💕)', true);
+    playNongMinVoice('gf_kiss.mp3', 'จุ๊บ~ ตั้งใจขับรถด้วยนะคนเก่ง (+15% พลังใจ)', true);
   }
 };
 
@@ -562,7 +562,7 @@ const handleStartPoliceDuty = () => {
   });
   const sp = policeSystem.getSuspectPosition();
   if (sp) {
-    st.setNavPin({ label: `🚨 คนร้าย: ${def.suspectName}`, x: sp.x, z: sp.z });
+    st.setNavPin({ label: `คนร้าย: ${def.suspectName}`, x: sp.x, z: sp.z });
   }
   audio.playPoliceRadioChatter();
   st.showBanner(

@@ -29,16 +29,61 @@
   <body>
     <div id="app">
       <div id="boot-loader" class="boot-loader">
-        <div class="boot-card">
-          <div class="boot-badge">ทางหลวงหมายเลข 104 · THAILAND ROAD TRIP</div>
-          <div class="boot-title">ทางไกล 2.0</div>
-          <div class="boot-sub" id="boot-status">กำลังเตรียมถนนและทิวทัศน์ประเทศไทย...</div>
+        <!-- Handcrafted Thai Highway 104 Twilight Mountain Horizon Backdrop -->
+        <svg class="boot-scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="bootSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#2a1d17" />
+              <stop offset="38%" stop-color="#4e3222" />
+              <stop offset="72%" stop-color="#8b5531" />
+              <stop offset="100%" stop-color="#c48349" />
+            </linearGradient>
+            <radialGradient id="bootSun" cx="62%" cy="56%" r="34%">
+              <stop offset="0%" stop-color="#f6d198" stop-opacity="0.72" />
+              <stop offset="45%" stop-color="#d4884a" stop-opacity="0.24" />
+              <stop offset="100%" stop-color="#4e3222" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1600" height="900" fill="url(#bootSky)" />
+          <rect width="1600" height="900" fill="url(#bootSun)" />
+          <circle cx="992" cy="492" r="74" fill="#f3d8a8" opacity="0.78" />
+          <!-- Distant misty northern Thai mountain ridges -->
+          <path d="M0 570 L180 485 L370 532 L590 438 L810 510 L1035 450 L1270 516 L1460 462 L1600 505 L1600 900 L0 900 Z" fill="#3a2820" opacity="0.68" />
+          <path d="M0 640 L240 558 L465 604 L710 518 L945 588 L1190 524 L1410 582 L1600 548 L1600 900 L0 900 Z" fill="#281d18" opacity="0.88" />
+          <path d="M0 725 L310 662 L630 704 L970 648 L1310 698 L1600 664 L1600 900 L0 900 Z" fill="#1b1512" />
+          <!-- Curved Highway 104 disappearing into the valley -->
+          <path d="M510 900 Q760 760 885 668 L918 668 Q882 770 1070 900 Z" fill="#23201e" />
+          <path d="M788 900 Q842 775 901 668" stroke="#d8b679" stroke-width="4" stroke-dasharray="18 16" fill="none" opacity="0.65" />
+          <!-- Roadside utility pole silhouette -->
+          <g stroke="#14100e" stroke-width="4" opacity="0.82">
+            <line x1="1150" y1="718" x2="1150" y2="590" />
+            <line x1="1130" y1="606" x2="1170" y2="606" />
+            <line x1="1038" y1="696" x2="1038" y2="622" stroke-width="2.5" />
+            <line x1="1026" y1="632" x2="1050" y2="632" stroke-width="2.5" />
+          </g>
+        </svg>
+
+        <div class="boot-bottom">
+          <div class="boot-head-row">
+            <div class="boot-brand">
+              <div class="boot-route-tag">
+                <span class="boot-shield-km">ทล. 104</span>
+                <span>บ้านพักชานเมือง — ดอยผาสน — แหลมชมตะวัน</span>
+              </div>
+              <div class="boot-title">ทางไกล</div>
+            </div>
+            <div class="boot-pct-wrap">
+              <span class="boot-pct" id="boot-pct">14%</span>
+            </div>
+          </div>
+
           <div class="boot-bar-track">
             <div class="boot-bar-fill" id="boot-bar-fill" style="width: 14%"></div>
           </div>
-          <div class="boot-meta">
-            <span id="boot-tip">เคล็ดลับ: กด [Q] ลดเกียร์ · [E] เพิ่มเกียร์ · [Y] เติมน้ำมัน/ล้างรถ · [F] ขึ้น/ลงรถ</span>
-            <span class="boot-pct" id="boot-pct">14%</span>
+
+          <div class="boot-foot-row">
+            <span class="boot-sub" id="boot-status">กำลังเตรียมเส้นทางและทิวทัศน์ประเทศไทย...</span>
+            <span class="boot-tip" id="boot-tip">[Q/E] เปลี่ยนเกียร์ · [Y] ปั๊ม/ล้างรถ · [F] ขึ้น-ลงรถ · [C] มุมกล้อง</span>
           </div>
         </div>
       </div>

@@ -86,9 +86,9 @@ export class TouchControls {
           <button class="t-pill t-menu-btn" id="t-menu" aria-label="เมนู">เมนู ▾</button>
         </div>
         <div class="touch-menu-drawer hidden" id="t-drawer">
-          <button class="t-pill" id="t-police-duty" style="border-color:rgba(96,165,250,0.75); color:#bfdbfe;">สมัครตำรวจ 191</button>
-          <button class="t-pill" id="t-call-gf" style="border-color:rgba(244,156,160,0.65); color:#fecdd3;">เรียกแฟนขึ้นรถ</button>
-          <button class="t-pill" id="t-kiss-gf" style="border-color:rgba(244,114,182,0.7); color:#fbcfe8;">จุ๊บแฟน 💕</button>
+          <button class="t-pill t-pill-police" id="t-police-duty">สมัครตำรวจ 191</button>
+          <button class="t-pill t-pill-gf" id="t-call-gf">เรียกแฟนขึ้นรถ</button>
+          <button class="t-pill t-pill-gf" id="t-kiss-gf">จุ๊บแฟน</button>
           <button class="t-pill" id="t-tow-car">ลากรถกลับถนน</button>
           <button class="t-pill hidden" id="t-radio-next">เปลี่ยนคลื่น FM</button>
           <button class="t-pill" id="t-sec">กางเต็นท์</button>
@@ -130,8 +130,8 @@ export class TouchControls {
         <div class="touch-pedals-col">
           <button class="t-action-btn hidden" id="t-drive-act" style="padding:9px 14px; font-size:12.5px;">โต้ตอบ</button>
           <div style="display:flex; gap:6px;">
-            <button class="t-exit-btn" id="t-nos" style="background:rgba(14,165,233,0.88); border-color:#7dd3fc;">NOS</button>
-            <button class="t-exit-btn" id="t-horn" style="background:rgba(200,90,50,0.85); border-color:#f4d37e;">แตร</button>
+            <button class="t-exit-btn t-nos-btn" id="t-nos">NOS</button>
+            <button class="t-exit-btn t-horn-btn" id="t-horn">แตร</button>
             <button class="t-exit-btn" id="t-exit">ลงรถ</button>
           </div>
           <div class="touch-pedals">

@@ -705,13 +705,13 @@ export class GameHUD {
       <div class="story-scrim hidden" id="story-scrim">
         <div class="story-card">
           <div class="story-portrait-col">
-            <div class="story-phone-badge hidden" id="story-phone-badge">📞 กำลังโทร · ไอ้บาส</div>
+            <div class="story-phone-badge hidden" id="story-phone-badge"><span class="story-live-dot"></span> กำลังโทร · ไอ้บาส</div>
             <div class="story-portrait-frame" id="story-portrait-host"></div>
             <div class="story-speaker-tag">
               <div class="story-speaker-name" id="story-speaker-name">ต้น (ตัวเราเอง)</div>
               <div class="story-speaker-role" id="story-speaker-role">สายขับรถชิลล์</div>
             </div>
-            <button class="story-replay-btn" id="btn-story-replay">🔊 ฟังเสียงอีกครั้ง</button>
+            <button class="story-replay-btn" id="btn-story-replay">ฟังเสียงอีกครั้ง</button>
           </div>
           <div class="story-content-col">
             <div class="story-meta">
@@ -788,7 +788,7 @@ export class GameHUD {
 
         <!-- Photo Mode Studio Floating Controls (Freezes Time + Free Camera + Postcard PNG Download!) -->
         <div class="photo-studio-bar hidden" id="photo-studio-bar">
-          <div style="font-weight:700; font-size:13px; color:#f4d37e;">Photo Studio 2.0 (ลากหมุนมุมกล้องอิสระ)</div>
+          <div class="photo-studio-title">สตูดิโอถ่ายภาพ · ลากหมุนมุมกล้องอิสระ</div>
           <div class="photo-filter-row">
             <button class="q-btn pf-btn active" data-pf="none">ธรรมชาติ</button>
             <button class="q-btn pf-btn" data-pf="film">ฟิล์มโกดัก</button>
@@ -1021,63 +1021,76 @@ export class GameHUD {
           </div>
         </aside>
 
-        <!-- Editorial Thai Highway 104 Road-Atlas & GPS Navigation Folio [M] -->
+        <!-- Handcrafted Thai Highway 104 Road-Atlas & Dispatch Folio [M] -->
         <div class="modal-scrim hidden" id="phone-scrim">
           <div class="phone-device">
-            <div class="phone-map-col">
-              <div class="atlas-map-ribbon">
+            <div class="atlas-topbar">
+              <div class="atlas-topbar-left">
                 <span class="atlas-shield">104</span>
-                <span>แตะหรือคลิกบนแผนที่เพื่อปักหมุดนำทาง · ระยะทางรวม 3.4 กม.</span>
+                <span class="phone-app-title">แผนที่ทางหลวง ๑๐๔</span>
+                <span class="atlas-topbar-sub">แตะบนแผนที่เพื่อปักหมุด · 3.4 กม.</span>
               </div>
-              <div class="phone-map-wrap">
-                <canvas id="full-gps-canvas" width="440" height="520"></canvas>
-              </div>
+              <button class="atlas-close-btn" id="phone-close">ปิด [M]</button>
             </div>
-            <div class="phone-side">
-              <div class="phone-app-head">
-                <div class="atlas-head-copy">
-                  <span class="atlas-kicker">ROAD ATLAS · GPS</span>
-                  <span class="phone-app-title">แผนที่นำทาง · ทางหลวง ๑๐๔</span>
+
+            <div class="atlas-body">
+              <div class="phone-map-col">
+                <div class="phone-map-wrap">
+                  <canvas id="full-gps-canvas" width="440" height="520"></canvas>
                 </div>
-                <button class="atlas-close-btn" id="phone-close">ปิด [M]</button>
               </div>
 
-              <div class="atlas-section-label">จุดหมายปลายทางตามเส้นทาง</div>
-              <div class="phone-dest-list" id="phone-dest-list"></div>
-              <div id="phone-fast-travel" class="atlas-fast-travel"></div>
+              <div class="phone-side">
+                <div class="atlas-tabs" role="tablist">
+                  <button class="atlas-tab active" id="atlas-tab-dest" type="button">จุดหมายตามทาง</button>
+                  <button class="atlas-tab" id="atlas-tab-act" type="button">ภารกิจ &amp; บริการ</button>
+                </div>
 
-              <div class="atlas-section-label">งานขนส่ง &amp; บริการฉุกเฉินริมทาง</div>
-              <div class="atlas-action-grid">
-                <button class="atlas-act-card act-legal" id="phone-job-btn">
-                  <span class="atlas-act-tag">งานส่งของ</span>
-                  <span class="atlas-act-title">รับงานส่งของชาวบ้าน</span>
-                  <span class="atlas-act-meta">+฿250–฿600 · ปลอดภัย</span>
-                </button>
-                <button class="atlas-act-card act-secret" id="phone-contraband-btn">
-                  <span class="atlas-act-tag">งานลับ · เสี่ยงด่าน</span>
-                  <span class="atlas-act-title">ขนแป้งสาลีไม่เสียภาษี</span>
-                  <span class="atlas-act-meta">+฿2,400 · ระวังตำรวจ!</span>
-                </button>
-                <button class="atlas-act-card act-rescue" id="phone-fuel-rescue">
-                  <span class="atlas-act-tag">ฉุกเฉิน</span>
-                  <span class="atlas-act-title">เรียกพี่วินส่งน้ำมัน</span>
-                  <span class="atlas-act-meta">เติม +45% · ฿150</span>
-                </button>
-                <button class="atlas-act-card act-legal" id="phone-police-duty" style="border-left-color:#1d4ed8;">
-                  <span class="atlas-act-tag" style="color:#1d4ed8;">ตำรวจทางหลวง · 191</span>
-                  <span class="atlas-act-title">สมัครตำรวจ / ไล่ล่าคนร้าย</span>
-                  <span class="atlas-act-meta">ขับกระบะตำรวจชนคนร้ายคว่ำ +฿1,500–฿3,200</span>
-                </button>
-                <button class="atlas-act-card act-legal" id="phone-call-gf" style="border-left-color:#d96e72;">
-                  <span class="atlas-act-tag" style="color:#c25257;">คนรู้ใจ · แฟนสาว</span>
-                  <span class="atlas-act-title">เรียกน้องมินขึ้นรถ</span>
-                  <span class="atlas-act-meta">มานั่งข้างๆ · คลิกที่ตัวแฟนเพื่อจุ๊บได้!</span>
-                </button>
-                <button class="atlas-act-card act-clear" id="phone-clear-pin">
-                  <span class="atlas-act-tag">GPS</span>
-                  <span class="atlas-act-title">ยกเลิกหมุดนำทาง</span>
-                  <span class="atlas-act-meta">ล้างเส้นทางปัจจุบัน</span>
-                </button>
+                <div class="atlas-pane" id="atlas-pane-dest">
+                  <div class="phone-dest-list" id="phone-dest-list"></div>
+                  <div id="phone-fast-travel" class="atlas-fast-travel"></div>
+                  <button class="atlas-clear-row" id="phone-clear-pin">ยกเลิกหมุดนำทางปัจจุบัน</button>
+                </div>
+
+                <div class="atlas-pane hidden" id="atlas-pane-act">
+                  <div class="atlas-ledger">
+                    <button class="atlas-row" id="phone-job-btn">
+                      <span class="atlas-row-copy">
+                        <span class="atlas-row-title">รับงานส่งของชาวบ้าน</span>
+                        <span class="atlas-row-sub">ขับส่งพัสดุตามเส้นทางหลวง 104</span>
+                      </span>
+                      <span class="atlas-row-tag">+฿250–600</span>
+                    </button>
+                    <button class="atlas-row" id="phone-contraband-btn">
+                      <span class="atlas-row-copy">
+                        <span class="atlas-row-title">งานลับ · ขนแป้งสาลีไม่เสียภาษี</span>
+                        <span class="atlas-row-sub">ค่าจ้างสูงแต่เสี่ยงโดนด่านตรวจยึดของ</span>
+                      </span>
+                      <span class="atlas-row-tag warn">+฿2,400</span>
+                    </button>
+                    <button class="atlas-row" id="phone-police-duty">
+                      <span class="atlas-row-copy">
+                        <span class="atlas-row-title">สมัครตำรวจทางหลวง 191</span>
+                        <span class="atlas-row-sub">ขับรถกระบะตำรวจไล่ล่าชนคนร้ายให้คว่ำ</span>
+                      </span>
+                      <span class="atlas-row-tag">สายตรวจ</span>
+                    </button>
+                    <button class="atlas-row" id="phone-call-gf">
+                      <span class="atlas-row-copy">
+                        <span class="atlas-row-title">เรียกน้องมินขึ้นรถ</span>
+                        <span class="atlas-row-sub">มานั่งเบาะข้างคนขับ · แตะที่ตัวแฟนเพื่อจุ๊บได้</span>
+                      </span>
+                      <span class="atlas-row-tag">ขึ้นรถ</span>
+                    </button>
+                    <button class="atlas-row" id="phone-fuel-rescue">
+                      <span class="atlas-row-copy">
+                        <span class="atlas-row-title">เรียกพี่วินส่งน้ำมันฉุกเฉิน</span>
+                        <span class="atlas-row-sub">เติมน้ำมันด่วน +45% กลางทาง</span>
+                      </span>
+                      <span class="atlas-row-tag">฿150</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -1154,7 +1167,7 @@ export class GameHUD {
             </div>
             <div class="quality-seg" style="grid-template-columns: repeat(2, 1fr);">
               <button class="q-btn tr-btn" data-tr="auto">ออโต้ (Auto)</button>
-              <button class="q-btn tr-btn" data-tr="manual">เกียร์ธรรมดา (Q / Shift)</button>
+              <button class="q-btn tr-btn" data-tr="manual">เกียร์ธรรมดา (Q / E)</button>
             </div>
           </div>
 
@@ -1445,6 +1458,19 @@ export class GameHUD {
       gameStore.getState().setNavPin(null);
       gameStore.getState().showToast('ยกเลิกหมุดนำทางแล้ว');
     });
+    const tabDest = document.getElementById('atlas-tab-dest');
+    const tabAct = document.getElementById('atlas-tab-act');
+    const paneDest = document.getElementById('atlas-pane-dest');
+    const paneAct = document.getElementById('atlas-pane-act');
+    const setAtlasTab = (mode: 'dest' | 'act') => {
+      tabDest?.classList.toggle('active', mode === 'dest');
+      tabAct?.classList.toggle('active', mode === 'act');
+      paneDest?.classList.toggle('hidden', mode !== 'dest');
+      paneAct?.classList.toggle('hidden', mode !== 'act');
+    };
+    tabDest?.addEventListener('click', () => setAtlasTab('dest'));
+    tabAct?.addEventListener('click', () => setAtlasTab('act'));
+
     document.getElementById('phone-police-duty')?.addEventListener('click', () => {
       gameStore.getState().closeModal();
       this.onPoliceDutyStart?.();
@@ -2777,7 +2803,7 @@ export class GameHUD {
     this.storyNextBtn.textContent = isLast ? 'เริ่มออกทริปเลย!' : 'ถัดไป →';
 
     if (sc.isPhoneCall && sc.phoneLabel) {
-      this.storyPhoneBadgeEl.textContent = `📞 ${sc.phoneLabel}`;
+      this.storyPhoneBadgeEl.innerHTML = `<span class="story-live-dot"></span> ${sc.phoneLabel}`;
       this.storyPhoneBadgeEl.classList.remove('hidden');
     } else {
       this.storyPhoneBadgeEl.classList.add('hidden');
