@@ -1784,18 +1784,18 @@ export class VehicleController {
               }
             }
 
-            // Base seat position (0.74, -0.435, -0.04) -> leans right up near driver cheek/camera (0.14, -0.475, 0.19)!
+            // Gentle, natural lean-in from passenger seat (0.74 -> 0.52) so hips stay on seat & face leans sweetly near driver's cheek!
             gf.root.position.set(
-              THREE.MathUtils.lerp(0.74, 0.14, kissW),
-              THREE.MathUtils.lerp(-0.435, -0.475, kissW),
-              THREE.MathUtils.lerp(-0.04, 0.19, kissW)
+              THREE.MathUtils.lerp(0.74, 0.52, kissW),
+              THREE.MathUtils.lerp(-0.435, -0.445, kissW),
+              THREE.MathUtils.lerp(-0.04, 0.06, kissW)
             );
             gf.bodyPivot.rotation.z = THREE.MathUtils.lerp(
               THREE.MathUtils.lerp(gf.bodyPivot.rotation.z, swayZ, Math.min(1, dt * 6)),
-              0.38,
+              0.24,
               kissW
             );
-            gf.bodyPivot.position.y = Math.sin(tNow * 2.1) * 0.006 + kissW * 0.025;
+            gf.bodyPivot.position.y = Math.sin(tNow * 2.1) * 0.006 + kissW * 0.012;
 
             // Realistic Putting-On-Lipstick & Compact Mirror Animation (anatomically verified FK!)
             const mk = this.makeupBlend * (1 - kissW);
@@ -1836,9 +1836,9 @@ export class VehicleController {
             const baseYaw = THREE.MathUtils.lerp(glanceDriver, mkYaw, mk);
             const basePitch = THREE.MathUtils.lerp(idlePitch, mkPitch, mk);
             gf.headPivot.rotation.set(
-              THREE.MathUtils.lerp(basePitch, -0.14, kissW),
-              THREE.MathUtils.lerp(baseYaw, -1.32, kissW),
-              THREE.MathUtils.lerp(Math.sin(tNow * 1.2) * 0.055 + swayZ * 0.5, -0.16, kissW)
+              THREE.MathUtils.lerp(basePitch, -0.08, kissW),
+              THREE.MathUtils.lerp(baseYaw, -1.08, kissW),
+              THREE.MathUtils.lerp(Math.sin(tNow * 1.2) * 0.055 + swayZ * 0.5, -0.10, kissW)
             );
           }
         }
