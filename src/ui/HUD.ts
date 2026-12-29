@@ -250,8 +250,15 @@ export class GameHUD {
   private onFastTravel?: (x: number, z: number, label: string) => void;
   private onDownloadPostcard?: (filter: 'none' | 'film' | 'vintage' | 'bw') => void;
   private onCallGirlfriend?: () => void;
+  private onPoliceDutyStart?: () => void;
+  private onPoliceDutyExit?: () => void;
+  private onKissGirlfriend?: () => void;
   private photoStudioEl!: HTMLElement;
   private raceBannerEl!: HTMLElement;
+  private policeDutyBarEl!: HTMLElement;
+  private policeDutyTextEl!: HTMLElement;
+  private policeDutyFillEl!: HTMLElement;
+  private policeDutyNextBtn!: HTMLButtonElement;
   private vehStatusPillEl!: HTMLElement;
   private phoneFastTravelEl!: HTMLElement;
   private chipTurnL!: HTMLButtonElement;
@@ -509,13 +516,19 @@ export class GameHUD {
     onHornPreview: () => void,
     onFastTravel: (x: number, z: number, label: string) => void,
     onDownloadPostcard: (filter: 'none' | 'film' | 'vintage' | 'bw') => void,
-    onCallGirlfriend?: () => void
+    onCallGirlfriend?: () => void,
+    onPoliceDutyStart?: () => void,
+    onPoliceDutyExit?: () => void,
+    onKissGirlfriend?: () => void
   ): void {
     this.onRepairSound = onRepairSound;
     this.onHornPreview = onHornPreview;
     this.onFastTravel = onFastTravel;
     this.onDownloadPostcard = onDownloadPostcard;
     this.onCallGirlfriend = onCallGirlfriend;
+    this.onPoliceDutyStart = onPoliceDutyStart;
+    this.onPoliceDutyExit = onPoliceDutyExit;
+    this.onKissGirlfriend = onKissGirlfriend;
   }
 
   private stopCarWashGame(): void {
@@ -759,6 +772,18 @@ export class GameHUD {
           <div class="dirt-pill hidden" id="dirt-pill">รถเปื้อน 0%</div>
           <!-- Live Mountain Touge Race Banner -->
           <div class="race-banner hidden" id="race-banner">แข่งขึ้นดอยผาสน</div>
+          <!-- Live Thai Highway Police Officer Duty Pursuit Bar (Ram-to-Flip Criminal Takedown!) -->
+          <div class="police-duty-bar hidden" id="police-duty-bar">
+            <div class="pduty-top">
+              <span class="pduty-badge">191 · สายตรวจทางหลวง</span>
+              <span id="pduty-text">กำลังไล่ล่าคนร้าย...</span>
+              <div class="pduty-btns">
+                <button class="pduty-btn hidden" id="pduty-next">รับคดีถัดไป</button>
+                <button class="pduty-btn exit" id="pduty-exit">ออกเวร</button>
+              </div>
+            </div>
+            <div class="pduty-track"><div class="pduty-fill" id="pduty-fill" style="width:100%"></div></div>
+          </div>
         </header>
 
         <!-- Photo Mode Studio Floating Controls (Freezes Time + Free Camera + Postcard PNG Download!) -->
@@ -1038,12 +1063,17 @@ export class GameHUD {
                   <span class="atlas-act-title">เรียกพี่วินส่งน้ำมัน</span>
                   <span class="atlas-act-meta">เติม +45% · ฿150</span>
                 </button>
+                <button class="atlas-act-card act-legal" id="phone-police-duty" style="border-left-color:#1d4ed8;">
+                  <span class="atlas-act-tag" style="color:#1d4ed8;">ตำรวจทางหลวง · 191</span>
+                  <span class="atlas-act-title">สมัครตำรวจ / ไล่ล่าคนร้าย</span>
+                  <span class="atlas-act-meta">ขับกระบะตำรวจชนคนร้ายคว่ำ +฿1,500–฿3,200</span>
+                </button>
                 <button class="atlas-act-card act-legal" id="phone-call-gf" style="border-left-color:#d96e72;">
                   <span class="atlas-act-tag" style="color:#c25257;">คนรู้ใจ · แฟนสาว</span>
                   <span class="atlas-act-title">เรียกน้องมินขึ้นรถ</span>
-                  <span class="atlas-act-meta">มานั่งข้างๆ ออกทริปด้วยกัน</span>
+                  <span class="atlas-act-meta">มานั่งข้างๆ · คลิกที่ตัวแฟนเพื่อจุ๊บได้!</span>
                 </button>
-                <button class="atlas-act-card act-clear" id="phone-clear-pin" style="grid-column: 1 / -1;">
+                <button class="atlas-act-card act-clear" id="phone-clear-pin">
                   <span class="atlas-act-tag">GPS</span>
                   <span class="atlas-act-title">ยกเลิกหมุดนำทาง</span>
                   <span class="atlas-act-meta">ล้างเส้นทางปัจจุบัน</span>
@@ -1301,6 +1331,18 @@ export class GameHUD {
     this.policeBannerFill = document.getElementById('police-banner-fill')!;
     this.dirtPillEl = document.getElementById('dirt-pill')!;
     this.raceBannerEl = document.getElementById('race-banner')!;
+    this.policeDutyBarEl = document.getElementById('police-duty-bar')!;
+    this.policeDutyTextEl = document.getElementById('pduty-text')!;
+    this.policeDutyFillEl = document.getElementById('pduty-fill')!;
+    this.policeDutyNextBtn = document.getElementById('pduty-next') as HTMLButtonElement;
+    this.policeDutyNextBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onPoliceDutyStart?.();
+    });
+    document.getElementById('pduty-exit')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onPoliceDutyExit?.();
+    });
     this.photoStudioEl = document.getElementById('photo-studio-bar')!;
     this.vehStatusPillEl = document.getElementById('veh-status-pill')!;
     this.phoneFastTravelEl = document.getElementById('phone-fast-travel')!;
@@ -1402,6 +1444,10 @@ export class GameHUD {
     document.getElementById('phone-clear-pin')!.addEventListener('click', () => {
       gameStore.getState().setNavPin(null);
       gameStore.getState().showToast('ยกเลิกหมุดนำทางแล้ว');
+    });
+    document.getElementById('phone-police-duty')?.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+      this.onPoliceDutyStart?.();
     });
     document.getElementById('phone-call-gf')?.addEventListener('click', () => {
       gameStore.getState().closeModal();
@@ -1710,6 +1756,7 @@ export class GameHUD {
   private renderGarageModal(s: GameState): void {
     const c = s.custom;
     const vehBtns = (Object.keys(VEHICLE_CATALOG) as VehicleId[])
+      .filter((id) => id !== 'police_pickup')
       .map((id) => {
         const owned = s.ownedVehicles.includes(id) || s.settings.sandboxFreeVehicles || VEHICLE_PRICES[id] === 0;
         const priceTag = owned ? '' : ` · ฿${VEHICLE_PRICES[id].toLocaleString()}`;
@@ -2319,6 +2366,23 @@ export class GameHUD {
       this.jobHudEl.classList.remove('hidden');
     } else {
       this.jobHudEl.classList.add('hidden');
+    }
+
+    // Live Thai Highway Police Officer Duty Pursuit Bar (Shows Suspect Stability / Ram-to-Flip Progress!)
+    const pd = s.policeDuty;
+    if (pd.onDuty && !modalOpenEarly) {
+      this.policeDutyBarEl.classList.remove('hidden');
+      if (pd.missionActive) {
+        this.policeDutyTextEl.textContent = `ไล่ล่า: ${pd.suspectName} · ห่าง ${pd.distanceM} ม. · ชนให้คว่ำ! (${pd.suspectHp}%)`;
+        this.policeDutyFillEl.style.width = `${Math.max(0, Math.min(100, pd.suspectHp))}%`;
+        this.policeDutyNextBtn.classList.add('hidden');
+      } else {
+        this.policeDutyTextEl.textContent = `จับกุมสำเร็จแล้ว ${pd.arrestsCount} คดี! พร้อมรับคดีต่อไปหรือออกเวร`;
+        this.policeDutyFillEl.style.width = '0%';
+        this.policeDutyNextBtn.classList.remove('hidden');
+      }
+    } else {
+      this.policeDutyBarEl.classList.add('hidden');
     }
 
     // Live Thai Highway Police Checkpoint / Inspection / Pursuit Alert & Flashing Red-Blue Siren Strobe!

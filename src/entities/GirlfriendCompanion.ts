@@ -380,6 +380,10 @@ export interface GirlfriendRig {
   headPivot: THREE.Group;
   leftArm: THREE.Group;
   rightArm: THREE.Group;
+  leftForearm: THREE.Group;
+  rightForearm: THREE.Group;
+  compactMirror: THREE.Group;
+  lipstickProp: THREE.Group;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
   hairBack: THREE.Group;
@@ -415,46 +419,74 @@ export function buildGirlfriendRig(seated = false): GirlfriendRig {
     headPivot.add(ear);
   }
 
-  // Multi-Layered Chestnut Hair (Crown Cap tilted back above forehead + Soft Side-Swept Bangs + Long Layered Back Hair + Gold Hairpin!)
+  // Multi-Layered Natural Chestnut Hair (Larger crown outside skull so ZERO scalp clipping + soft curtain bangs!)
   const hairCrown = new THREE.Mesh(
-    new THREE.SphereGeometry(0.132, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.48),
+    new THREE.SphereGeometry(0.141, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.50),
     m.hairMat
   );
-  hairCrown.position.set(0, 0.024, -0.018);
-  hairCrown.rotation.x = -0.34;
+  hairCrown.scale.set(0.98, 1.09, 1.02);
+  hairCrown.position.set(0, 0.018, -0.012);
+  hairCrown.rotation.x = -0.30;
   headPivot.add(hairCrown);
 
-  // Soft side-framing hair locks along cheeks (never blocking eyes!)
+  // Upper side-crown volume hugging temples naturally (zero gap & zero skull poke-through!)
   for (const s of [-1, 1]) {
-    const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.16, 6, 10), m.hairMat);
-    lock.position.set(s * 0.108, -0.045, 0.016);
-    lock.rotation.z = s * 0.12;
+    const templeWave = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), m.hairMat);
+    templeWave.scale.set(0.58, 1.32, 0.95);
+    templeWave.position.set(s * 0.104, 0.032, -0.018);
+    templeWave.rotation.z = s * 0.14;
+    headPivot.add(templeWave);
+
+    // Soft face-framing hair strands resting cleanly outside cheeks & shoulders
+    const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.18, 8, 10), m.hairMat);
+    lock.scale.set(0.85, 1.0, 0.72);
+    lock.position.set(s * 0.118, -0.055, 0.018);
+    lock.rotation.set(0.08, 0, s * 0.10);
     headPivot.add(lock);
   }
-  // Cute swept forehead bang & golden hairpin on side
-  const sideBang = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.075, 4, 8), m.hairMat);
-  sideBang.position.set(-0.045, 0.095, 0.075);
-  sideBang.rotation.set(0.18, 0.25, 1.18);
-  headPivot.add(sideBang);
+
+  // Soft curved Korean/Thai curtain bangs sweeping gently to both sides above eyebrows (NOT a stiff capsule!)
+  for (const s of [-1, 1]) {
+    const bang = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), m.hairMat);
+    bang.scale.set(1.25, 0.42, 0.55);
+    bang.position.set(s * 0.052, 0.092, 0.092);
+    bang.rotation.set(0.28, s * -0.35, s * -0.32);
+    headPivot.add(bang);
+  }
 
   const hairClip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.008, 0.008), m.clipMat);
-  hairClip.position.set(0.088, 0.072, 0.072);
+  hairClip.position.set(0.098, 0.070, 0.072);
   hairClip.rotation.set(0, -0.45, -0.32);
   headPivot.add(hairClip);
 
-  // Long Flowing Layered Back Hair Group (gently sways as she walks or turns head!)
+  // Long Flowing Layered Back Hair Group (when seated, tucked gently forward over shoulders so ZERO clipping into car seat!)
   const hairBack = new THREE.Group();
-  hairBack.position.set(0, 0.02, -0.082);
-  const backMain = new THREE.Mesh(new THREE.CapsuleGeometry(0.092, 0.28, 8, 12), m.hairMat);
-  backMain.scale.set(1.22, 1.0, 0.58);
-  backMain.position.set(0, -0.14, -0.015);
-  const backTipL = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.18, 6, 8), m.hairMat);
-  backTipL.position.set(-0.068, -0.22, 0.0);
-  backTipL.rotation.z = 0.12;
-  const backTipR = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.18, 6, 8), m.hairMat);
-  backTipR.position.set(0.068, -0.22, 0.0);
-  backTipR.rotation.z = -0.12;
-  hairBack.add(backMain, backTipL, backTipR);
+  hairBack.position.set(0, 0.016, -0.082);
+  if (seated) {
+    // Neat upper back bun/drape hugging neck + silky front shoulder locks resting on cardigan!
+    const backUpper = new THREE.Mesh(new THREE.SphereGeometry(0.112, 16, 12), m.hairMat);
+    backUpper.scale.set(1.06, 1.08, 0.65);
+    backUpper.position.set(0, -0.05, 0.012);
+    hairBack.add(backUpper);
+    for (const s of [-1, 1]) {
+      const shoulderLock = new THREE.Mesh(new THREE.CapsuleGeometry(0.030, 0.20, 8, 10), m.hairMat);
+      shoulderLock.scale.set(0.9, 1.0, 0.68);
+      shoulderLock.position.set(s * 0.102, -0.17, 0.105);
+      shoulderLock.rotation.set(-0.22, 0, s * 0.14);
+      hairBack.add(shoulderLock);
+    }
+  } else {
+    const backMain = new THREE.Mesh(new THREE.CapsuleGeometry(0.092, 0.28, 8, 12), m.hairMat);
+    backMain.scale.set(1.22, 1.0, 0.58);
+    backMain.position.set(0, -0.14, -0.015);
+    const backTipL = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.18, 6, 8), m.hairMat);
+    backTipL.position.set(-0.068, -0.22, 0.0);
+    backTipL.rotation.z = 0.12;
+    const backTipR = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.18, 6, 8), m.hairMat);
+    backTipR.position.set(0.068, -0.22, 0.0);
+    backTipR.rotation.z = -0.12;
+    hairBack.add(backMain, backTipL, backTipR);
+  }
   headPivot.add(hairBack);
 
   // 2. Neck + Layered Inner White Tee + Open Knit Dusty-Rose Cardigan + Delicate Necklace!
@@ -497,47 +529,98 @@ export function buildGirlfriendRig(seated = false): GirlfriendRig {
     bodyPivot.add(strap, bag);
   }
 
-  // 3. Articulated Arms (Knit Cardigan Sleeves -> Bare Forearm -> Delicate Hand)
+  // 3. Articulated 2-Bone Arms (Upper Cardigan Sleeve -> Elbow Pivot -> Bare Forearm -> Hand + Makeup Mirror & Lipstick!)
   const makeArm = (side: number) => {
     const ag = new THREE.Group();
     ag.position.set(side * 0.168, torsoY + 0.13, 0);
-    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.20, 6, 10), m.cardiganMat);
-    sleeve.position.y = -0.11;
-    const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.18, 6, 10), m.skinMat);
-    fore.position.y = -0.31;
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), m.skinMat);
-    hand.position.y = -0.42;
-    ag.add(sleeve, fore, hand);
+    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.18, 6, 10), m.cardiganMat);
+    sleeve.position.y = -0.105;
+    ag.add(sleeve);
+
+    const fg = new THREE.Group();
+    fg.position.set(0, -0.21, 0);
+    const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.17, 6, 10), m.skinMat);
+    fore.position.y = -0.10;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), m.skinMat);
+    hand.position.y = -0.21;
+    fg.add(fore, hand);
+    ag.add(fg);
+
     if (seated) {
-      // Relaxed hands resting comfortably on lap in passenger seat!
-      ag.rotation.set(-0.78, 0, side * -0.18);
+      // Relaxed natural seated lap pose
+      ag.rotation.set(-0.52, 0, side * -0.12);
+      fg.rotation.set(-0.58, 0, side * 0.18);
     }
     bodyPivot.add(ag);
-    return ag;
+    return { upper: ag, fore: fg };
   };
-  const leftArm = makeArm(1);
-  const rightArm = makeArm(-1);
+  const leftA = makeArm(1);
+  const rightA = makeArm(-1);
+  const leftArm = leftA.upper;
+  const rightArm = rightA.upper;
+  const leftForearm = leftA.fore;
+  const rightForearm = rightA.fore;
 
-  // 4. Layered Denim Waist/Hips + Articulated Walking OR Seated Legs + White Sneakers!
-  const hipY = seated ? 0.02 : 0.84;
-  const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.152, 0.22, 14), m.denimMat);
+  // Compact Makeup Mirror held in Left Hand (glossy blush-pink case + open angled silver mirror lid!)
+  const compactMirror = new THREE.Group();
+  compactMirror.position.set(-0.01, -0.23, 0.015);
+  compactMirror.rotation.set(0.35, -0.25, 0.1);
+  const mirrorCaseMat = new THREE.MeshStandardMaterial({ color: 0xec8ca4, roughness: 0.25, metalness: 0.25 });
+  const mirrorGlassMat = new THREE.MeshStandardMaterial({ color: 0xeef6ff, metalness: 0.96, roughness: 0.06 });
+  const mirrorBase = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.01, 16), mirrorCaseMat);
+  const mirrorLidPivot = new THREE.Group();
+  mirrorLidPivot.position.set(0, 0.005, -0.036);
+  mirrorLidPivot.rotation.x = -1.75; // opened upright facing her eyes!
+  const mirrorLid = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.008, 16), mirrorCaseMat);
+  mirrorLid.position.set(0, 0.004, 0.036);
+  const mirrorFace = new THREE.Mesh(new THREE.CircleGeometry(0.033, 16), mirrorGlassMat);
+  mirrorFace.rotation.x = Math.PI / 2;
+  mirrorFace.position.set(0, -0.001, 0.036);
+  mirrorLidPivot.add(mirrorLid, mirrorFace);
+  compactMirror.add(mirrorBase, mirrorLidPivot);
+  compactMirror.visible = false;
+  leftForearm.add(compactMirror);
+
+  // Luxury Gold-Tube Rose-Red Lipstick held cleanly in Right Hand!
+  const lipstickProp = new THREE.Group();
+  lipstickProp.position.set(0.015, -0.225, -0.01);
+  lipstickProp.rotation.set(-0.65, 0, -0.22);
+  const goldTubeMat = new THREE.MeshStandardMaterial({ color: 0xe6b84c, metalness: 0.88, roughness: 0.18 });
+  const lipBulletMat = new THREE.MeshStandardMaterial({ color: 0xd9384a, roughness: 0.22, metalness: 0.08 });
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.0095, 0.052, 10), goldTubeMat);
+  tube.position.y = -0.01;
+  const bullet = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0075, 0.024, 10), lipBulletMat);
+  bullet.position.y = -0.048;
+  lipstickProp.add(tube, bullet);
+  lipstickProp.visible = false;
+  rightForearm.add(lipstickProp);
+
+  // 4. Layered Denim Waist/Hips + Articulated Walking OR Properly Seated Legs (RESTING ON TOP OF SEAT CUSHION, ZERO SINKING!)
+  const hipY = seated ? 0.055 : 0.84;
+  const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.122, 0.145, 0.18, 14), m.denimMat);
   hips.scale.set(1.06, 1.0, 0.82);
   hips.position.set(0, hipY, 0);
   bodyPivot.add(hips);
 
   const makeLeg = (side: number) => {
     const lg = new THREE.Group();
-    lg.position.set(side * 0.082, hipY - 0.06, 0);
+    lg.position.set(side * 0.082, seated ? 0.02 : hipY - 0.06, 0);
     if (seated) {
-      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.26, 6, 10), m.denimMat);
-      thigh.rotation.x = Math.PI / 2 - 0.12;
-      thigh.position.set(0, -0.02, 0.16);
-      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.28, 6, 10), m.denimMat);
-      shin.position.set(0, -0.18, 0.30);
-      shin.rotation.x = 0.22;
-      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.052, 0.15), m.shoeMat);
-      shoe.position.set(0, -0.34, 0.36);
-      lg.add(thigh, shin, shoe);
+      // Thighs rest cleanly ON TOP of the seat cushion (horizontal, clear of cushion surface!)
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.26, 8, 10), m.denimMat);
+      thigh.rotation.x = Math.PI / 2 - 0.05;
+      thigh.position.set(0, 0.005, 0.145);
+      // Knees cleanly clear the front edge of the bucket seat before shins drop to the floor mat!
+      const knee = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), m.denimMat);
+      knee.position.set(0, -0.008, 0.285);
+      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.040, 0.28, 8, 10), m.denimMat);
+      shin.position.set(0, -0.165, 0.305);
+      shin.rotation.x = 0.14;
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.048, 0.148), m.shoeMat);
+      shoe.position.set(0, -0.325, 0.355);
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.070, 0.014, 0.154), m.soleMat);
+      sole.position.set(0, -0.348, 0.355);
+      lg.add(thigh, knee, shin, shoe, sole);
     } else {
       const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.32, 6, 10), m.denimMat);
       upper.position.y = -0.18;
@@ -562,7 +645,20 @@ export function buildGirlfriendRig(seated = false): GirlfriendRig {
     });
   }
 
-  return { root, bodyPivot, headPivot, leftArm, rightArm, leftLeg, rightLeg, hairBack };
+  return {
+    root,
+    bodyPivot,
+    headPivot,
+    leftArm,
+    rightArm,
+    leftForearm,
+    rightForearm,
+    compactMirror,
+    lipstickProp,
+    leftLeg,
+    rightLeg,
+    hairBack,
+  };
 }
 
 /**

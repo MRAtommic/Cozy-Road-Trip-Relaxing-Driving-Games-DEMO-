@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { getRoadCenterX, getRoadElevation, getTerrainHeight } from './RoadSpline';
 import { PoliceAlertState } from '../state/gameStore';
+import { createRealisticTrafficCone, createRoadBarrier } from './SignFactory';
+import { loadModelTemplate } from './ModelLibrary';
+import { WorldHotspot } from './OpenWorld';
 
 interface PoliceOfficerRig {
   group: THREE.Group;
@@ -35,6 +38,83 @@ export interface PoliceCallbacks {
   onChaseEscaped: () => void;
   onChaseCaught: (reason: string) => void;
   onAlertUpdate: (alert: PoliceAlertState | null) => void;
+  onSuspectRam?: (hpLeft: number, hitStrength: number) => void;
+  onSuspectFlipped?: (suspectName: string, reward: number, xpGain: number) => void;
+  onDutyProgress?: (distanceM: number, hp: number, flipped: boolean) => void;
+}
+
+export interface PoliceMissionDef {
+  suspectName: string;
+  suspectVehicle: string;
+  paintHex: number;
+  baseSpeedMs: number;
+  reward: number;
+  xp: number;
+}
+
+export const POLICE_MISSIONS: PoliceMissionDef[] = [
+  {
+    suspectName: 'แก๊งซิ่งป่วนทางหลวง 104',
+    suspectVehicle: 'รถเก๋งแต่งซิ่งสีดำเงา',
+    paintHex: 0x181c24,
+    baseSpeedMs: 24.5,
+    reward: 1500,
+    xp: 220,
+  },
+  {
+    suspectName: 'แก๊งขนของเถื่อนแหกด่าน',
+    suspectVehicle: 'รถเก๋งหลบหนีสีน้ำเงินเข้ม',
+    paintHex: 0x172554,
+    baseSpeedMs: 27.5,
+    reward: 2200,
+    xp: 320,
+  },
+  {
+    suspectName: 'โจรปล้นร้านทองซิ่งหนีลงใต้',
+    suspectVehicle: 'รถสปอร์ตเทอร์โบสีแดงเข้ม',
+    paintHex: 0x7f1d1d,
+    baseSpeedMs: 30.5,
+    reward: 3200,
+    xp: 450,
+  },
+];
+
+function makeThaiPoliceBoardOnly(title: string, subtitle: string, w = 5.4, h = 1.48): THREE.Mesh {
+  const c = document.createElement('canvas');
+  c.width = 640;
+  c.height = 192;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#b91c1c';
+  ctx.fillRect(0, 0, 640, 192);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(8, 8, 624, 176);
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(14, 14, 612, 46);
+  ctx.fillStyle = '#fde047';
+  ctx.font = '700 24px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('ตำรวจทางหลวง · ROYAL THAI HIGHWAY POLICE', 320, 44);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 44px sans-serif';
+  ctx.fillText(title, 320, 114);
+  ctx.fillStyle = '#fef08a';
+  ctx.font = '700 24px sans-serif';
+  ctx.fillText(subtitle, 320, 160);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const backMat = new THREE.MeshStandardMaterial({ color: 0x262b32, metalness: 0.6, roughness: 0.45 });
+  const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 });
+  const board = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.14), [
+    backMat,
+    backMat,
+    backMat,
+    backMat,
+    faceMat,
+    faceMat,
+  ]);
+  board.castShadow = true;
+  return board;
 }
 
 function makeThaiPoliceSign(title: string, subtitle: string): THREE.Group {
@@ -74,14 +154,20 @@ function makeThaiPoliceSign(title: string, subtitle: string): THREE.Group {
     new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 })
   );
   board.position.set(0, 2.1, 0);
+  board.castShadow = true;
   g.add(board);
 
-  // Two steel posts strictly BEHIND the signboard so zero pole occlusion!
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0xd4d8dc, metalness: 0.5, roughness: 0.4 });
+  // Two steel posts strictly BEHIND the signboard, embedded -1.4m into terrain + concrete bases (ZERO floating!)
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0xd4d8dc, metalness: 0.55, roughness: 0.38 });
+  const footMat = new THREE.MeshStandardMaterial({ color: 0x8d8b84, roughness: 0.92 });
   for (const sx of [-1.05, 1.05]) {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 2.2, 8), poleMat);
-    p.position.set(sx, 1.1, -0.14);
-    g.add(p);
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.065, 3.65, 8), poleMat);
+    p.position.set(sx, 0.425, -0.14);
+    p.castShadow = true;
+    const f = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.21, 0.42, 8), footMat);
+    f.position.set(sx, -0.08, -0.14);
+    f.receiveShadow = true;
+    g.add(p, f);
   }
   return g;
 }
@@ -259,7 +345,7 @@ export class ThaiPoliceSystem {
   public readonly group = new THREE.Group();
   private checkpoints: CheckpointInstance[] = [];
 
-  // Active Pursuit Patrol Car
+  // Active Pursuit Patrol Car (chasing player when player breaks law)
   private chaseCar: ReturnType<typeof buildThaiPolicePatrolCar>;
   public chaseActive = false;
   private chaseReason = '';
@@ -269,15 +355,40 @@ export class ThaiPoliceSystem {
   private escapePct = 0;
   private caughtTimer = 0;
 
-  constructor(scene: THREE.Scene) {
+  // Player-as-Police-Officer Criminal Pursuit & Ram-to-Flip Mission State!
+  private suspectGroup = new THREE.Group();
+  private suspectBodyPivot = new THREE.Group();
+  private suspectPaintMat = new THREE.MeshPhysicalMaterial({
+    color: 0x181c24,
+    metalness: 0.62,
+    roughness: 0.2,
+    clearcoat: 1.0,
+  });
+  private suspectBeaconMesh!: THREE.Mesh;
+  private suspectSmoke!: THREE.Points;
+  private dutyMissionActive = false;
+  private dutyMissionDef: PoliceMissionDef = POLICE_MISSIONS[0];
+  private suspectPos = new THREE.Vector3(0, -120, 0);
+  private suspectYaw = 0;
+  private suspectSpeed = 0;
+  private suspectLaneOffset = 1.6;
+  private suspectHp = 100;
+  private suspectRamCooldown = 0;
+  private suspectFlipping = false;
+  private suspectFlipT = 0;
+  private suspectFlipStartPos = new THREE.Vector3();
+  private suspectFlipDir = 1;
+  private suspectFlipDone = false;
+
+  constructor(scene: THREE.Scene, hotspots?: WorldHotspot[]) {
     scene.add(this.group);
 
     // 3 Iconic Thai Highway Police Checkpoints:
     // #1 Right at City Exit (Z=212 -> encounter within ~15s of leaving home!)
     // #2 Mountain Pass Ascent (Z=690)
     // #3 Southern Coast Entry (Z=1950)
-    this.buildCheckpoint('cp_city_exit', 'ด่านตรวจทางหลวง กม.1 (ทางออกชานเมือง)', 212);
-    this.buildCheckpoint('cp_mountain', 'ด่านตรวจทางหลวง กม.4 (ทางขึ้นดอยผาสน)', 690);
+    this.buildCheckpoint('cp_city_exit', 'ด่านตรวจทางหลวง กม.1 (ทางออกชานเมือง)', 212, hotspots);
+    this.buildCheckpoint('cp_mountain', 'ด่านตรวจทางหลวง กม.4 (ทางขึ้นดอยผาสน)', 690, hotspots);
     this.buildCheckpoint('cp_coast', 'ด่านตรวจทางหลวง กม.19 (ทางเข้าอ่าวใต้)', 1950);
 
     // Keep chaseCar ALWAYS visible (parked below ground y=-120 when idle) so shaders & GPU buffers are 100% pre-warmed -> ZERO freeze on chase start!
@@ -285,9 +396,121 @@ export class ThaiPoliceSystem {
     this.chaseCar.group.position.set(0, -120, 0);
     this.chaseCar.group.visible = true;
     this.group.add(this.chaseCar.group);
+
+    // Build Pre-Warmed Sculpted GLB Suspect Getaway Car (parked at y=-120 until player starts Police Duty!)
+    this.buildSuspectGetawayCar();
   }
 
-  private buildCheckpoint(id: string, label: string, z: number): void {
+  private buildSuspectGetawayCar(): void {
+    this.suspectGroup.position.set(0, -120, 0);
+    this.suspectGroup.add(this.suspectBodyPivot);
+
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0e1722,
+      roughness: 0.06,
+      metalness: 0.3,
+      clearcoat: 1.0,
+      transparent: true,
+      opacity: 0.72,
+    });
+    const goldRim = new THREE.MeshStandardMaterial({ color: 0xe6b43a, metalness: 0.88, roughness: 0.2 });
+    const hlMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x7dd3fc, emissiveIntensity: 3.2 });
+    const tlMat = new THREE.MeshStandardMaterial({ color: 0xff1e2d, emissive: 0xff1122, emissiveIntensity: 3.6 });
+
+    loadModelTemplate('assets/models/touring_sedan.glb').then((tpl) => {
+      if (!tpl) return;
+      const car = tpl.clone(true);
+      car.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        const n = obj.name;
+        const m = obj.material;
+        const mName = m && !Array.isArray(m) ? m.name : '';
+        if (n.startsWith('Glass_') || mName.includes('Glass')) obj.material = glassMat;
+        else if (n.startsWith('Light_Head')) obj.material = hlMat;
+        else if (n.startsWith('Light_Tail')) obj.material = tlMat;
+        else if (n.includes('Rim') || mName.includes('Rim')) obj.material = goldRim;
+        else if (mName.startsWith('CarPaint') || n.startsWith('Chassis_') || n.startsWith('Body_')) {
+          obj.material = this.suspectPaintMat;
+        }
+      });
+      this.suspectBodyPivot.add(car);
+    });
+
+    // High-visibility pulsing red target arrow floating above the fugitive car!
+    const arrowMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    this.suspectBeaconMesh = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.1, 4), arrowMat);
+    this.suspectBeaconMesh.rotation.x = Math.PI;
+    this.suspectBeaconMesh.position.set(0, 3.3, 0);
+    this.suspectGroup.add(this.suspectBeaconMesh);
+
+    // Rising engine smoke when damaged or flipped upside-down!
+    const sp = new Float32Array(26 * 3);
+    for (let i = 0; i < 26; i++) {
+      sp[i * 3] = (Math.random() - 0.5) * 1.1;
+      sp[i * 3 + 1] = 0.7 + Math.random() * 2.2;
+      sp[i * 3 + 2] = (Math.random() - 0.5) * 1.6;
+    }
+    const sGeo = new THREE.BufferGeometry();
+    sGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+    this.suspectSmoke = new THREE.Points(
+      sGeo,
+      new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.62, transparent: true, opacity: 0.72, depthWrite: false })
+    );
+    this.suspectSmoke.visible = false;
+    this.suspectGroup.add(this.suspectSmoke);
+    this.group.add(this.suspectGroup);
+  }
+
+  public startDutyMission(missionIndex: number, playerPos: THREE.Vector3): PoliceMissionDef {
+    // Cancel any police chase against the player since player is now an Officer on Duty!
+    if (this.chaseActive) {
+      this.chaseActive = false;
+      this.chaseCar.group.position.set(0, -120, 0);
+      this.chaseCar.haloMat.opacity = 0;
+    }
+
+    const def = POLICE_MISSIONS[missionIndex % POLICE_MISSIONS.length];
+    this.dutyMissionDef = def;
+    this.dutyMissionActive = true;
+    this.suspectHp = 100;
+    this.suspectRamCooldown = 0;
+    this.suspectFlipping = false;
+    this.suspectFlipDone = false;
+    this.suspectFlipT = 0;
+    this.suspectPaintMat.color.setHex(def.paintHex);
+    this.suspectBodyPivot.position.set(0, 0, 0);
+    this.suspectBodyPivot.rotation.set(0, 0, 0);
+    this.suspectBeaconMesh.visible = true;
+    this.suspectSmoke.visible = false;
+
+    // Spawn fugitive ~55m ahead of player along Highway 104!
+    const spawnZ = THREE.MathUtils.clamp(playerPos.z + 55, 110, 3020);
+    const sx = getRoadCenterX(spawnZ) + 1.8;
+    const sy = getRoadElevation(spawnZ);
+    this.suspectPos.set(sx, sy, spawnZ);
+    this.suspectYaw = 0;
+    this.suspectSpeed = def.baseSpeedMs * 0.75;
+    this.suspectGroup.position.copy(this.suspectPos);
+    this.suspectGroup.rotation.set(0, 0, 0);
+    return def;
+  }
+
+  public stopDutyMission(): void {
+    this.dutyMissionActive = false;
+    this.suspectFlipping = false;
+    this.suspectFlipDone = false;
+    this.suspectGroup.position.set(0, -120, 0);
+    this.suspectSmoke.visible = false;
+  }
+
+  public getSuspectPosition(): THREE.Vector3 | null {
+    if (!this.dutyMissionActive && !this.suspectFlipDone) return null;
+    return this.suspectPos;
+  }
+
+  private buildCheckpoint(id: string, label: string, z: number, hotspots?: WorldHotspot[]): void {
     const cx = getRoadCenterX(z);
     const cy = getRoadElevation(z);
     const g = new THREE.Group();
@@ -317,18 +540,24 @@ export class ThaiPoliceSystem {
     table.position.set(tentX + 0.4, cy + 0.39, z);
     g.add(table);
 
-    // 1b. Unmistakable Overhead Thai Highway Police Arch Gantry spanning the road (visible from 180m+ away!)
+    // 1b. Grounded Overhead Thai Highway Police Arch Gantry spanning the road (NO dangling legs, embedded -1.4m!)
+    const footMat = new THREE.MeshStandardMaterial({ color: 0x8d8b84, roughness: 0.92 });
     for (const sx of [-6.8, 6.8]) {
-      const gPost = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 5.8, 8), poleMat);
-      gPost.position.set(cx + sx, cy + 2.9, z);
-      g.add(gPost);
+      const gPost = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 7.2, 10), poleMat);
+      gPost.position.set(cx + sx, cy + 2.2, z); // extends -1.4m into terrain so ZERO floating!
+      gPost.castShadow = true;
+      const gFoot = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.55, 0.68), footMat);
+      gFoot.position.set(cx + sx, cy + 0.08, z);
+      gFoot.receiveShadow = true;
+      g.add(gPost, gFoot);
     }
     const gBeam = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.36, 0.36), redTent);
     gBeam.position.set(cx, cy + 5.7, z);
+    gBeam.castShadow = true;
     g.add(gBeam);
-    const overheadBoard = makeThaiPoliceSign('ด่านตรวจตำรวจทางหลวง', 'ชะลอรถ · จอดตรวจในวงกลมสีเขียว');
-    overheadBoard.scale.set(2.1, 1.05, 1.0);
-    overheadBoard.position.set(cx, cy + 3.9, z);
+    // Clean Leg-Free Overhead Signboard bolted flush onto the front of gBeam!
+    const overheadBoard = makeThaiPoliceBoardOnly('ด่านตรวจตำรวจทางหลวง', 'ชะลอรถ · จอดตรวจในวงกลมสีเขียว');
+    overheadBoard.position.set(cx, cy + 5.7, z - 0.26);
     overheadBoard.rotation.y = Math.PI;
     g.add(overheadBoard);
 
@@ -343,33 +572,39 @@ export class ThaiPoliceSystem {
     stopSign.rotation.y = Math.PI;
     g.add(stopSign);
 
-    // 3. Orange/White Reflective Traffic Cones + Red/White Steel Barriers funneling lanes
-    const coneMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 });
-    const stripeMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: 0x444444,
-      emissiveIntensity: 0.4,
-    });
+    // 3. Realistic Weighted Thai Highway Traffic Cones + Grounded Red/White Diagonal Sawhorse Barriers!
     for (let i = -3; i <= 3; i++) {
       const cz = z + i * 4.5;
       const crx = getRoadCenterX(cz);
       const cry = getRoadElevation(cz);
       for (const sideX of [-5.2, 5.2]) {
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.68, 8), coneMat);
-        cone.position.set(crx + sideX, cry + 0.34, cz);
-        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.14, 8), stripeMat);
-        band.position.set(crx + sideX, cry + 0.44, cz);
-        g.add(cone, band);
+        const cone = createRealisticTrafficCone();
+        cone.position.set(crx + sideX, cry + 0.04, cz);
+        g.add(cone);
       }
     }
 
-    // Steel barrier panels on sides
-    for (const [bx, bz] of [[cx - 5.4, z - 3], [cx + 5.4, z + 3]]) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 2.2), redTent);
-      bar.position.set(bx, cy + 0.52, bz);
-      const barW = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.25, 2.2), whiteTent);
-      barW.position.set(bx, cy + 0.72, bz);
-      g.add(bar, barW);
+    // Realistic Steel Sawhorse Hazard Barriers on sides
+    for (const [bx, bz, yaw] of [
+      [cx - 5.4, z - 3, Math.PI / 2],
+      [cx + 5.4, z + 3, Math.PI / 2],
+    ]) {
+      const barrier = createRoadBarrier(2.1);
+      barrier.position.set(bx, cy + 0.04, bz);
+      barrier.rotation.y = yaw;
+      g.add(barrier);
+    }
+
+    // Optional Police Enlistment Hotspot right at Checkpoint Tent!
+    if (hotspots) {
+      hotspots.push({
+        id: `police_enlist_${id}`,
+        type: 'police_station',
+        position: new THREE.Vector3(tentX + 2.4, cy, z),
+        radius: 7.2,
+        label: 'สมัครเป็นตำรวจทางหลวง / รับภารกิจไล่ล่าคนร้าย (+฿1,500–฿3,200)',
+        sublabel: 'ขึ้นขับรถตำรวจกระบะไทย 191 · ขับไล่ชนรถคนร้ายให้คว่ำ!',
+      });
     }
 
     // 4. Roadside Flashing Red/Blue LED Strobe Beacon Tripod!
@@ -484,10 +719,117 @@ export class ThaiPoliceSystem {
     isDriving: boolean,
     playerPos: THREE.Vector3,
     speedKmh: number,
-    cb: PoliceCallbacks
+    cb: PoliceCallbacks,
+    isOfficerOnDuty = false
   ): void {
     const strobeRed = Math.floor(elapsed * 5.8) % 2 === 0;
     let activeAlert: PoliceAlertState | null = null;
+
+    // 0. PLAYER-AS-OFFICER CRIMINAL PURSUIT & RAM-TO-FLIP TAKEDOWN SIMULATION!
+    if (this.dutyMissionActive || this.suspectFlipping) {
+      if (this.suspectRamCooldown > 0) this.suspectRamCooldown = Math.max(0, this.suspectRamCooldown - dt);
+      const distPlayer = Math.hypot(playerPos.x - this.suspectPos.x, playerPos.z - this.suspectPos.z);
+
+      if (this.suspectFlipping) {
+        // DRAMATIC 3D ROLLOVER & UPSIDE-DOWN SKID ANIMATION!
+        this.suspectFlipT = Math.min(1, this.suspectFlipT + dt / 1.45);
+        const t = this.suspectFlipT;
+        const easeOut = 1 - Math.pow(1 - t, 3);
+        const arcY = Math.sin(t * Math.PI) * 1.38;
+        const skidDist = easeOut * 14.5;
+        const nz = Math.min(3280, this.suspectFlipStartPos.z + skidDist);
+        const nx = this.suspectFlipStartPos.x + this.suspectFlipDir * easeOut * 3.4;
+        const ny = getRoadElevation(nz);
+        this.suspectPos.set(nx, ny, nz);
+        this.suspectGroup.position.copy(this.suspectPos);
+        // Roll 180 degrees onto its roof (PI) + wild spin yaw!
+        this.suspectBodyPivot.position.y = arcY + easeOut * 1.42;
+        this.suspectBodyPivot.rotation.z = this.suspectFlipDir * easeOut * Math.PI;
+        this.suspectBodyPivot.rotation.y = this.suspectFlipDir * easeOut * 2.15;
+        this.suspectBeaconMesh.visible = false;
+        this.suspectSmoke.visible = true;
+        this.suspectSmoke.position.y = (elapsed * 0.8) % 1.1;
+
+        if (this.suspectFlipT >= 1 && !this.suspectFlipDone) {
+          this.suspectFlipDone = true;
+          this.suspectFlipping = false;
+          this.dutyMissionActive = false;
+          cb.onSuspectFlipped?.(
+            this.dutyMissionDef.suspectName,
+            this.dutyMissionDef.reward,
+            this.dutyMissionDef.xp
+          );
+        }
+      } else if (this.dutyMissionActive) {
+        // Suspect drives fast along Highway 104 with evasive weaving & smart rubber-banding!
+        const aheadZ = this.suspectPos.z - playerPos.z;
+        const rubberMult = aheadZ > 115 ? 0.62 : aheadZ > 70 ? 0.84 : aheadZ < 18 ? 1.12 : 1.0;
+        const targetSpd = this.dutyMissionDef.baseSpeedMs * rubberMult;
+        this.suspectSpeed = THREE.MathUtils.lerp(this.suspectSpeed, targetSpd, Math.min(1, dt * 1.8));
+        this.suspectPos.z += this.suspectSpeed * dt;
+
+        // Loop back smoothly if suspect reaches the far end of the 3.4km road
+        if (this.suspectPos.z > 3220) {
+          this.suspectPos.z = Math.max(120, playerPos.z - 25);
+        }
+
+        const weave = Math.sin(elapsed * 1.45) * 2.4;
+        this.suspectLaneOffset = THREE.MathUtils.lerp(this.suspectLaneOffset, weave, Math.min(1, dt * 1.8));
+        const targetX = getRoadCenterX(this.suspectPos.z) + this.suspectLaneOffset;
+        const prevX = this.suspectPos.x;
+        this.suspectPos.x = THREE.MathUtils.lerp(this.suspectPos.x, targetX, Math.min(1, dt * 3.2));
+        this.suspectPos.y = getRoadElevation(this.suspectPos.z);
+
+        const dxStep = this.suspectPos.x - prevX;
+        this.suspectYaw = Math.atan2(dxStep, Math.max(0.1, this.suspectSpeed * dt));
+        this.suspectGroup.position.copy(this.suspectPos);
+        this.suspectGroup.rotation.y = this.suspectYaw;
+
+        // Pulse red overhead target cone so player spots the fugitive immediately!
+        this.suspectBeaconMesh.position.y = 3.15 + Math.sin(elapsed * 7.0) * 0.35;
+        this.suspectBeaconMesh.rotation.y = elapsed * 3.2;
+
+        // Show smoke once suspect HP drops below 60%
+        this.suspectSmoke.visible = this.suspectHp < 65;
+        if (this.suspectSmoke.visible) {
+          this.suspectSmoke.position.y = (elapsed * 0.75) % 1.0;
+        }
+
+        // RAM / PIT-MANEUVER COLLISION DETECTION!
+        if (isDriving && distPlayer < 3.95 && this.suspectRamCooldown <= 0 && speedKmh > 18) {
+          this.suspectRamCooldown = 0.65;
+          const hitStrength = THREE.MathUtils.clamp(speedKmh / 90, 0.45, 1.35);
+          const dmg = Math.round(28 + hitStrength * 22);
+          this.suspectHp = Math.max(0, this.suspectHp - dmg);
+          // Shove suspect sideways visually!
+          const sidePush = playerPos.x < this.suspectPos.x ? 1 : -1;
+          this.suspectLaneOffset = THREE.MathUtils.clamp(this.suspectLaneOffset + sidePush * 2.4, -4.4, 4.4);
+          this.suspectBodyPivot.rotation.z = sidePush * 0.24;
+          this.suspectSpeed *= 0.72;
+          cb.onSuspectRam?.(this.suspectHp, hitStrength);
+
+          if (this.suspectHp <= 0) {
+            this.suspectFlipping = true;
+            this.suspectFlipT = 0;
+            this.suspectFlipStartPos.copy(this.suspectPos);
+            this.suspectFlipDir = sidePush;
+          }
+        } else {
+          // Recover slight ram wobble
+          this.suspectBodyPivot.rotation.z = THREE.MathUtils.lerp(
+            this.suspectBodyPivot.rotation.z,
+            0,
+            Math.min(1, dt * 6)
+          );
+        }
+
+        cb.onDutyProgress?.(Math.round(distPlayer), this.suspectHp, false);
+      }
+    } else if (this.suspectFlipDone) {
+      // Keep flipped smoking wreck visible on road until next mission or exit duty!
+      this.suspectSmoke.visible = true;
+      this.suspectSmoke.position.y = (elapsed * 0.65) % 1.1;
+    }
 
     // 1. Animate Checkpoints, Baton Waving, Green Stop Zone Inspection & Speeding Detection
     for (const cp of this.checkpoints) {
@@ -500,10 +842,16 @@ export class ThaiPoliceSystem {
       // Pulse glowing green stop circle
       const pulse = 1 + Math.sin(elapsed * 4.5) * 0.06;
       cp.greenRing.scale.set(pulse, pulse, 1);
-      cp.greenRingMat.color.setHex(cp.clearedTimer > 0 ? 0x38bdf8 : 0x22c55e);
+      cp.greenRingMat.color.setHex(cp.clearedTimer > 0 || isOfficerOnDuty ? 0x38bdf8 : 0x22c55e);
 
       const distToStop = Math.hypot(playerPos.x - cp.stopPos.x, playerPos.z - cp.stopPos.z);
       const dz = playerPos.z - cp.z; // negative = approaching from south, positive = passed north
+
+      // Officers on duty wave straight through checkpoints without stops or chases!
+      if (isOfficerOnDuty) {
+        cp.officer.rightArm.rotation.x = -1.7 + Math.sin(elapsed * 4.5) * 0.22;
+        continue;
+      }
 
       // Approaching from south (within 75m ahead of checkpoint)
       if (isDriving && !this.chaseActive && cp.clearedTimer <= 0 && dz > -75 && dz < 16) {

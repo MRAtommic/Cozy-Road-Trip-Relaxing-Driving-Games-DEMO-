@@ -11,11 +11,13 @@ import {
   buildProceduralMoto,
   buildProceduralTukTuk,
   buildProceduralVan,
+  buildThaiPolicePickupKit,
   CockpitRig,
   createLicensePlateAssembly,
   DriverArmIK,
   drawRadioScreen,
   drawThaiLicensePlate,
+  PolicePickupKit,
 } from '../world/VehicleModels';
 import { buildThaiGhostMesh } from '../world/ThaiGhostSystem';
 import { createVolumetricConeMaterial } from '../graphics/VolumetricLight';
@@ -34,6 +36,7 @@ export class VehicleController {
   private readonly gltfLoader = new GLTFLoader();
   private activeModel: THREE.Group | null = null;
   private customAccGroup: THREE.Group | null = null;
+  private policePickupKit: PolicePickupKit | null = null;
   private cockpitRig: CockpitRig | null = null;
   private cockpitGpsTexture: THREE.CanvasTexture | null = null;
   private windshieldMeshes: THREE.Object3D[] = [];
@@ -134,6 +137,10 @@ export class VehicleController {
   private driverHead!: THREE.Object3D;
   private exteriorGirlfriend!: GirlfriendRig;
   public girlfriendSeated = false;
+  private kissAnimTimer = 0;
+  private makeupCycleTimer = 11.0; // first lipstick touch-up ~11s after she boards so player sees it quickly!
+  private makeupActiveTimer = 0;
+  private makeupBlend = 0;
   private dirtOverlayGroup!: THREE.Group;
   private dirtMat!: THREE.MeshStandardMaterial;
   private soapOverlayGroup!: THREE.Group;
@@ -355,28 +362,46 @@ export class VehicleController {
     torso.castShadow = true;
     g.add(torso);
 
-    // Seated thighs
-    for (const sx of [-0.1, 0.1]) {
-      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.066, 0.42, 8), pants);
-      thigh.rotation.x = Math.PI / 2;
-      thigh.position.set(sx, -0.56, 0.14);
-      g.add(thigh);
+    // Properly Seated Thighs resting cleanly ON TOP of the seat cushion + knees + lower shins + sneakers (ZERO sinking into seat!)
+    const shoeMat = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.78 });
+    for (const sx of [-0.105, 0.105]) {
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.30, 8, 10), pants);
+      thigh.rotation.x = Math.PI / 2 - 0.08;
+      thigh.position.set(sx, -0.46, 0.15);
+      const knee = new THREE.Mesh(new THREE.SphereGeometry(0.056, 8, 8), pants);
+      knee.position.set(sx, -0.48, 0.30);
+      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.30, 8, 10), pants);
+      shin.position.set(sx, -0.65, 0.34);
+      shin.rotation.x = 0.24;
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.055, 0.17), shoeMat);
+      shoe.position.set(sx, -0.80, 0.41);
+      g.add(thigh, knee, shin, shoe);
     }
 
-    // Neck + Head + Hair Cap
+    // Neck + Head + Natural Layered Non-Clipping Short Hairstyle (larger crown tilted cleanly back above forehead!)
     const headPivot = new THREE.Group();
     headPivot.position.set(0, -0.06, -0.02);
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.062, 0.08, 8), skin);
     neck.position.y = -0.03;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 12), skin);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.118, 14, 12), skin);
     head.position.y = 0.08;
     head.scale.set(0.95, 1.06, 0.98);
-    const hairCap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.126, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    const hairCrown = new THREE.Mesh(
+      new THREE.SphereGeometry(0.132, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.50),
       hair
     );
-    hairCap.position.set(0, 0.10, -0.01);
-    headPivot.add(neck, head, hairCap);
+    hairCrown.scale.set(0.98, 1.08, 1.02);
+    hairCrown.position.set(0, 0.095, -0.015);
+    hairCrown.rotation.x = -0.32;
+    // Soft side hair locks & nape volume so head looks natural from behind and sides!
+    const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), hair);
+    hairBack.scale.set(1.02, 0.95, 0.72);
+    hairBack.position.set(0, 0.075, -0.048);
+    const hairTopSweep = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 10), hair);
+    hairTopSweep.scale.set(1.38, 0.52, 1.15);
+    hairTopSweep.position.set(0.01, 0.188, 0.022);
+    hairTopSweep.rotation.set(0.14, 0, -0.12);
+    headPivot.add(neck, head, hairCrown, hairBack, hairTopSweep);
     g.add(headPivot);
     this.driverHead = headPivot;
 
@@ -699,6 +724,22 @@ export class VehicleController {
     return this.cockpitRig.radioScreenMesh;
   }
 
+  public getCockpitGirlfriendRoot(): THREE.Object3D | null {
+    if (!this.cockpitRig || !this.cockpitRig.group.visible || !this.girlfriendSeated) return null;
+    return this.cockpitRig.passengerGirlfriend?.root ?? null;
+  }
+
+  public triggerGirlfriendKiss(): boolean {
+    if (!this.girlfriendSeated || this.kissAnimTimer > 0.1) return false;
+    this.kissAnimTimer = 2.6;
+    this.makeupActiveTimer = 0;
+    return true;
+  }
+
+  public isGirlfriendDoingMakeup(): boolean {
+    return this.girlfriendSeated && this.makeupActiveTimer > 0.2;
+  }
+
   public updateRadioScreen(
     playing: boolean,
     stationName: string,
@@ -719,7 +760,11 @@ export class VehicleController {
       this.cockpitRig = null;
     }
     if (!this.cockpitGpsTexture) return;
-    const rig = buildCockpitRig(this.activeSpec.isMoto, this.cockpitGpsTexture);
+    const rig = buildCockpitRig(
+      this.activeSpec.isMoto,
+      this.cockpitGpsTexture,
+      this.activeSpec.id === 'police_pickup'
+    );
     rig.mirrorLeftMat.uniforms.tMirror.value = this.mirrorLeftRT.texture;
     rig.mirrorRightMat.uniforms.tMirror.value = this.mirrorRightRT.texture;
     rig.mirrorCenterMat.uniforms.tMirror.value = this.mirrorCenterRT.texture;
@@ -815,10 +860,11 @@ export class VehicleController {
   }
 
   public applyCustomization(custom: VehicleCustomConfig, vehicleId = this.activeSpec.id): void {
-    const paintColor = new THREE.Color(custom.paintHex);
-    const rimColor = new THREE.Color(custom.rimHex);
-    const metalness = custom.finish === 'metallic' ? 0.65 : custom.finish === 'gloss' ? 0.18 : 0.05;
-    const roughness = custom.finish === 'matte' ? 0.82 : custom.finish === 'gloss' ? 0.14 : 0.28;
+    const isPolicePickup = vehicleId === 'police_pickup';
+    const paintColor = new THREE.Color(isPolicePickup ? '#6e1423' : custom.paintHex);
+    const rimColor = new THREE.Color(isPolicePickup ? '#d4dce4' : custom.rimHex);
+    const metalness = isPolicePickup ? 0.55 : custom.finish === 'metallic' ? 0.65 : custom.finish === 'gloss' ? 0.18 : 0.05;
+    const roughness = isPolicePickup ? 0.20 : custom.finish === 'matte' ? 0.82 : custom.finish === 'gloss' ? 0.14 : 0.28;
 
     // Suspension Lift Kit height offset (skipped on motorcycle)
     this.chassisGroup.position.y = custom.liftKit && !this.activeSpec.isMoto ? 0.14 : 0;
@@ -854,14 +900,25 @@ export class VehicleController {
       });
     }
 
-    // Rebuild Modular 3D Accessories (Rooftop Tent, Side Awning, Spotlights, Bullbar)
+    // Rebuild Modular 3D Accessories OR Authentic Royal Thai Highway Police Pickup Kit!
     if (this.customAccGroup) {
       this.chassisGroup.remove(this.customAccGroup);
       this.customAccGroup = null;
     }
-    const acc = buildCustomAccessories(vehicleId, custom);
-    this.chassisGroup.add(acc);
-    this.customAccGroup = acc;
+    if (this.policePickupKit) {
+      this.chassisGroup.remove(this.policePickupKit.group);
+      this.policePickupKit = null;
+    }
+    if (isPolicePickup) {
+      this.policePickupKit = buildThaiPolicePickupKit();
+      this.chassisGroup.add(this.policePickupKit.group);
+      this.updateLicensePlate({ text: 'ตราโล่ 191', province: 'ตำรวจทางหลวง', goldStyle: false });
+    } else {
+      const acc = buildCustomAccessories(vehicleId, custom);
+      this.chassisGroup.add(acc);
+      this.customAccGroup = acc;
+      this.updateLicensePlate(gameStore.getState().licensePlate);
+    }
   }
 
   public loadVehicle(vehicleId: VehicleId): void {
@@ -900,10 +957,10 @@ export class VehicleController {
       this.driverAvatar.scale.setScalar(spec.isMoto ? 0.96 : 1.0);
     }
     if (this.exteriorGirlfriend) {
-      // Position girlfriend cleanly in the left passenger seat (or pillion seat on motorcycle!)
+      // Position girlfriend cleanly ON TOP of the left passenger seat (or pillion seat on motorcycle!)
       this.exteriorGirlfriend.root.position.set(
         spec.isMoto ? 0 : hx + 0.72,
-        hy - 0.50,
+        hy - 0.42,
         spec.isMoto ? hz - 0.62 : hz - 0.04
       );
       this.exteriorGirlfriend.root.scale.setScalar(spec.isMoto ? 0.92 : 0.98);
@@ -917,12 +974,13 @@ export class VehicleController {
     if (this.frontPlateMesh && this.rearPlateMesh) {
       // Exact per-vehicle bumper coordinates so BOTH front & rear Thai plates sit 100% flush OUTSIDE the bumpers (ZERO clipping!)
       const platePlacements: Record<VehicleId, { fy: number; fz: number; ry: number; rz: number; s: number }> = {
-        pickup:    { fy: 0.56, fz: 2.62, ry: 0.60, rz: -2.64, s: 1.0 },
-        campervan: { fy: 0.52, fz: 2.74, ry: 0.56, rz: -2.92, s: 1.02 },
-        sedan:     { fy: 0.44, fz: 2.46, ry: 0.58, rz: -2.52, s: 0.96 },
-        van:       { fy: 0.52, fz: 2.46, ry: 0.54, rz: -2.48, s: 1.0 },
-        tuktuk:    { fy: 0.56, fz: 1.66, ry: 0.54, rz: -1.50, s: 0.82 },
-        moto:      { fy: 0.56, fz: 1.18, ry: 0.62, rz: -1.16, s: 0.58 },
+        pickup:        { fy: 0.56, fz: 2.62, ry: 0.60, rz: -2.64, s: 1.0 },
+        police_pickup: { fy: 0.56, fz: 2.64, ry: 0.60, rz: -2.64, s: 1.0 },
+        campervan:     { fy: 0.52, fz: 2.74, ry: 0.56, rz: -2.92, s: 1.02 },
+        sedan:         { fy: 0.44, fz: 2.46, ry: 0.58, rz: -2.52, s: 0.96 },
+        van:           { fy: 0.52, fz: 2.46, ry: 0.54, rz: -2.48, s: 1.0 },
+        tuktuk:        { fy: 0.56, fz: 1.66, ry: 0.54, rz: -1.50, s: 0.82 },
+        moto:          { fy: 0.56, fz: 1.18, ry: 0.62, rz: -1.16, s: 0.58 },
       };
       const pp = platePlacements[vehicleId];
       this.frontPlateMesh.position.set(0, pp.fy, pp.fz);
@@ -1652,6 +1710,43 @@ export class VehicleController {
       this.shiftHandAnim = Math.min(1.0, this.shiftHandAnim + dt / 0.64);
     }
 
+    // Flash Authentic Red/Blue Roof Lightbar & Cockpit Visor Strobes when driving Thai Police Pickup!
+    const policeActive = this.activeSpec.id === 'police_pickup' && (state.policeDuty.sirenOn || state.policeDuty.missionActive);
+    const strobeFlip = Math.floor(performance.now() * 0.0085) % 2 === 0;
+    if (this.policePickupKit) {
+      this.policePickupKit.group.visible = !showCockpit;
+      this.policePickupKit.redBarMat.emissiveIntensity = policeActive ? (strobeFlip ? 5.6 : 0.45) : 0.4;
+      this.policePickupKit.blueBarMat.emissiveIntensity = policeActive ? (strobeFlip ? 0.45 : 5.6) : 0.4;
+      this.policePickupKit.redHaloMat.opacity = policeActive ? (strobeFlip ? 0.45 : 0.03) : 0.0;
+      this.policePickupKit.blueHaloMat.opacity = policeActive ? (strobeFlip ? 0.03 : 0.45) : 0.0;
+    }
+    if (this.cockpitRig?.policeVisorRedMat && this.cockpitRig.policeVisorBlueMat) {
+      this.cockpitRig.policeVisorRedMat.emissiveIntensity = policeActive ? (strobeFlip ? 4.2 : 0.25) : 0.25;
+      this.cockpitRig.policeVisorBlueMat.emissiveIntensity = policeActive ? (strobeFlip ? 0.25 : 4.2) : 0.25;
+    }
+
+    // Advance Girlfriend Lean-In Kiss & Realistic Lipstick/Compact-Mirror Touch-Up Timers!
+    if (this.kissAnimTimer > 0) {
+      this.kissAnimTimer = Math.max(0, this.kissAnimTimer - dt);
+    }
+    if (this.girlfriendSeated && isDriving) {
+      if (this.kissAnimTimer > 0) {
+        this.makeupActiveTimer = 0;
+      } else if (this.makeupActiveTimer > 0) {
+        this.makeupActiveTimer = Math.max(0, this.makeupActiveTimer - dt);
+      } else {
+        this.makeupCycleTimer -= dt;
+        if (this.makeupCycleTimer <= 0) {
+          this.makeupActiveTimer = 7.2; // 7.2s natural lipstick touch-up in compact mirror!
+          this.makeupCycleTimer = 22 + Math.random() * 14;
+        }
+      }
+      const targetMakeup = this.makeupActiveTimer > 0 && this.kissAnimTimer <= 0 ? 1 : 0;
+      this.makeupBlend = THREE.MathUtils.lerp(this.makeupBlend, targetMakeup, Math.min(1, dt * 4.5));
+    } else {
+      this.makeupBlend = 0;
+    }
+
     // Update Cockpit Steering Wheel, Garland, Ornaments, Shifter, 2-Bone IK Hands & Footwell Pedals in EXACT order!
     // CRITICAL: Steering wheel & shifter rotate FIRST, then 100% pure cockpit-local IK solves on the EXACT same frame (ZERO lag, ZERO shake!)
     if (this.cockpitRig) {
@@ -1666,21 +1761,84 @@ export class VehicleController {
           this.cockpitRig.ambientStripMat.opacity = isDark ? 0.65 : 0.0;
         }
 
-        // Live Animated Seated Girlfriend Companion in Passenger Seat (smiles & glances gently at driver!)
+        // Live Animated Seated Girlfriend Companion in Passenger Seat (smiles & leans in sweetly to KISS when clicked!)
         if (this.cockpitRig.passengerGirlfriend) {
           const gf = this.cockpitRig.passengerGirlfriend;
           gf.root.visible = this.girlfriendSeated;
           if (this.girlfriendSeated) {
             const tNow = performance.now() * 0.001;
             const swayZ = THREE.MathUtils.clamp(-lateralG * 0.015, -0.14, 0.14);
-            gf.bodyPivot.rotation.z = THREE.MathUtils.lerp(gf.bodyPivot.rotation.z, swayZ, Math.min(1, dt * 6));
-            gf.bodyPivot.position.y = Math.sin(tNow * 2.1) * 0.006;
-            // Turns head sweetly toward driver (-X = right side!) and smiles warmly!
+
+            // Smooth 3-phase Lean-In Kiss curve (0 -> 1 lean in, hold sweet kiss close to driver camera, 1 -> 0 lean back!)
+            let kissW = 0;
+            if (this.kissAnimTimer > 0) {
+              const p = 1 - this.kissAnimTimer / 2.6; // 0..1
+              if (p < 0.34) {
+                const u = p / 0.34;
+                kissW = u * u * (3 - 2 * u);
+              } else if (p < 0.68) {
+                kissW = 1.0;
+              } else {
+                const u = (p - 0.68) / 0.32;
+                kissW = 1 - u * u * (3 - 2 * u);
+              }
+            }
+
+            // Base seat position (0.74, -0.435, -0.04) -> leans right up near driver cheek/camera (0.14, -0.475, 0.19)!
+            gf.root.position.set(
+              THREE.MathUtils.lerp(0.74, 0.14, kissW),
+              THREE.MathUtils.lerp(-0.435, -0.475, kissW),
+              THREE.MathUtils.lerp(-0.04, 0.19, kissW)
+            );
+            gf.bodyPivot.rotation.z = THREE.MathUtils.lerp(
+              THREE.MathUtils.lerp(gf.bodyPivot.rotation.z, swayZ, Math.min(1, dt * 6)),
+              0.38,
+              kissW
+            );
+            gf.bodyPivot.position.y = Math.sin(tNow * 2.1) * 0.006 + kissW * 0.025;
+
+            // Realistic Putting-On-Lipstick & Compact Mirror Animation (anatomically verified FK!)
+            const mk = this.makeupBlend * (1 - kissW);
+            const showProps = mk > 0.25;
+            gf.compactMirror.visible = showProps;
+            gf.lipstickProp.visible = showProps;
+            const glide = Math.sin(tNow * 4.6) * 0.065;
+            const dab = Math.sin(tNow * 2.3) * 0.04;
+
+            // Left arm raises open compact mirror cleanly in front of her eyes (x≈0.06, y≈0.50, z≈0.26)
+            gf.leftArm.rotation.set(
+              THREE.MathUtils.lerp(-0.52, -0.68, mk),
+              0,
+              THREE.MathUtils.lerp(-0.12, -0.26, mk)
+            );
+            gf.leftForearm.rotation.set(
+              THREE.MathUtils.lerp(-0.58, -1.92, mk),
+              0,
+              THREE.MathUtils.lerp(0.18, -0.22, mk)
+            );
+            // Right arm raises gold lipstick right to her lips (x≈0, y≈0.51, z≈0.15) with gentle left-right glide!
+            gf.rightArm.rotation.set(
+              THREE.MathUtils.lerp(-0.52, -0.74 + dab, mk),
+              0,
+              THREE.MathUtils.lerp(0.12, 0.34 + glide * 0.5, mk)
+            );
+            gf.rightForearm.rotation.set(
+              THREE.MathUtils.lerp(-0.58, -2.02 - dab * 0.5, mk),
+              0,
+              THREE.MathUtils.lerp(-0.18, 0.36 + glide, mk)
+            );
+
+            // Head pose: looks gently into mirror during lipstick, glances warmly at driver while idle, leans in for kiss!
             const glanceDriver = -0.52 + Math.sin(tNow * 0.65) * 0.24;
+            const idlePitch = Math.sin(tNow * 1.9) * 0.035;
+            const mkYaw = 0.14 + Math.sin(tNow * 2.2) * 0.07;
+            const mkPitch = 0.06;
+            const baseYaw = THREE.MathUtils.lerp(glanceDriver, mkYaw, mk);
+            const basePitch = THREE.MathUtils.lerp(idlePitch, mkPitch, mk);
             gf.headPivot.rotation.set(
-              Math.sin(tNow * 1.9) * 0.035,
-              glanceDriver,
-              Math.sin(tNow * 1.2) * 0.055 + swayZ * 0.5
+              THREE.MathUtils.lerp(basePitch, -0.14, kissW),
+              THREE.MathUtils.lerp(baseYaw, -1.32, kissW),
+              THREE.MathUtils.lerp(Math.sin(tNow * 1.2) * 0.055 + swayZ * 0.5, -0.16, kissW)
             );
           }
         }

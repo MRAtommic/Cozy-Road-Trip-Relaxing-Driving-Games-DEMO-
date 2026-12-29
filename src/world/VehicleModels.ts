@@ -321,6 +321,213 @@ export interface CockpitPedalRig {
   leftFootPivot: THREE.Group;
 }
 
+export interface PolicePickupKit {
+  group: THREE.Group;
+  redBarMat: THREE.MeshStandardMaterial;
+  blueBarMat: THREE.MeshStandardMaterial;
+  redHaloMat: THREE.MeshBasicMaterial;
+  blueHaloMat: THREE.MeshBasicMaterial;
+}
+
+/**
+ * Builds the Authentic Royal Thai Highway Police Pickup Truck Exterior Kit (รถกระบะตำรวจทางหลวงไทย 191):
+ * - Crisp Silver-White Side Livery Stripes & Royal Gold Police Crest Door Decals ("ตำรวจทางหลวง · 191")
+ * - Rear Tailgate "HIGHWAY POLICE · 191" Reflective Stripe Panel
+ * - Heavy Matte-Black Steel Front Push-Bumper / Ram Bar (กันชนหน้าชนสกัดคนร้าย!)
+ * - Full-Width Flashing Red/Blue LED Roof Lightbar + Zero-PointLight Additive Halos
+ * - Rear Bed Steel Patrol Rollbar + Tactical Equipment Case + Tall Chrome Whip Radio Antenna!
+ */
+export function buildThaiPolicePickupKit(): PolicePickupKit {
+  const g = new THREE.Group();
+  g.name = 'ThaiPolicePickupKit';
+
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x1b1e24, metalness: 0.72, roughness: 0.34 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ea, metalness: 0.92, roughness: 0.14 });
+
+  // 1. Crisp Thai Highway Police Side Door Decal Texture (Silver-White Reflective Stripe + Gold Police Crest + "ตำรวจทางหลวง 191")
+  const dc = document.createElement('canvas');
+  dc.width = 512;
+  dc.height = 160;
+  const ctx = dc.getContext('2d')!;
+  ctx.clearRect(0, 0, 512, 160);
+
+  // Clean reflective silver-white horizontal highway patrol stripe
+  ctx.fillStyle = '#f4f6f9';
+  ctx.fillRect(0, 56, 512, 42);
+  ctx.fillStyle = '#d4a338';
+  ctx.fillRect(0, 48, 512, 6);
+  ctx.fillRect(0, 100, 512, 6);
+
+  // Royal Thai Police Gold Shield Emblem (ตราโล่ตำรวจไทย)
+  ctx.fillStyle = '#6e1423';
+  ctx.beginPath();
+  ctx.arc(105, 77, 46, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#f4c430';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.fillStyle = '#f4c430';
+  ctx.font = '800 22px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('ตราโล่', 105, 68);
+  ctx.font = '900 24px "JetBrains Mono", monospace';
+  ctx.fillText('191', 105, 92);
+
+  // Crisp Thai & English Highway Police Typography
+  ctx.fillStyle = '#6e1423';
+  ctx.font = '800 32px "IBM Plex Sans Thai", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('ตำรวจทางหลวง', 166, 77);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '800 20px "JetBrains Mono", monospace';
+  ctx.fillText('ROYAL THAI HIGHWAY POLICE · 104', 166, 28);
+  ctx.fillStyle = '#fde68a';
+  ctx.fillText('สายด่วน 1193 / 191', 166, 130);
+
+  const sideTex = new THREE.CanvasTexture(dc);
+  sideTex.colorSpace = THREE.SRGBColorSpace;
+  sideTex.anisotropy = 4;
+  const sideMat = new THREE.MeshStandardMaterial({
+    map: sideTex,
+    transparent: true,
+    roughness: 0.28,
+    metalness: 0.18,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  });
+
+  // Left & Right Flush Door + Bed Side Patrol Decals
+  const sideL = new THREE.Mesh(new THREE.PlaneGeometry(2.85, 0.62), sideMat);
+  sideL.position.set(1.03, 0.96, -0.05);
+  sideL.rotation.y = Math.PI / 2;
+  const sideR = new THREE.Mesh(new THREE.PlaneGeometry(2.85, 0.62), sideMat);
+  sideR.position.set(-1.03, 0.96, -0.05);
+  sideR.rotation.y = -Math.PI / 2;
+  g.add(sideL, sideR);
+
+  // Rear Tailgate "ตำรวจทางหลวง 191" Reflective Strip
+  const tc = document.createElement('canvas');
+  tc.width = 512;
+  tc.height = 128;
+  const tctx = tc.getContext('2d')!;
+  tctx.fillStyle = '#f8fafc';
+  tctx.fillRect(0, 14, 512, 100);
+  tctx.fillStyle = '#b91c1c';
+  for (let x = 0; x < 512; x += 64) {
+    tctx.fillRect(x, 14, 28, 22);
+    tctx.fillRect(x, 92, 28, 22);
+  }
+  tctx.fillStyle = '#6e1423';
+  tctx.font = '800 42px "IBM Plex Sans Thai", sans-serif';
+  tctx.textAlign = 'center';
+  tctx.textBaseline = 'middle';
+  tctx.fillText('ตำรวจทางหลวง · 191', 256, 65);
+  const tailTex = new THREE.CanvasTexture(tc);
+  tailTex.colorSpace = THREE.SRGBColorSpace;
+  const tailDecal = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.56, 0.36),
+    new THREE.MeshStandardMaterial({ map: tailTex, roughness: 0.32, polygonOffset: true, polygonOffsetFactor: -2 })
+  );
+  tailDecal.position.set(0, 1.04, -2.62);
+  tailDecal.rotation.y = Math.PI;
+  g.add(tailDecal);
+
+  // 2. Heavy Steel Front Push-Bumper / Ram Bar (กันชนหน้าชนสกัดคนร้าย!)
+  for (const sx of [-0.46, 0.46]) {
+    const upright = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.64, 0.24), steelMat);
+    upright.position.set(sx, 0.78, 2.74);
+    upright.castShadow = true;
+    const rubPad = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.52, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0x111316, roughness: 0.94 })
+    );
+    rubPad.position.set(sx, 0.78, 2.86);
+    g.add(upright, rubPad);
+  }
+  for (const by of [0.62, 0.94]) {
+    const cross = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 1.62, 10), steelMat);
+    cross.rotation.z = Math.PI / 2;
+    cross.position.set(0, by, 2.72);
+    cross.castShadow = true;
+    g.add(cross);
+  }
+
+  // 3. Full-Width Flashing Red/Blue LED Roof Lightbar (ไฟไซเรนบนหลังคารถกระบะตำรวจ!)
+  const barBase = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.065, 0.32), steelMat);
+  barBase.position.set(0, 2.02, 0.22);
+  barBase.castShadow = true;
+  const centerPod = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.13, 0.28),
+    new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.3 })
+  );
+  centerPod.position.set(0, 2.09, 0.22);
+  const redBarMat = new THREE.MeshStandardMaterial({
+    color: 0xff2222,
+    emissive: 0xff1111,
+    emissiveIntensity: 4.5,
+    roughness: 0.15,
+  });
+  const blueBarMat = new THREE.MeshStandardMaterial({
+    color: 0x2563eb,
+    emissive: 0x1d4ed8,
+    emissiveIntensity: 4.5,
+    roughness: 0.15,
+  });
+  const redPod = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.28), redBarMat);
+  redPod.position.set(-0.40, 2.10, 0.22);
+  const bluePod = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.28), blueBarMat);
+  bluePod.position.set(0.40, 2.10, 0.22);
+
+  // Zero-PointLight Additive Siren Halos (zero WebGL shader stutter!)
+  const redHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xff2626,
+    transparent: true,
+    opacity: 0.38,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const blueHaloMat = new THREE.MeshBasicMaterial({
+    color: 0x2563eb,
+    transparent: true,
+    opacity: 0.38,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const redHalo = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), redHaloMat);
+  redHalo.position.set(-0.42, 2.12, 0.22);
+  const blueHalo = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), blueHaloMat);
+  blueHalo.position.set(0.42, 2.12, 0.22);
+  g.add(barBase, centerPod, redPod, bluePod, redHalo, blueHalo);
+
+  // 4. Rear Pickup Bed Steel Patrol Rollbar + Tactical Box + Tall Whip Police Antenna!
+  for (const sx of [-0.74, 0.74]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.045, 0.88, 10), steelMat);
+    leg.position.set(sx, 1.62, -0.78);
+    leg.castShadow = true;
+    const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.038, 1.12, 8), steelMat);
+    brace.position.set(sx, 1.54, -1.28);
+    brace.rotation.x = 0.74;
+    brace.castShadow = true;
+    g.add(leg, brace);
+  }
+  const rollTop = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 1.52, 10), steelMat);
+  rollTop.rotation.z = Math.PI / 2;
+  rollTop.position.set(0, 2.04, -0.78);
+  rollTop.castShadow = true;
+
+  const gearBox = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.44, 0.56), steelMat);
+  gearBox.position.set(0, 1.06, -1.16);
+  gearBox.castShadow = true;
+
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.015, 1.75, 6), chromeMat);
+  antenna.position.set(0.76, 2.38, -1.78);
+  g.add(rollTop, gearBox, antenna);
+
+  return { group: g, redBarMat, blueBarMat, redHaloMat, blueHaloMat };
+}
+
 export interface CockpitRig {
   group: THREE.Group;
   wheelTiltHolder: THREE.Group | null;
@@ -333,6 +540,9 @@ export interface CockpitRig {
   rightArmIK: DriverArmIK | null;
   pedals: CockpitPedalRig | null;
   passengerGirlfriend: GirlfriendRig | null;
+  policeKitGroup: THREE.Group | null;
+  policeVisorRedMat: THREE.MeshStandardMaterial | null;
+  policeVisorBlueMat: THREE.MeshStandardMaterial | null;
   wiperPivots: THREE.Group[];
   garlandPivot: THREE.Group | null;
   backseatGhost: THREE.Group | null;
@@ -819,7 +1029,7 @@ function createMirrorPlaneGeo(w: number, h: number): THREE.PlaneGeometry {
  * - 3 TRUE Real-Time Working Mirrors (Left Side, Right Side, Center Rearview) powered by WebGLRenderTargets!
  * Anchored in driver-eye local coordinates (+Z forward, +Y up, +X left for RHD Thai vehicle).
  */
-export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): CockpitRig {
+export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture, isPolice = false): CockpitRig {
   const group = new THREE.Group();
   group.name = 'CockpitRig3D';
 
@@ -911,6 +1121,9 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
       rightArmIK: null,
       pedals: null,
       passengerGirlfriend: null,
+      policeKitGroup: null,
+      policeVisorRedMat: null,
+      policeVisorBlueMat: null,
       wiperPivots: [],
       garlandPivot: null,
       backseatGhost: null,
@@ -1259,12 +1472,151 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   group.add(makeBucketSeat(0.74)); // Passenger seat on left!
   group.add(makeBucketSeat(0.0));  // Driver seat cushion beneath & behind camera!
 
-  // Seated Girlfriend Companion ("น้องมิน") sitting cozily in the Left Passenger Bucket Seat (x = +0.74)!
-  // Hidden until player invites/calls her into the car -> turns head & smiles sweetly at you while driving!
+  // Seated Girlfriend Companion ("น้องมิน") sitting cozily ON TOP of the Left Passenger Bucket Seat (ZERO leg sinking!)
   const passengerGirlfriend = buildGirlfriendRig(true);
-  passengerGirlfriend.root.position.set(0.74, -0.51, -0.02);
+  passengerGirlfriend.root.position.set(0.74, -0.435, -0.04);
   passengerGirlfriend.root.visible = false;
   group.add(passengerGirlfriend.root);
+
+  // =========================================================
+  // CUSTOM THAI HIGHWAY POLICE PATROL COCKPIT INTERIOR KIT!
+  // (Dash MDT Tactical Radar Laptop + Walkie-Talkie Radio ว.2 + Siren Switch Box + Windshield Visor Strobes!)
+  // =========================================================
+  const policeKitGroup = new THREE.Group();
+  policeKitGroup.visible = isPolice;
+  const polDark = new THREE.MeshStandardMaterial({ color: 0x15181e, roughness: 0.45, metalness: 0.35 });
+  const polSteel = new THREE.MeshStandardMaterial({ color: 0x2d333c, metalness: 0.72, roughness: 0.34 });
+  const policeVisorRedMat = new THREE.MeshStandardMaterial({
+    color: 0xff2222,
+    emissive: 0xff1111,
+    emissiveIntensity: 3.4,
+    roughness: 0.2,
+  });
+  const policeVisorBlueMat = new THREE.MeshStandardMaterial({
+    color: 0x2563eb,
+    emissive: 0x1d4ed8,
+    emissiveIntensity: 3.4,
+    roughness: 0.2,
+  });
+
+  // 1) Police MDT Tactical Computer & Speed Radar Screen mounted beside center dash!
+  const mdtC = document.createElement('canvas');
+  mdtC.width = 512;
+  mdtC.height = 320;
+  const mctx = mdtC.getContext('2d')!;
+  mctx.fillStyle = '#09111d';
+  mctx.fillRect(0, 0, 512, 320);
+  // Top Royal Thai Police Crimson/Navy Header Bar
+  mctx.fillStyle = '#7f1d1d';
+  mctx.fillRect(0, 0, 512, 54);
+  mctx.fillStyle = '#fde047';
+  mctx.font = '800 24px "IBM Plex Sans Thai", sans-serif';
+  mctx.fillText('ตำรวจทางหลวง 104 · MDT RADAR 191', 18, 35);
+  // Radar Target Scope on left
+  mctx.strokeStyle = '#38bdf8';
+  mctx.lineWidth = 2.5;
+  for (const r of [28, 56, 84]) {
+    mctx.beginPath();
+    mctx.arc(118, 178, r, 0, Math.PI * 2);
+    mctx.stroke();
+  }
+  mctx.beginPath();
+  mctx.moveTo(34, 178);
+  mctx.lineTo(202, 178);
+  mctx.moveTo(118, 94);
+  mctx.lineTo(118, 262);
+  mctx.stroke();
+  mctx.fillStyle = '#ef4444';
+  mctx.beginPath();
+  mctx.arc(136, 146, 8, 0, Math.PI * 2);
+  mctx.fill();
+  // Tactical Status Readout on right
+  mctx.fillStyle = '#e2e8f0';
+  mctx.font = '700 22px "JetBrains Mono", monospace';
+  mctx.fillText('UNIT : HWY-104-01', 236, 108);
+  mctx.fillStyle = '#4ade80';
+  mctx.fillText('STATUS: ON PATROL', 236, 142);
+  mctx.fillStyle = '#f87171';
+  mctx.font = '800 26px "IBM Plex Sans Thai", sans-serif';
+  mctx.fillText('โหมดสกัดจับคนร้าย', 236, 190);
+  mctx.fillStyle = '#fbbf24';
+  mctx.font = '700 20px "IBM Plex Sans Thai", sans-serif';
+  mctx.fillText('กด [H] เปิด-ปิดเสียงไซเรน', 236, 228);
+  mctx.fillStyle = '#94a3b8';
+  mctx.fillText('ชนสกัดรถคนร้ายให้คว่ำ!', 236, 262);
+  // Bottom red/blue police status stripe
+  mctx.fillStyle = '#dc2626';
+  mctx.fillRect(0, 304, 256, 16);
+  mctx.fillStyle = '#2563eb';
+  mctx.fillRect(256, 304, 256, 16);
+  const mdtTex = new THREE.CanvasTexture(mdtC);
+  mdtTex.colorSpace = THREE.SRGBColorSpace;
+
+  const mdtStand = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.022, 0.14, 10), polSteel);
+  mdtStand.position.set(0.56, -0.35, 0.36);
+  const mdtGroup = new THREE.Group();
+  mdtGroup.position.set(0.56, -0.22, 0.35);
+  mdtGroup.lookAt(0, -0.05, 0);
+  const mdtBody = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.02), polDark);
+  const mdtScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.22, 0.138),
+    new THREE.MeshBasicMaterial({ map: mdtTex, toneMapped: false })
+  );
+  mdtScreen.position.z = 0.011;
+  const mdtKeyboard = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.016, 0.13), polDark);
+  mdtKeyboard.position.set(0, -0.088, 0.055);
+  mdtKeyboard.rotation.x = 0.28;
+  mdtGroup.add(mdtBody, mdtScreen, mdtKeyboard);
+  policeKitGroup.add(mdtStand, mdtGroup);
+
+  // 2) Handheld Thai Police Walkie-Talkie Radio (วิทยุสื่อสาร ว.2) clipped on center console!
+  const radioHolster = new THREE.Group();
+  radioHolster.position.set(0.22, -0.365, 0.38);
+  radioHolster.rotation.set(-0.22, -0.32, 0.08);
+  const wtBody = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.115, 0.032), polDark);
+  const wtGrill = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.045, 0.006), polSteel);
+  wtGrill.position.set(0, 0.018, -0.016);
+  const wtAnt = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.09, 6), polDark);
+  wtAnt.position.set(-0.015, 0.098, 0);
+  const wtLed = new THREE.Mesh(
+    new THREE.SphereGeometry(0.0055, 6, 6),
+    new THREE.MeshBasicMaterial({ color: 0x22c55e })
+  );
+  wtLed.position.set(0.014, 0.046, -0.017);
+  radioHolster.add(wtBody, wtGrill, wtAnt, wtLed);
+  policeKitGroup.add(radioHolster);
+
+  // 3) Center Console Siren & Strobe Control Switch Box (Red/Blue/Amber glowing tactile switches!)
+  const sirenBox = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.038, 0.072), polDark);
+  sirenBox.position.set(0.36, -0.455, 0.38);
+  sirenBox.rotation.x = 0.35;
+  policeKitGroup.add(sirenBox);
+  const swColors = [0xff2222, 0x2563eb, 0xf59e0b, 0x22c55e];
+  swColors.forEach((hex, idx) => {
+    const sw = new THREE.Mesh(
+      new THREE.BoxGeometry(0.022, 0.014, 0.014),
+      new THREE.MeshBasicMaterial({ color: hex })
+    );
+    sw.position.set(0.315 + idx * 0.03, -0.438, 0.368);
+    policeKitGroup.add(sw);
+  });
+
+  // 4) Interior Windshield Top Red/Blue Visor Strobe Bar + Visible Steel Push-Bumper Tips past hood!
+  const visorBar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.026, 0.055), polDark);
+  visorBar.position.set(0.36, 0.295, 0.45);
+  const visorRed = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.018, 0.016), policeVisorRedMat);
+  visorRed.position.set(0.25, 0.295, 0.422);
+  const visorBlue = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.018, 0.016), policeVisorBlueMat);
+  visorBlue.position.set(0.47, 0.295, 0.422);
+  policeKitGroup.add(visorBar, visorRed, visorBlue);
+
+  // Heavy Push-Bumper Upright Tips peeking subtly over hood front edge in 1st-person view!
+  for (const bx of [-0.08, 0.72]) {
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.14, 0.09), polSteel);
+    tip.position.set(bx, -0.25, 1.68);
+    policeKitGroup.add(tip);
+  }
+  group.add(policeKitGroup);
 
   // 6. SLOPED REALISTIC A-PILLARS (leaning BACK toward roof header & INWARD, just like Image 2!)
   const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.68, 0.080), pbr.alcantaraPillar);
@@ -1698,23 +2050,23 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   beltClip.position.set(0.15, -0.47, 0.02);
   driverBodyGroup.add(beltClip);
 
-  // Jeans Pelvis / Hips resting solidly on the driver's bucket seat cushion!
-  const hips = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.14, 8, 12), jeansMat);
+  // Jeans Pelvis / Hips resting cleanly ON TOP of the driver's bucket seat cushion (cushion top = -0.505 -> ZERO sinking!)
+  const hips = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.14, 8, 12), jeansMat);
   hips.rotation.z = Math.PI / 2;
-  hips.scale.set(0.75, 1.0, 0.95);
-  hips.position.set(0, -0.495, -0.02);
+  hips.scale.set(0.72, 1.0, 0.92);
+  hips.position.set(0, -0.432, -0.02);
   driverBodyGroup.add(hips);
 
-  // Left (+X) & Right (-X) Jeans Thighs extending forward along seat cushion cleanly into knees!
-  for (const [tx, tzEnd, kneeX] of [[-0.105, 0.285, -0.115], [0.115, 0.285, 0.155]] as const) {
-    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.28, 8, 12), jeansMat);
-    thigh.rotation.x = Math.PI / 2 - 0.14;
-    thigh.rotation.z = tx < 0 ? 0.05 : -0.11;
-    thigh.position.set((tx + kneeX) * 0.5, -0.492, 0.14);
+  // Left (+X) & Right (-X) Jeans Thighs resting cleanly ON TOP of cushion & sloping gently down into knees past seat edge!
+  for (const [tx, tzEnd, kneeX] of [[-0.105, 0.295, -0.118], [0.115, 0.295, 0.158]] as const) {
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.29, 8, 12), jeansMat);
+    thigh.rotation.x = Math.PI / 2 - 0.10;
+    thigh.rotation.z = tx < 0 ? 0.05 : -0.10;
+    thigh.position.set((tx + kneeX) * 0.5, -0.438, 0.145);
     driverBodyGroup.add(thigh);
 
-    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 8), jeansMat);
-    knee.position.set(kneeX, -0.505, tzEnd);
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), jeansMat);
+    knee.position.set(kneeX, -0.468, tzEnd);
     driverBodyGroup.add(knee);
   }
   group.add(driverBodyGroup);
@@ -1910,6 +2262,9 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
     rightArmIK,
     pedals,
     passengerGirlfriend,
+    policeKitGroup,
+    policeVisorRedMat,
+    policeVisorBlueMat,
     wiperPivots,
     garlandPivot,
     backseatGhost,

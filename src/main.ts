@@ -4,6 +4,7 @@ import { GameRenderer } from './core/Renderer';
 import { WorldEnvironment } from './core/Environment';
 import { InputManager } from './core/InputManager';
 import { AudioEngine } from './core/AudioEngine';
+import { assetUrl } from './core/assets';
 import { gameStore, VEHICLE_CATALOG, VehicleId } from './state/gameStore';
 import { createPBRMaterials, setTextureQuality } from './world/Textures';
 import { buildStarterHome } from './world/StarterHome';
@@ -115,8 +116,35 @@ scene.add(scenicWonders.group);
 const landmarkMasterpieces = buildLandmarkMasterpieces(materials, openWorld.colliders, openWorld.hotspots);
 scene.add(landmarkMasterpieces.group);
 const ghostManager = new ThaiGhostManager(scene);
-const policeSystem = new ThaiPoliceSystem(scene);
+const policeSystem = new ThaiPoliceSystem(scene, openWorld.hotspots);
 const grandWorld2 = new GrandWorld2(scene, openWorld.hotspots);
+
+// Lifelike Girlfriend ("น้องมิน") Real Thai Voice Reaction Engine (never overlaps, respects mute!)
+let gfVoiceAudio: HTMLAudioElement | null = null;
+let gfVoiceCooldown = 0;
+let lastCrashRef: unknown = null;
+let gfNightSpoken = false;
+let gfRainSpoken = false;
+let gfScenicSpoken = false;
+
+const playNongMinVoice = (mp3File: string, lineText: string, force = false) => {
+  if (!girlfriend.isSeatedInCar()) return;
+  if (!force && gfVoiceCooldown > 0) return;
+  gfVoiceCooldown = force ? 3.2 : 9.0;
+  gameStore.getState().showToast(`น้องมิน: "${lineText}"`, 'แฟนสาวนั่งอยู่ข้างคนขับ');
+  if (gameStore.getState().settings.muted) return;
+  try {
+    if (gfVoiceAudio) {
+      gfVoiceAudio.pause();
+      gfVoiceAudio.currentTime = 0;
+    }
+    gfVoiceAudio = new Audio(assetUrl(`/audio/story/${mp3File}`));
+    gfVoiceAudio.volume = Math.min(1, gameStore.getState().settings.masterVolume * 0.95);
+    gfVoiceAudio.play().catch(() => {});
+  } catch {
+    // ignore autoplay errors
+  }
+};
 
 const grandWorld2Callbacks: GrandWorld2Callbacks = {
   onTollPass: (usedEasyPass) => {
@@ -192,6 +220,7 @@ const policeCallbacks: PoliceCallbacks = {
   },
   onChaseStart: (reason) => {
     audio.playPoliceRadioChatter();
+    playNongMinVoice('gf_police.mp3', 'เฮ้ย! ด่านตำรวจนะเธอ จะหนีจริงเหรอ ระวังโดนจับนะ!', true);
     gameStore.getState().setDialogue(null);
     gameStore.getState().showBanner(
       'ตำรวจทางหลวงไล่ล่า!!',
@@ -221,11 +250,44 @@ const policeCallbacks: PoliceCallbacks = {
           cur.escapePct !== alert.escapePct));
     if (changed) gameStore.getState().setPoliceAlert(alert);
   },
+  onSuspectRam: (hpLeft, hitStrength) => {
+    audio.playCrash(hitStrength);
+    vehicle.triggerJumpscareShake();
+    gameStore.getState().setPoliceDuty({ suspectHp: hpLeft });
+    gameStore
+      .getState()
+      .showToast(
+        hpLeft > 0 ? `ชนสกัดรถคนร้าย! (สภาพรถคนร้ายเหลือ ${hpLeft}%)` : 'ชนเข้าจังๆ!! รถคนร้ายกำลังพลิกคว่ำ!!',
+        hpLeft > 0 ? 'ชนซ้ำอีกครั้งให้รถคนร้ายเสียหลักพลิกคว่ำ!' : 'ว.2 ว.8 สกัดจับสำเร็จ!'
+      );
+  },
+  onSuspectFlipped: (suspectName, reward, xpGain) => {
+    audio.playStarCollect();
+    audio.playPoliceRadioChatter();
+    gameStore.getState().completePoliceArrest(reward, xpGain, suspectName);
+    gameStore.getState().setNavPin(null);
+    gameStore.getState().showBanner(
+      'สกัดจับคนร้ายสำเร็จ!!',
+      `ชนรถ "${suspectName}" พลิกคว่ำ!`,
+      `รับโบนัสตำรวจทางหลวง +฿${reward.toLocaleString()} · +${xpGain} XP!`
+    );
+  },
+  onDutyProgress: (distanceM, hp, flipped) => {
+    const cur = gameStore.getState().policeDuty;
+    if (cur.distanceM !== distanceM || cur.suspectHp !== hp || cur.suspectFlipped !== flipped) {
+      gameStore.getState().setPoliceDuty({ distanceM, suspectHp: hp, suspectFlipped: flipped });
+    }
+    const sp = policeSystem.getSuspectPosition();
+    if (sp && cur.missionActive) {
+      gameStore.getState().setNavPin({ label: `🚨 คนร้าย: ${cur.suspectName}`, x: sp.x, z: sp.z });
+    }
+  },
 };
 
 const ghostCallbacks: GhostCallbacks = {
   onStartEvent: (kind) => {
     const s = gameStore.getState();
+    playNongMinVoice('gf_ghost.mp3', 'กรี๊ด! เธอ!! เมื่อกี้เห็นไหม ผีข้างทางอะ น่ากลัวจังเลย รีบขับหนีไปเร็วๆ สิ!', true);
     if (kind === 'backseat') {
       audio.playGhostWhisper();
       s.showToast('ขนลุกซู่... เหมือนมีคนนั่งอยู่เบาะหลัง!', 'ลองมองกระจกหลัง หรือหันหลังไปดู · กด [H] บีบแตรไล่!');
@@ -456,6 +518,81 @@ const handleCallGirlfriend = () => {
   gameStore.getState().showToast('ชวนน้องมินขึ้นรถแล้ว!', 'น้องมินกำลังเดินมาขึ้นเบาะข้างคนขับ');
 };
 
+const handleKissGirlfriend = () => {
+  if (!girlfriend.isSeatedInCar()) {
+    gameStore.getState().showToast('น้องมินยังไม่ได้ขึ้นรถ', 'กด "เรียกแฟนขึ้นรถ" ก่อนนะ');
+    return;
+  }
+  if (vehicle.triggerGirlfriendKiss()) {
+    audio.playChime(920);
+    gameStore.setState((st) => ({ energy: Math.min(100, st.energy + 15) }));
+    playNongMinVoice('gf_kiss.mp3', 'จุ๊บ~ ตั้งใจขับรถด้วยนะคนเก่ง (+15% พลังใจ 💕)', true);
+  }
+};
+
+const handleStartPoliceDuty = () => {
+  const st = gameStore.getState();
+  const prevVeh = st.policeDuty.onDuty
+    ? st.policeDuty.previousVehicleId
+    : st.selectedVehicleId === 'police_pickup'
+    ? 'pickup'
+    : st.selectedVehicleId;
+
+  // Switch cleanly into the Exclusive Royal Thai Highway Police Pickup Truck (191)!
+  if (st.selectedVehicleId !== 'police_pickup') {
+    st.setSelectedVehicle('police_pickup');
+  }
+  if (st.controlMode !== 'driving') {
+    st.setControlMode('driving');
+    input.exitPointerLock();
+  }
+  const def = policeSystem.startDutyMission(st.policeDuty.missionIndex, vehicle.root.position);
+  st.setPoliceDuty({
+    enlisted: true,
+    onDuty: true,
+    sirenOn: true,
+    missionActive: true,
+    suspectName: def.suspectName,
+    suspectVehicle: def.suspectVehicle,
+    suspectHp: 100,
+    suspectFlipped: false,
+    distanceM: 55,
+    reward: def.reward,
+    previousVehicleId: prevVeh,
+  });
+  const sp = policeSystem.getSuspectPosition();
+  if (sp) {
+    st.setNavPin({ label: `🚨 คนร้าย: ${def.suspectName}`, x: sp.x, z: sp.z });
+  }
+  audio.playPoliceRadioChatter();
+  st.showBanner(
+    'เข้าเวรตำรวจทางหลวง 104!',
+    `ไล่ล่า: ${def.suspectName}`,
+    `ขับรถกระบะตำรวจ 191 ตามให้ทันแล้วชนรถคนร้ายให้คว่ำ! รับ +฿${def.reward.toLocaleString()}`
+  );
+};
+
+const handleExitPoliceDuty = () => {
+  const st = gameStore.getState();
+  policeSystem.stopDutyMission();
+  const restoreVeh = st.policeDuty.previousVehicleId || 'pickup';
+  st.setPoliceDuty({
+    onDuty: false,
+    sirenOn: false,
+    missionActive: false,
+    suspectFlipped: false,
+  });
+  st.setNavPin(null);
+  if (st.selectedVehicleId === 'police_pickup') {
+    st.setSelectedVehicle(restoreVeh);
+  }
+  st.showToast('ออกเวรตำรวจทางหลวงแล้ว', 'กลับมาขับรถส่วนตัวของคุณเรียบร้อยครับ');
+};
+
+window.addEventListener('roadtrip:police-duty-start', () => {
+  handleStartPoliceDuty();
+});
+
 hud.setGrand2Callbacks(
   () => audio.playRepairWrench(),
   () => audio.playHornByType(gameStore.getState().hornType),
@@ -504,7 +641,10 @@ hud.setGrand2Callbacks(
     };
     img.src = rawUrl;
   },
-  handleCallGirlfriend
+  handleCallGirlfriend,
+  handleStartPoliceDuty,
+  handleExitPoliceDuty,
+  handleKissGirlfriend
 );
 touchControls.setRadioCallbacks(
   handleToggleRadio,
@@ -512,7 +652,9 @@ touchControls.setRadioCallbacks(
   (held) => {
     vehicle.nosHeldTouch = held;
   },
-  handleCallGirlfriend
+  handleCallGirlfriend,
+  handleStartPoliceDuty,
+  handleKissGirlfriend
 );
 
 // Rising 3D Golden Thai Sky Lanterns (released from Temple courtyard!)
@@ -537,9 +679,11 @@ canvas.addEventListener('pointermove', (e) => {
   raycaster.setFromCamera(pointerNdc, camera);
   const radioMesh = vehicle.getCockpitRadioMesh();
   const phoneMesh = vehicle.getCockpitPhoneMesh();
+  const gfRoot = vehicle.getCockpitGirlfriendRoot();
   const hitRadio = radioMesh && raycaster.intersectObject(radioMesh, false).length > 0;
   const hitPhone = phoneMesh && raycaster.intersectObject(phoneMesh, false).length > 0;
-  canvas.style.cursor = hitRadio || hitPhone ? 'pointer' : '';
+  const hitGf = gfRoot && raycaster.intersectObject(gfRoot, true).length > 0;
+  canvas.style.cursor = hitRadio || hitPhone || hitGf ? 'pointer' : '';
 });
 
 canvas.addEventListener('click', (e) => {
@@ -552,12 +696,18 @@ canvas.addEventListener('click', (e) => {
     input.requestPointerLock();
     return;
   }
-  // Clicking directly on the 3D Mounted Smartphone (GPS) OR Center Console Touchscreen (Radio Music!) in Cockpit View!
+  // Clicking directly on น้องมิน (Kiss Animation!), 3D Mounted Smartphone (GPS), OR Center Console Touchscreen (Radio Music!) in Cockpit View!
   if (s.gameMode === 'playing' && s.controlMode === 'driving' && s.cameraMode === 'hood' && s.activeModal === 'none') {
     const rect = canvas.getBoundingClientRect();
     pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointerNdc, camera);
+
+    const gfRoot = vehicle.getCockpitGirlfriendRoot();
+    if (gfRoot && raycaster.intersectObject(gfRoot, true).length > 0) {
+      handleKissGirlfriend();
+      return;
+    }
 
     const radioMesh = vehicle.getCockpitRadioMesh();
     if (radioMesh) {
@@ -760,6 +910,13 @@ input.onKeyDown((code) => {
   }
 
   if (code === 'KeyH' && s.controlMode === 'driving') {
+    if (s.selectedVehicleId === 'police_pickup') {
+      s.togglePoliceSiren();
+      const on = gameStore.getState().policeDuty.sirenOn;
+      audio.playPoliceRadioChatter();
+      s.showToast(on ? 'เปิดไซเรนรถตำรวจ 191!' : 'ปิดเสียงไซเรนแล้ว', 'ไฟวับวาบแดง-น้ำเงินบนหลังคาทำงาน');
+      return;
+    }
     audio.playHornByType(s.hornType);
     if (ghostManager.banish('horn', ghostCallbacks)) {
       return;
@@ -1225,16 +1382,55 @@ function animate(): void {
       });
     }
 
-    // Realistic Thai Highway Police Checkpoints, Inspection & Live Pursuit Chase!
+    // Lifelike Girlfriend ("น้องมิน") Real-Time Situational Thai Voice Reactions!
+    if (gfVoiceCooldown > 0) gfVoiceCooldown = Math.max(0, gfVoiceCooldown - dt);
+    if (girlfriend.isSeatedInCar() && isDriving && liveState.activeModal === 'none') {
+      if (liveState.activeCrash && liveState.activeCrash !== lastCrashRef) {
+        lastCrashRef = liveState.activeCrash;
+        playNongMinVoice('gf_crash.mp3', 'อุ๊ย! ระวังหน่อยสิเธอ เกือบไปแล้วนะ ขับช้าๆ หน่อยก็ได้', true);
+      }
+      if (!gfNightSpoken && (liveState.timeHours >= 20.4 || liveState.timeHours <= 4.2)) {
+        gfNightSpoken = true;
+        playNongMinVoice('gf_night.mp3', 'มืดแล้วนะเธอ ทางเปลี่ยวจังเลย น่ากลัวอะ เปิดไฟหน้าสว่างๆ หน่อยนะ');
+      } else if (liveState.timeHours > 6.5 && liveState.timeHours < 19.0) {
+        gfNightSpoken = false;
+      }
+      if (!gfRainSpoken && (liveState.weather === 'rain' || liveState.weather === 'storm')) {
+        gfRainSpoken = true;
+        playNongMinVoice('gf_rain.mp3', 'ฝนตกแล้วนะเธอ ถนนลื่น เปิดที่ปัดน้ำฝนแล้วค่อยๆ ขับนะ เค้าเป็นห่วง');
+      } else if (liveState.weather === 'sunny') {
+        gfRainSpoken = false;
+      }
+      if (liveState.speedKmh > 96 || (vehicle.isGirlfriendDoingMakeup() && liveState.speedKmh > 68)) {
+        playNongMinVoice('gf_nag_speed.mp3', 'ขับเร็วไปแล้วนะเธอ ระวังทางโค้งด้วย เค้ากำลังทาลิปอยู่นะ!');
+      }
+      const nearScenic =
+        Math.abs(focusPos.z - 865) < 35 ||
+        Math.abs(focusPos.z - 1560) < 35 ||
+        Math.abs(focusPos.z - 3150) < 40;
+      if (nearScenic && !gfScenicSpoken) {
+        gfScenicSpoken = true;
+        playNongMinVoice('gf_scenic.mp3', 'โห เธอดูวิวสิ สวยมากเลย จอดถ่ายรูปคู่กันหน่อยได้ไหม');
+      } else if (!nearScenic) {
+        gfScenicSpoken = false;
+      }
+    }
+
+    // Realistic Thai Highway Police Checkpoints, Inspection, Live Pursuit Chase & Player Police Officer Duty!
     policeSystem.update(
       dt,
       elapsed,
       isDriving && liveState.activeModal === 'none',
       vehicle.root.position,
       liveState.speedKmh,
-      policeCallbacks
+      policeCallbacks,
+      liveState.policeDuty.onDuty
     );
-    audio.updateSiren(policeSystem.chaseActive && liveState.activeModal === 'none', elapsed);
+    const officerSiren =
+      liveState.selectedVehicleId === 'police_pickup' &&
+      liveState.policeDuty.sirenOn &&
+      isDriving;
+    audio.updateSiren((policeSystem.chaseActive || officerSiren) && liveState.activeModal === 'none', elapsed);
     // Gentle Organic Tropical Auto-Weather Cycle (~3.5 min per shift -> brings Rain -> Post-Rain Rainbow naturally!)
     autoWeatherTimer += dt;
     if (autoWeatherTimer > 210) {

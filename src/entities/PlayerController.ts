@@ -405,6 +405,8 @@ export class PlayerController {
           } else if (h.type === 'sala') {
             gameStore.setState((st) => ({ energy: Math.min(100, st.energy + 35) }));
             state.showToast('นั่งรับลมเย็นที่ศาลาริมทาง', 'พลังงานฟื้นฟู +35% พร้อมขับต่อสบาย ๆ');
+          } else if (h.type === 'police_station') {
+            window.dispatchEvent(new CustomEvent('roadtrip:police-duty-start'));
           } else if (h.type === 'property' && h.propertyId) {
             state.buyProperty(h.propertyId);
           } else if (h.type === 'landmark' && h.landmarkId) {

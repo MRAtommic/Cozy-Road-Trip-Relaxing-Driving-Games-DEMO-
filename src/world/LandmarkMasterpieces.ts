@@ -308,8 +308,8 @@ export function buildLandmarkMasterpieces(
     const archX = deckX - 5.2;
     const archZ = z + 7.2;
     for (const sz of [-2.4, 2.4]) {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 3.8, 10), teakMat);
-      p.position.set(archX, ry + 2.3, archZ + sz);
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 5.0, 10), teakMat);
+      p.position.set(archX, ry + 1.7, archZ + sz); // grounded cleanly through deck into cliff!
       p.castShadow = true;
       mg.add(p);
     }

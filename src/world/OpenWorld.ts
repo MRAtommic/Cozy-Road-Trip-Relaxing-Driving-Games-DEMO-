@@ -44,7 +44,8 @@ export interface WorldHotspot {
     | 'pet_dog'
     | 'rescue'
     | 'property'
-    | 'sala';
+    | 'sala'
+    | 'police_station';
   position: THREE.Vector3;
   radius: number;
   label: string;

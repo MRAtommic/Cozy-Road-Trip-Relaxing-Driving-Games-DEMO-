@@ -37,6 +37,8 @@ export class TouchControls {
   private onNextRadio?: () => void;
   private onNosHold?: (held: boolean) => void;
   private onCallGirlfriend?: () => void;
+  private onPoliceDuty?: () => void;
+  private onKissGirlfriend?: () => void;
 
   private joyTouchId: number | null = null;
   private steerLeftHeld = false;
@@ -52,12 +54,16 @@ export class TouchControls {
     onToggle: () => void,
     onNext: () => void,
     onNosHold?: (held: boolean) => void,
-    onCallGirlfriend?: () => void
+    onCallGirlfriend?: () => void,
+    onPoliceDuty?: () => void,
+    onKissGirlfriend?: () => void
   ): void {
     this.onToggleRadio = onToggle;
     this.onNextRadio = onNext;
     this.onNosHold = onNosHold;
     this.onCallGirlfriend = onCallGirlfriend;
+    this.onPoliceDuty = onPoliceDuty;
+    this.onKissGirlfriend = onKissGirlfriend;
   }
 
   public setRadioPlaying(playing: boolean): void {
@@ -80,7 +86,9 @@ export class TouchControls {
           <button class="t-pill t-menu-btn" id="t-menu" aria-label="เมนู">เมนู ▾</button>
         </div>
         <div class="touch-menu-drawer hidden" id="t-drawer">
+          <button class="t-pill" id="t-police-duty" style="border-color:rgba(96,165,250,0.75); color:#bfdbfe;">สมัครตำรวจ 191</button>
           <button class="t-pill" id="t-call-gf" style="border-color:rgba(244,156,160,0.65); color:#fecdd3;">เรียกแฟนขึ้นรถ</button>
+          <button class="t-pill" id="t-kiss-gf" style="border-color:rgba(244,114,182,0.7); color:#fbcfe8;">จุ๊บแฟน 💕</button>
           <button class="t-pill" id="t-tow-car">ลากรถกลับถนน</button>
           <button class="t-pill hidden" id="t-radio-next">เปลี่ยนคลื่น FM</button>
           <button class="t-pill" id="t-sec">กางเต็นท์</button>
@@ -271,7 +279,9 @@ export class TouchControls {
       this.btnMenu.textContent = this.menuOpen ? 'ปิด ▴' : 'เมนู ▾';
     });
 
+    tap('#t-police-duty', () => this.onPoliceDuty?.(), true);
     tap('#t-call-gf', () => this.onCallGirlfriend?.(), true);
+    tap('#t-kiss-gf', () => this.onKissGirlfriend?.(), true);
     tap('#t-tow-car', () => this.input.triggerKey('Backspace'), true);
     tap('#t-map', () => this.input.triggerKey('KeyM'), true);
     tap('#t-radio', () => this.onToggleRadio?.());

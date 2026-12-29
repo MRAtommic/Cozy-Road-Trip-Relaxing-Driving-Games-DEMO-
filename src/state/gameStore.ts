@@ -4,7 +4,7 @@ export type GameMode = 'title' | 'playing' | 'paused';
 export type ControlMode = 'foot' | 'driving';
 export type FootCameraMode = 'first' | 'third';
 export type VehicleCameraMode = 'chase' | 'chase_far' | 'hood';
-export type VehicleId = 'pickup' | 'campervan' | 'sedan' | 'van' | 'moto' | 'tuktuk';
+export type VehicleId = 'pickup' | 'campervan' | 'sedan' | 'van' | 'moto' | 'tuktuk' | 'police_pickup';
 export type WeatherMode = 'sunny' | 'cloudy' | 'rain' | 'storm' | 'mist';
 export type HornType = 'standard' | 'airhorn' | 'samcha';
 export type TurnSignal = 'off' | 'left' | 'right';
@@ -64,6 +64,22 @@ export interface PoliceAlertState {
   escapePct: number;
   message: string;
 }
+
+export interface PoliceDutyState {
+  enlisted: boolean;
+  onDuty: boolean;
+  sirenOn: boolean;
+  missionActive: boolean;
+  missionIndex: number;
+  suspectName: string;
+  suspectVehicle: string;
+  suspectHp: number;
+  suspectFlipped: boolean;
+  distanceM: number;
+  reward: number;
+  arrestsCount: number;
+  previousVehicleId: VehicleId;
+}
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type ColorPreset = 'natural' | 'warm_film' | 'cinematic_dusk';
 export type PaintFinish = 'gloss' | 'metallic' | 'matte';
@@ -91,6 +107,7 @@ export const VEHICLE_PRICES: Record<VehicleId, number> = {
   sedan: 2800,
   van: 4200,
   campervan: 6000,
+  police_pickup: 0,
 };
 
 export interface GameSettings {
@@ -352,6 +369,30 @@ export const VEHICLE_CATALOG: Record<VehicleId, VehicleSpec> = {
     hoodCamLocal: [0, 1.56, 0.32],
     chaseDist: 5.0,
     chaseHeight: 2.15,
+  },
+  police_pickup: {
+    id: 'police_pickup',
+    name: 'รถตำรวจทางหลวง 104 (Interceptor 4x4)',
+    shortLabel: 'รถตำรวจ',
+    subtitle: 'รถกระบะสายตรวจตำรวจทางหลวงไทย · กันชนหน้าสกัดคนร้าย + ไซเรนครบชุด',
+    modelUrl: '/assets/models/pickup_overland.glb',
+    wheelRadius: 0.41,
+    wheelbase: 3.06,
+    maxSpeedMs: 42.5,
+    accelForce: 15.8,
+    brakeForce: 28.0,
+    grip: 9.0,
+    suspensionSoftness: 0.88,
+    cargoCapacity: 12,
+    canSleepInside: false,
+    isMoto: false,
+    driverDoorLocal: [-1.55, 0.9, 0.35],
+    bedInteractLocal: [0, 0.9, -2.55],
+    headlightZ: 2.48,
+    headlightY: 1.04,
+    hoodCamLocal: [-0.36, 1.66, 0.52],
+    chaseDist: 6.8,
+    chaseHeight: 2.65,
   },
 };
 
@@ -622,6 +663,7 @@ export interface GameState {
   photoFilter: 'none' | 'film' | 'vintage' | 'bw';
   inTunnel: boolean;
   policeAlert: PoliceAlertState | null;
+  policeDuty: PoliceDutyState;
 
   journalOpen: boolean;
   interactionPrompt: InteractionPrompt | null;
@@ -647,6 +689,9 @@ export interface GameState {
   completeCarWashMiniGame: () => void;
   setPoliceAlert: (p: PoliceAlertState | null) => void;
   issuePoliceFine: (amount: number, reason: string) => void;
+  setPoliceDuty: (patch: Partial<PoliceDutyState>) => void;
+  togglePoliceSiren: () => void;
+  completePoliceArrest: (reward: number, xpGain: number, suspectName: string) => void;
   toggleFootCameraMode: () => void;
   cycleCameraMode: () => void;
   setSelectedVehicle: (id: VehicleId) => void;
@@ -851,6 +896,21 @@ export const gameStore = createStore<GameState>((set, get) => ({
   photoFilter: 'none',
   inTunnel: false,
   policeAlert: null,
+  policeDuty: {
+    enlisted: false,
+    onDuty: false,
+    sirenOn: false,
+    missionActive: false,
+    missionIndex: 0,
+    suspectName: '',
+    suspectVehicle: '',
+    suspectHp: 100,
+    suspectFlipped: false,
+    distanceM: 0,
+    reward: 1500,
+    arrestsCount: 0,
+    previousVehicleId: 'pickup',
+  },
 
   journalOpen: false,
   interactionPrompt: null,
@@ -972,6 +1032,35 @@ export const gameStore = createStore<GameState>((set, get) => ({
     );
   },
   setPoliceAlert: (policeAlert) => set({ policeAlert }),
+  setPoliceDuty: (patch) =>
+    set((s) => ({
+      policeDuty: { ...s.policeDuty, ...patch },
+    })),
+  togglePoliceSiren: () =>
+    set((s) => ({
+      policeDuty: { ...s.policeDuty, sirenOn: !s.policeDuty.sirenOn },
+    })),
+  completePoliceArrest: (reward, xpGain, suspectName) => {
+    const s = get();
+    const nextArrests = s.policeDuty.arrestsCount + 1;
+    set({
+      money: s.money + reward,
+      policeDuty: {
+        ...s.policeDuty,
+        missionActive: false,
+        suspectHp: 0,
+        suspectFlipped: true,
+        arrestsCount: nextArrests,
+        missionIndex: (s.policeDuty.missionIndex + 1) % 3,
+      },
+    });
+    s.addXp(xpGain);
+    persistProgress(get());
+    s.showToast(
+      `ว.2 ว.8 จับกุม "${suspectName}" สำเร็จ! (+฿${reward.toLocaleString()})`,
+      `ชนรถคนร้ายคว่ำเรียบร้อย · สถิติจับกุม ${nextArrests} คดี (+${xpGain} XP)`
+    );
+  },
   issuePoliceFine: (amount, reason) => {
     const s = get();
     const fine = Math.min(s.money, amount);
