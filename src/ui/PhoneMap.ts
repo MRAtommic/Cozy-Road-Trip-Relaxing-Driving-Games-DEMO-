@@ -33,6 +33,14 @@ export const MAP_DESTINATIONS: MapDestination[] = [
   { id: 'bridge', name: 'สะพานแขวนข้ามอ่าวไทย', shortName: 'สะพานแขวน', x: getRoadCenterX(2445), z: 2445, color: '#38bdf8' },
   { id: 'gas3', name: 'ปั๊มชายทะเล & ล้างรถ #3', shortName: 'ปั๊มน้ำมัน #3', x: getRoadCenterX(2720) - 16, z: 2720, color: '#d48a28' },
   { id: 'sunset_bay', name: 'อ่าวใต้ & เรือไปเกาะทางไกล (3.4 กม.)', shortName: 'อ่าวใต้/ไปเกาะ', x: getRoadCenterX(3150) + 20, z: 3150, color: '#9c3c22' },
+  { id: 'sunflower', name: 'ทุ่งทานตะวันยักษ์ (3.6 กม.)', shortName: 'ทุ่งทานตะวัน', x: getRoadCenterX(3620) + 18, z: 3620, color: '#eab308' },
+  { id: 'floating_market', name: 'ตลาดน้ำโบราณ ก๋วยเตี๋ยวเรือ', shortName: 'ตลาดน้ำ', x: getRoadCenterX(3920) - 16, z: 3920, color: '#ea580c' },
+  { id: 'gas4', name: 'ปั๊มน้ำมันทางหลวง #4', shortName: 'ปั๊ม #4', x: getRoadCenterX(4080) + 14, z: 4080, color: '#d48a28' },
+  { id: 'hot_spring', name: 'บ่อน้ำพุร้อนออนเซ็นธรรมชาติ', shortName: 'น้ำพุร้อน', x: getRoadCenterX(4240) + 18, z: 4240, color: '#06b6d4' },
+  { id: 'wind_turbines', name: 'ทุ่งกังหันลมยักษ์ (4.6 กม.)', shortName: 'กังหันลม', x: getRoadCenterX(4560) - 22, z: 4560, color: '#64748b' },
+  { id: 'skywalk', name: 'สกายวอล์กกระจกใสผาเหนือ', shortName: 'สกายวอล์ก', x: getRoadCenterX(4860) + 18, z: 4860, color: '#38bdf8' },
+  { id: 'elephant_camp', name: 'จุดพักปางช้าง & ศาลาชมทะเล', shortName: 'ปางช้าง', x: getRoadCenterX(5100) - 14, z: 5100, color: '#65a30d' },
+  { id: 'southern_cape', name: 'แหลมใต้สุดสยาม (5.6 กม.!)', shortName: 'แหลมใต้ 5.6กม.', x: getRoadCenterX(5480) + 14, z: 5480, color: '#c85a32' },
 ];
 
 export interface NavPin {

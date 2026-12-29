@@ -85,7 +85,7 @@ function buildCurvedHighwayRibbon(mats: PBRMaterialSet): THREE.Group {
   const g = new THREE.Group();
   const zStart = 210;
   const zEnd = WORLD_Z_MAX;
-  const steps = 460;
+  const steps = 640;
 
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -211,8 +211,8 @@ function buildSculptedTerrain(): THREE.Mesh {
     typeof window !== 'undefined' &&
     (window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)').matches);
   const widthX = 560;
-  const depthZ = 3360;
-  const geo = new THREE.PlaneGeometry(widthX, depthZ, isMobile ? 56 : 96, isMobile ? 120 : 220);
+  const depthZ = 5560;
+  const geo = new THREE.PlaneGeometry(widthX, depthZ, isMobile ? 56 : 96, isMobile ? 160 : 280);
   geo.rotateX(-Math.PI / 2);
 
   const pos = geo.attributes.position;
@@ -790,6 +790,164 @@ export function buildOpenWorld(mats: PBRMaterialSet): OpenWorldResult {
       sublabel: 'ซื้อแล้วถือขึ้นมากิน 3D ร้อนๆ ได้เลย!',
     });
   }
+
+  // 9c. Zone 6 Expanded Thai Destinations & Events (Z = 3400..5600 -> 5.6 km Epic Highway!)
+  const buildMiniMonument = (x: number, z: number, color: number, height: number) => {
+    const y = Math.max(0, getTerrainHeight(x, z));
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 0.5, 16), mats.concrete);
+    base.position.y = 0.25;
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.1, 1.5, height, 14),
+      new THREE.MeshStandardMaterial({ color, roughness: 0.42 })
+    );
+    body.position.y = 0.5 + height / 2;
+    const glow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.95, 14, 10),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a })
+    );
+    glow.position.y = 0.6 + height;
+    g.add(base, body, glow);
+    g.position.set(x, y, z);
+    farGroup.add(g);
+    return y;
+  };
+
+  // 1) Sunflower Field (ทุ่งทานตะวันยักษ์ Z=3620)
+  const sfZ = 3620;
+  const sfX = getRoadCenterX(sfZ) + 18;
+  const sfY = Math.max(0, getTerrainHeight(sfX, sfZ));
+  for (let i = 0; i < 24; i++) {
+    const fx = sfX + ((i % 6) - 2.5) * 2.4;
+    const fz = sfZ + (Math.floor(i / 6) - 1.5) * 2.4;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.4, 6), new THREE.MeshStandardMaterial({ color: 0x3b7a3e }));
+    stem.position.set(fx, sfY + 0.7, fz);
+    const bloom = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.12, 10), new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x996600, emissiveIntensity: 0.2 }));
+    bloom.rotation.x = Math.PI / 2;
+    bloom.position.set(fx, sfY + 1.45, fz);
+    farGroup.add(stem, bloom);
+  }
+  hotspots.push({
+    id: 'sunflower_field',
+    type: 'landmark',
+    landmarkId: 'sunflower_field',
+    position: new THREE.Vector3(sfX, sfY, sfZ),
+    radius: 10,
+    label: 'เช็กอิน ทุ่งทานตะวันยักษ์ (กม.3.6)',
+    sublabel: 'ถ่ายรูปกลางดอกไม้สีเหลืองทองสุดอลังการ!',
+  });
+
+  // 2) Ancient Floating Market (ตลาดน้ำโบราณ Z=3920)
+  const fmZ = 3920;
+  const fmX = getRoadCenterX(fmZ) - 16;
+  const fmY = buildMiniMonument(fmX, fmZ, 0xb85a2b, 3.2);
+  hotspots.push({
+    id: 'floating_market',
+    type: 'street_food',
+    position: new THREE.Vector3(fmX, fmY, fmZ),
+    radius: 8,
+    label: 'ตลาดน้ำโบราณ · ก๋วยเตี๋ยวเรือ (฿60)',
+    sublabel: 'แวะชิมของอร่อยริมคลอง + กิน 3D สดๆ!',
+  });
+
+  // 3) Natural Hot Springs Onsen (บ่อน้ำพุร้อนออนเซ็น Z=4240)
+  const hsZ = 4240;
+  const hsX = getRoadCenterX(hsZ) + 18;
+  const hsY = Math.max(0, getTerrainHeight(hsX, hsZ));
+  const pool = new THREE.Mesh(
+    new THREE.CylinderGeometry(5.5, 6.2, 0.4, 24),
+    new THREE.MeshPhysicalMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.78, roughness: 0.08, clearcoat: 1.0 })
+  );
+  pool.position.set(hsX, hsY + 0.15, hsZ);
+  farGroup.add(pool);
+  hotspots.push({
+    id: 'hot_spring',
+    type: 'waterfall',
+    position: new THREE.Vector3(hsX, hsY, hsZ),
+    radius: 8.5,
+    label: 'แช่บ่อน้ำพุร้อนออนเซ็นธรรมชาติ',
+    sublabel: 'ฟื้นความสดชื่น พลังงาน & ความสะอาด 100%!',
+  });
+
+  // 4) Giant Wind Turbine Ridge (ทุ่งกังหันลมเขายายเที่ยง Z=4560)
+  const wtZ = 4560;
+  const wtX = getRoadCenterX(wtZ) - 22;
+  for (let i = 0; i < 3; i++) {
+    const tx = wtX - i * 16;
+    const tz = wtZ + i * 24;
+    const ty = Math.max(0, getTerrainHeight(tx, tz));
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.9, 18, 12), new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.3 }));
+    tower.position.set(tx, ty + 9, tz);
+    farGroup.add(tower);
+    for (let b = 0; b < 3; b++) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.5, 6.5, 0.18), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+      const a = (b / 3) * Math.PI * 2;
+      blade.position.set(tx + Math.sin(a) * 3.2, ty + 18 + Math.cos(a) * 3.2, tz + 0.6);
+      blade.rotation.z = -a;
+      farGroup.add(blade);
+    }
+  }
+  hotspots.push({
+    id: 'wind_turbines',
+    type: 'landmark',
+    landmarkId: 'wind_turbines',
+    position: new THREE.Vector3(wtX, Math.max(0, getTerrainHeight(wtX, wtZ)), wtZ),
+    radius: 12,
+    label: 'เช็กอิน ทุ่งกังหันลมยักษ์ (กม.4.6)',
+    sublabel: 'จุดชมวิวสันเขาสูงลมแรง อากาศเย็นสบาย!',
+  });
+
+  // 5) Glass Skywalk Overlook (สกายวอล์กกระจกใส Z=4860)
+  const skZ = 4860;
+  const skX = getRoadCenterX(skZ) + 18;
+  const skY = Math.max(0, getTerrainHeight(skX, skZ));
+  const skyDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(9, 0.25, 4.5),
+    new THREE.MeshPhysicalMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.52, roughness: 0.05, clearcoat: 1.0 })
+  );
+  skyDeck.position.set(skX, skY + 3.2, skZ);
+  farGroup.add(skyDeck);
+  hotspots.push({
+    id: 'skywalk_glass',
+    type: 'landmark',
+    landmarkId: 'skywalk_glass',
+    position: new THREE.Vector3(skX, skY, skZ),
+    radius: 9,
+    label: 'เช็กอิน สกายวอล์กกระจกใสผาเหนือ',
+    sublabel: 'ถ่ายรูปมุมสูงเห็นวิวทะเลและหุบเขาสุดสายตา!',
+  });
+
+  // 6) Southern Cape Lighthouse Monument (แหลมใต้สุดสยาม 5.6 กม. Z=5480)
+  const scZ = 5480;
+  const scX = getRoadCenterX(scZ) + 14;
+  const scY = buildMiniMonument(scX, scZ, 0xc85a32, 16);
+  hotspots.push({
+    id: 'southern_cape',
+    type: 'landmark',
+    landmarkId: 'southern_cape',
+    position: new THREE.Vector3(scX, scY, scZ),
+    radius: 14,
+    label: 'พิชิตแหลมใต้สุดสยาม! (5.6 กม.)',
+    sublabel: 'สุดขอบทางหลวง 104 · แลนด์มาร์คใหญ่แห่งปี!',
+  });
+
+  // 7) Southern Gas & Rest Stop #4 (Z=4080) & Sala #5 (Z=5100)
+  hotspots.push({
+    id: 'gas_south_4',
+    type: 'fuel',
+    position: new THREE.Vector3(getRoadCenterX(4080) + 14, getRoadElevation(4080), 4080),
+    radius: 9,
+    label: 'เติมน้ำมันปั๊มทางหลวง #4 [Y]',
+    sublabel: 'เติมเต็มถังพร้อมเดินทางต่อสู่แหลมใต้ 5.6 กม.',
+  });
+  hotspots.push({
+    id: 'elephant_camp_sala',
+    type: 'sala',
+    position: new THREE.Vector3(getRoadCenterX(5100) - 14, getRoadElevation(5100), 5100),
+    radius: 9,
+    label: 'จุดพักปางช้าง & ศาลาชมทะเล',
+    sublabel: 'นั่งพักรับลมเย็น ฟื้นพลังงาน +35%',
+  });
 
   // 9. Beachcombing Seashell & Sea-Glass Hunt Hotspot near Lighthouse Beach (Z = 1690)
   const bcZ = 1690;

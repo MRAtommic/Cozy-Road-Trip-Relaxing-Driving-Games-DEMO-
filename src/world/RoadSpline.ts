@@ -10,7 +10,7 @@ import { fbm2D, ridgedNoise2D } from '../graphics/Noise';
  */
 
 export const WORLD_Z_MIN = -85;
-export const WORLD_Z_MAX = 3400;
+export const WORLD_Z_MAX = 5600;
 export const ROAD_HALF_WIDTH = 5.6;
 
 export interface ZoneInfo {
@@ -35,9 +35,14 @@ export function getRoadCenterX(z: number): number {
     const t = THREE.MathUtils.clamp((z - 1160) / 560, 0, 1);
     return 12 + Math.sin(t * Math.PI * 1.1) * 34;
   }
-  // Zone 5 Extended Coastal Bay Highway (Z = 1720..3400 -> sweeping scenic headland drive!)
-  const t = THREE.MathUtils.clamp((z - 1720) / 1680, 0, 1);
-  return 1 + Math.sin(t * Math.PI * 2.4) * 58;
+  if (z <= 3400) {
+    // Zone 5 Extended Coastal Bay Highway (Z = 1720..3400 -> sweeping scenic headland drive!)
+    const t = THREE.MathUtils.clamp((z - 1720) / 1680, 0, 1);
+    return 1 + Math.sin(t * Math.PI * 2.4) * 58;
+  }
+  // Zone 6 Grand Southern Highland & Cape Highway (Z = 3400..5600!)
+  const t = THREE.MathUtils.clamp((z - 3400) / 2200, 0, 1);
+  return 1 + Math.sin(2.4 * Math.PI) * 58 * (1 - t) + Math.sin(t * Math.PI * 3.0) * 72 * Math.sin(t * Math.PI);
 }
 
 export function getRoadElevation(z: number): number {
@@ -51,10 +56,15 @@ export function getRoadElevation(z: number): number {
     const t = THREE.MathUtils.smoothstep(z, 1180, 1280);
     return t * 1.3;
   }
-  // Zone 5 gentle coastal bluff rolling up to Sunset Cape Overlook (+14m cliff vista!)
-  const t = (z - 1800) / 1600;
-  const bluff = Math.pow(Math.sin(t * Math.PI), 1.2) * 14.0;
-  return 1.3 + bluff;
+  if (z <= 3400) {
+    // Zone 5 gentle coastal bluff rolling up to Sunset Cape Overlook (+14m cliff vista!)
+    const t = (z - 1800) / 1600;
+    const bluff = Math.pow(Math.sin(t * Math.PI), 1.2) * 14.0;
+    return 1.3 + bluff;
+  }
+  // Zone 6 Emerald Highlands -> Wind Turbine Ridge (+22m) -> Southern Cape cliffside!
+  const t = THREE.MathUtils.clamp((z - 3400) / 2200, 0, 1);
+  return 1.3 + Math.pow(Math.sin(t * Math.PI), 1.15) * 22.0;
 }
 
 export function getRoadTangent(z: number): THREE.Vector3 {
