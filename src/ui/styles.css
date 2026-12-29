@@ -4662,3 +4662,136 @@ body,
   color: #1b1e22;
   width: 96px;
 }
+
+/* ===== v85 Bulletproof Mobile & Desktop Modal Fit / Scroll / Sticky Close Bar ===== */
+.modal-scrim {
+  touch-action: pan-y;
+}
+
+.bag-layout,
+.cook-panel,
+.settings-panel,
+.phone-folio,
+.shop-layout,
+.garage-drawer {
+  max-height: calc(100dvh - 16px) !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  overscroll-behavior: contain !important;
+  touch-action: pan-y !important;
+  box-sizing: border-box !important;
+}
+
+.modal-top {
+  position: sticky !important;
+  top: -12px;
+  z-index: 10;
+  padding-top: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  background: inherit;
+}
+
+.bag-layout .modal-top,
+.cook-panel .modal-top {
+  background: var(--paper, #f2ece0);
+}
+
+.garage-drawer .modal-top,
+.shop-shelves .modal-top,
+.settings-panel .modal-top {
+  background: #1b1f24;
+}
+
+.modal-close-btn {
+  min-height: 34px;
+  padding: 6px 13px !important;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+
+@media (max-width: 900px), (max-height: 600px) {
+  .modal-scrim {
+    align-items: flex-start !important;
+    justify-content: center !important;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)) !important;
+  }
+
+  .modal-scrim.grilling-live {
+    background: rgba(14, 16, 19, 0.52) !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 6px !important;
+  }
+
+  .modal-scrim.grilling-live .cook-panel,
+  .cook-panel,
+  .bag-layout,
+  .settings-panel,
+  .phone-folio {
+    width: min(96vw, 560px) !important;
+    max-width: 96vw !important;
+    padding: 10px 12px !important;
+    margin: 0 auto !important;
+  }
+
+  .shop-layout {
+    grid-template-columns: 1fr !important;
+    width: 96vw !important;
+  }
+
+  .modal-top {
+    top: -10px !important;
+    padding-top: 6px !important;
+    padding-bottom: 6px !important;
+    margin-bottom: 6px !important;
+  }
+
+  .modal-title {
+    font-size: 14px !important;
+    line-height: 1.2 !important;
+  }
+
+  .grill-stage {
+    padding: 0 !important;
+  }
+
+  .dual-grill-bars {
+    gap: 4px !important;
+    margin-top: 4px !important;
+  }
+
+  .grill-side-row {
+    font-size: 11px !important;
+  }
+
+  .grill-stage .btn-checkout,
+  .grill-stage .modal-close-btn {
+    padding: 7px 10px !important;
+    font-size: 12px !important;
+  }
+
+  .garage-scrim {
+    padding: 6px !important;
+    align-items: flex-start !important;
+  }
+
+  .garage-drawer {
+    width: min(94vw, 370px) !important;
+    padding: 10px 12px !important;
+  }
+
+  .home-cook-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 6px !important;
+  }
+
+  .home-cook-actions {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 6px !important;
+  }
+}

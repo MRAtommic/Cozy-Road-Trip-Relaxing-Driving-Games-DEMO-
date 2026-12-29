@@ -86,8 +86,9 @@ function cookColor(rawHex: number, progress: number, out: THREE.Color): THREE.Co
  */
 export function mountGrillCook3DStage(host: HTMLElement, opts: GrillCook3DOptions): GrillCook3DHandle {
   host.innerHTML = '';
-  const width = Math.min(540, Math.max(280, host.clientWidth || 460));
-  const height = 225;
+  const isCompactMobile = typeof window !== 'undefined' && (window.innerWidth <= 900 || window.innerHeight <= 560);
+  const width = Math.min(540, Math.max(260, host.clientWidth || (isCompactMobile ? 320 : 460)));
+  const height = isCompactMobile ? 148 : 220;
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));

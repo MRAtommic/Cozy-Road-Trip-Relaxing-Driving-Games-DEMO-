@@ -1765,6 +1765,31 @@ export class GameHUD {
     document.getElementById('phone-fridge')?.addEventListener('click', () => {
       gameStore.getState().openModal('fridge');
     });
+    // Guarantee zero softlocks on mobile: tapping the dark scrim outside ANY non-checkpoint modal closes it cleanly!
+    [
+      'home-upgrade-scrim',
+      'home-cook-scrim',
+      'cooler-scrim',
+      'fridge-scrim',
+      'party-scrim',
+      'pit-scrim',
+      'carnival-scrim',
+      'social-scrim',
+      'life-hub-scrim',
+      'shop-scrim',
+      'bag-scrim',
+      'cook-scrim',
+      'fish-scrim',
+      'phone-scrim',
+      'settings-scrim',
+    ].forEach((sid) => {
+      const scrim = document.getElementById(sid);
+      scrim?.addEventListener('click', (e) => {
+        if (e.target === scrim) {
+          gameStore.getState().closeModal();
+        }
+      });
+    });
     document.getElementById('phone-life-btn')!.addEventListener('click', () => {
       gameStore.getState().openModal('life_hub');
     });
