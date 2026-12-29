@@ -208,9 +208,9 @@ export class VehicleController {
     brakeGlow.position.set(0, 0.08, -3.2);
     this.root.add(brakeGlow);
 
-    this.mirrorLeftRT = new THREE.WebGLRenderTarget(192, 120, { depthBuffer: true });
-    this.mirrorRightRT = new THREE.WebGLRenderTarget(192, 120, { depthBuffer: true });
-    this.mirrorCenterRT = new THREE.WebGLRenderTarget(256, 72, { depthBuffer: true });
+    this.mirrorLeftRT = new THREE.WebGLRenderTarget(256, 160, { depthBuffer: true });
+    this.mirrorRightRT = new THREE.WebGLRenderTarget(256, 160, { depthBuffer: true });
+    this.mirrorCenterRT = new THREE.WebGLRenderTarget(384, 112, { depthBuffer: true });
 
     this.setupHeadlightSpots();
     this.hazardLight = new THREE.PointLight(0xffa726, 0, 14, 1.5);
@@ -598,13 +598,13 @@ export class VehicleController {
     const sideY = this.activeSpec.isMoto ? 1.26 : 1.24;
 
     if (renderLeft) {
-      renderOne(this.mirrorLeftRT, [sideX, sideY, 0.42], [sideX + 2.6, sideY - 0.35, -28], 52, 192 / 120);
+      renderOne(this.mirrorLeftRT, [sideX, sideY, 0.42], [sideX + 2.2, sideY - 0.25, -30], 42, 206 / 124);
     }
     if (renderRight) {
-      renderOne(this.mirrorRightRT, [-sideX, sideY, 0.42], [-sideX - 2.6, sideY - 0.35, -28], 52, 192 / 120);
+      renderOne(this.mirrorRightRT, [-sideX, sideY, 0.42], [-sideX - 2.2, sideY - 0.25, -30], 42, 184 / 112);
     }
     if (renderCenter && !this.activeSpec.isMoto) {
-      renderOne(this.mirrorCenterRT, [0, rearY, -1.8], [0, rearY - 0.42, -32], 54, 256 / 72);
+      renderOne(this.mirrorCenterRT, [0, rearY, -1.8], [0, rearY - 0.28, -34], 40, 278 / 72);
     }
 
     rig.group.visible = prevRigVis;

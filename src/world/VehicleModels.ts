@@ -757,8 +757,8 @@ function createAutomotiveMirrorMaterial(convexStrength = 0.0): THREE.ShaderMater
     uniforms: {
       tMirror: { value: null },
       uConvex: { value: convexStrength },
-      uTint: { value: new THREE.Color(0xdbe5ec) },
-      uSheen: { value: 0.08 },
+      uTint: { value: new THREE.Color(0xf8fbff) },
+      uSheen: { value: 0.05 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -783,24 +783,24 @@ function createAutomotiveMirrorMaterial(convexStrength = 0.0): THREE.ShaderMater
         float r2 = dot(c, c);
         uv = (c * (1.0 + uConvex * r2)) * 0.5 + 0.5;
 
-        // Soft rounded-rect edge mask & recessed rubber bezel inner AO shadow
+        // Crisp slim outer bezel edge shading (only outermost 6% -> never darkens the mirror!)
         vec2 edge = abs(vUv * 2.0 - 1.0);
         float borderDist = max(edge.x, edge.y);
-        float innerAO = 1.0 - smoothstep(0.76, 1.0, borderDist) * 0.42;
+        float innerAO = 1.0 - smoothstep(0.92, 1.0, borderDist) * 0.14;
 
-        vec3 col = texture2D(tMirror, clamp(uv, 0.002, 0.998)).rgb;
-
-        // Cool automotive anti-glare silvered mirror tint + subtle luminance polish
+        // Sample linear WebGLRenderTarget and apply true ACES tone mapping + sRGB output encoding!
+        vec3 col = texture2D(tMirror, clamp(uv, 0.002, 0.998)).rgb * 1.12;
         col *= uTint;
 
-        // Faint diagonal clearcoat glass reflection sheen band
+        // Subtle diagonal clearcoat glass sheen
         float diag = smoothstep(0.32, 0.52, vUv.x * 0.65 + vUv.y * 0.55) * (1.0 - smoothstep(0.54, 0.72, vUv.x * 0.65 + vUv.y * 0.55));
-        col += vec3(0.92, 0.96, 1.0) * diag * uSheen;
+        col += vec3(0.95, 0.98, 1.0) * diag * uSheen;
 
-        // Apply recessed rim darkening
         col *= innerAO;
 
         gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });
@@ -1295,19 +1295,20 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   group.add(mirrorStem);
 
   const centerMirror = new THREE.Group();
-  centerMirror.position.set(0.38, 0.215, 0.478);
+  centerMirror.position.set(0.36, 0.212, 0.460);
   centerMirror.lookAt(0, 0.02, 0);
   group.add(centerMirror);
 
-  centerMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.215, 0.058, 0.018, 0.016), dashMat));
-  const cGlass = new THREE.Mesh(createMirrorPlaneGeo(0.200, 0.044), mirrorCenterMat);
+  // Realistic Pickup/SUV Wide Rearview Mirror (29.5cm × 8.8cm housing -> crisp 27.8cm × 7.2cm glass!)
+  centerMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.295, 0.088, 0.018, 0.018), dashMat));
+  const cGlass = new THREE.Mesh(createMirrorPlaneGeo(0.278, 0.072), mirrorCenterMat);
   cGlass.position.z = 0.0155;
   centerMirror.add(cGlass);
 
   // 7a-Thai!) High-Detail Procedural PBR Thai Phuang Malai Garland (พวงมาลัยดอกมะลิ-ดาวเรือง-กุหลาบ + โบว์ดิ้นทอง + อุบะ 3 ขา!)
   // Uses Noise-Displaced ruffled marigold petals, woven jasmine bud clusters, metallic gold collar & silk bow!
   const garlandPivot = new THREE.Group();
-  garlandPivot.position.set(0.38, 0.186, 0.486);
+  garlandPivot.position.set(0.36, 0.166, 0.470);
 
   const silkRedMat = new THREE.MeshStandardMaterial({ color: 0xb81f2d, roughness: 0.42, metalness: 0.12 });
   const goldThreadMat = new THREE.MeshStandardMaterial({
@@ -1422,42 +1423,42 @@ export function buildCockpitRig(isMoto: boolean, gpsTexture: THREE.Texture): Coc
   }
   group.add(garlandPivot);
 
-  // 7b) Driver-Side Wing Mirror (RIGHT side of Thai RHD car — stalk strictly behind glass so ZERO clipping!)
-  const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.024, 0.028), dashMat);
-  rArm.position.set(-0.545, -0.095, 0.578); // strictly behind mirror center (+Z > 0.54)
-  rArm.rotation.z = -0.16;
+  // 7b) Driver-Side Wing Mirror (RIGHT side of Thai RHD pickup/SUV — realistic 20.5cm × 13.2cm mirror!)
+  const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.026, 0.028), dashMat);
+  rArm.position.set(-0.555, -0.088, 0.568); // strictly behind mirror center (+Z > 0.525)
+  rArm.rotation.z = -0.14;
   group.add(rArm);
 
   const rightMirror = new THREE.Group();
-  rightMirror.position.set(-0.605, -0.072, 0.54);
-  rightMirror.lookAt(0, -0.02, 0);
+  rightMirror.position.set(-0.635, -0.056, 0.525);
+  rightMirror.lookAt(0, -0.015, 0);
   group.add(rightMirror);
 
   // Painted outer shell sits strictly BEHIND the dark rubber bezel & glass
-  const rShell = new THREE.Mesh(createRoundedMirrorHousing(0.148, 0.092, 0.022, 0.026), accentMat);
+  const rShell = new THREE.Mesh(createRoundedMirrorHousing(0.205, 0.132, 0.022, 0.028), accentMat);
   rShell.position.z = -0.008;
   rightMirror.add(rShell);
-  rightMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.142, 0.086, 0.024, 0.022), dashMat));
-  const rGlass = new THREE.Mesh(createMirrorPlaneGeo(0.128, 0.072), mirrorRightMat);
+  rightMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.198, 0.126, 0.024, 0.024), dashMat));
+  const rGlass = new THREE.Mesh(createMirrorPlaneGeo(0.184, 0.112), mirrorRightMat);
   rGlass.position.z = 0.0195;
   rightMirror.add(rGlass);
 
-  // 7c) Passenger-Side Wing Mirror (LEFT side of Thai RHD car — stalk strictly behind glass!)
-  const lArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.026, 0.028), dashMat);
-  lArm.position.set(1.12, -0.095, 0.598); // strictly behind mirror center (+Z > 0.56)
-  lArm.rotation.z = 0.16;
+  // 7c) Passenger-Side Wing Mirror (LEFT side of Thai RHD pickup/SUV — realistic 22.8cm × 14.4cm mirror!)
+  const lArm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.028, 0.028), dashMat);
+  lArm.position.set(1.13, -0.088, 0.588); // strictly behind mirror center (+Z > 0.545)
+  lArm.rotation.z = 0.14;
   group.add(lArm);
 
   const leftMirror = new THREE.Group();
-  leftMirror.position.set(1.20, -0.072, 0.56);
-  leftMirror.lookAt(0, -0.02, 0);
+  leftMirror.position.set(1.23, -0.056, 0.545);
+  leftMirror.lookAt(0, -0.015, 0);
   group.add(leftMirror);
 
-  const lShell = new THREE.Mesh(createRoundedMirrorHousing(0.165, 0.102, 0.022, 0.026), accentMat);
+  const lShell = new THREE.Mesh(createRoundedMirrorHousing(0.228, 0.144, 0.022, 0.028), accentMat);
   lShell.position.z = -0.008;
   leftMirror.add(lShell);
-  leftMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.158, 0.096, 0.024, 0.022), dashMat));
-  const lGlass = new THREE.Mesh(createMirrorPlaneGeo(0.144, 0.082), mirrorLeftMat);
+  leftMirror.add(new THREE.Mesh(createRoundedMirrorHousing(0.220, 0.138, 0.024, 0.024), dashMat));
+  const lGlass = new THREE.Mesh(createMirrorPlaneGeo(0.206, 0.124), mirrorLeftMat);
   lGlass.position.z = 0.0195;
   leftMirror.add(lGlass);
 
