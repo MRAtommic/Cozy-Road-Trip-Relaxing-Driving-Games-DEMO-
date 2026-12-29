@@ -1588,7 +1588,8 @@ function animate(): void {
           vehicle,
           openWorld.hotspots,
           npcManager.pedestrians,
-          camp
+          camp,
+          cityZone.shopItems
         );
       } else {
         player.setVisible(false);

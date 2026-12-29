@@ -1,4 +1,5 @@
 import { createStore } from 'zustand/vanilla';
+import { CoolerItemDef, CoolerPlacedItem, getCoolerDef } from '../ui/CoolerOrganizer';
 
 export type GameMode = 'title' | 'playing' | 'paused';
 export type ControlMode = 'foot' | 'driving';
@@ -22,7 +23,8 @@ export type ActiveModal =
   | 'photostudio'
   | 'home_upgrade'
   | 'home_cook'
-  | 'life_hub';
+  | 'life_hub'
+  | 'cooler';
 
 export type PetType = 'none' | 'dog' | 'cat';
 export type FestivalMode = 'normal' | 'songkran' | 'loykrathong' | 'nightmarket';
@@ -917,7 +919,36 @@ export interface DialogueNotice {
 
 const SAVE_KEY = 'roadtrip_save_v2';
 const PHOTOS_KEY = 'roadtrip_photos_v1';
+const COOLER_KEY = 'roadtrip_cooler_v1';
 const SETTINGS_KEY = 'roadtrip_settings_v1';
+
+const DEFAULT_COOLER_ITEMS: CoolerPlacedItem[] = [
+  { uid: 1, kind: 'ice', x: 16, y: 18, rot: 0 },
+  { uid: 2, kind: 'pork', x: 118, y: 24, rot: 0 },
+  { uid: 3, kind: 'water', x: 240, y: 16, rot: 0 },
+  { uid: 4, kind: 'tea', x: 312, y: 22, rot: 0 },
+  { uid: 5, kind: 'beer', x: 386, y: 20, rot: 0 },
+];
+
+function loadSavedCooler(): CoolerPlacedItem[] {
+  try {
+    const raw = localStorage.getItem(COOLER_KEY);
+    if (!raw) return DEFAULT_COOLER_ITEMS.map((x) => ({ ...x }));
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_COOLER_ITEMS.map((x) => ({ ...x }));
+    return parsed.slice(0, 28);
+  } catch {
+    return DEFAULT_COOLER_ITEMS.map((x) => ({ ...x }));
+  }
+}
+
+function persistCooler(items: CoolerPlacedItem[]): void {
+  try {
+    localStorage.setItem(COOLER_KEY, JSON.stringify(items.slice(0, 28)));
+  } catch {
+    // ignore
+  }
+}
 
 function loadSavedPhotos(): PolaroidPhoto[] {
   try {
@@ -1057,6 +1088,7 @@ export interface GameState {
 
   money: number;
   inventory: InventoryEntry[];
+  coolerItems: CoolerPlacedItem[];
   photos: PolaroidPhoto[];
 
   hunger: number;
@@ -1193,6 +1225,11 @@ export interface GameState {
   buyGardenUpgrade: (id: GardenUpgradeId) => boolean;
   harvestGardenVeggies: () => void;
   buyOrEquipOutfit: (who: 'player' | 'min', id: OutfitId) => boolean;
+  addCoolerItem: (kind: CoolerItemDef['kind'], chargeMoney?: boolean) => boolean;
+  moveCoolerItem: (uid: number, x: number, y: number) => void;
+  rotateCoolerItem: (uid: number) => void;
+  consumeCoolerItem: (uid: number) => void;
+  removeCoolerItem: (uid: number) => void;
   setFestivalMode: (f: FestivalMode) => void;
   toggleCarWindow: () => void;
   startTowMission: () => void;
@@ -1297,6 +1334,8 @@ const INITIAL_ITEMS: PackableItemDef[] = [
 let toastCounter = 1;
 const savedPhotos = loadSavedPhotos();
 let photoCounter = savedPhotos.reduce((mx, p) => Math.max(mx, p.id || 0), 1);
+const savedCooler = loadSavedCooler();
+let coolerUidCounter = savedCooler.reduce((mx, c) => Math.max(mx, c.uid || 0), 10);
 const saved = loadSavedProgress();
 
 function persistProgress(s: GameState): void {
@@ -1371,6 +1410,7 @@ export const gameStore = createStore<GameState>((set, get) => ({
     { itemId: 'mineral_water', qty: 2 },
     { itemId: 'bbq_set', qty: 1 },
   ],
+  coolerItems: savedCooler,
   photos: savedPhotos,
 
   hunger: 88,
@@ -1929,6 +1969,76 @@ export const gameStore = createStore<GameState>((set, get) => ({
     persistProgress(get());
     s.showToast(`เปลี่ยนชุด${who === 'player' ? 'ตัวเรา' : 'น้องมิน'}เป็น "${def.name}"`);
     return true;
+  },
+  addCoolerItem: (kind, chargeMoney = true) => {
+    const s = get();
+    const def = getCoolerDef(kind);
+    if (s.coolerItems.length >= 24) {
+      s.showToast('กระติกน้ำแข็งเต็มแล้ว!', 'ลองลากจัดพื้นที่หรือนำของออกกินก่อนนะ');
+      return false;
+    }
+    if (chargeMoney && s.money < def.price) {
+      s.showToast('เงินไม่พอซื้อของใส่กระติก', `ต้องการ ฿${def.price}`);
+      return false;
+    }
+    const offset = (s.coolerItems.length * 37) % 340;
+    const yOff = 18 + ((s.coolerItems.length * 43) % 165);
+    const nextItem: CoolerPlacedItem = {
+      uid: ++coolerUidCounter,
+      kind,
+      x: 16 + offset,
+      y: yOff,
+      rot: 0,
+    };
+    const next = [...s.coolerItems, nextItem];
+    set({
+      coolerItems: next,
+      money: chargeMoney ? s.money - def.price : s.money,
+    });
+    persistCooler(next);
+    if (chargeMoney) {
+      persistProgress(get());
+      s.showToast(`ซื้อ "${def.label}" ยัดใส่กระติกแล้ว!`, `ชำระ ฿${def.price} · ลากจัดวางอิสระในกระติกได้เลย`);
+    }
+    return true;
+  },
+  moveCoolerItem: (uid, x, y) => {
+    const next = get().coolerItems.map((it) => (it.uid === uid ? { ...it, x, y } : it));
+    set({ coolerItems: next });
+    persistCooler(next);
+  },
+  rotateCoolerItem: (uid) => {
+    const next = get().coolerItems.map((it) =>
+      it.uid === uid ? { ...it, rot: (it.rot === 0 ? 90 : 0) as 0 | 90 } : it
+    );
+    set({ coolerItems: next });
+    persistCooler(next);
+  },
+  consumeCoolerItem: (uid) => {
+    const s = get();
+    const target = s.coolerItems.find((it) => it.uid === uid);
+    if (!target) return;
+    const def = getCoolerDef(target.kind);
+    if (!def.hunger && !def.thirst && !def.energy && !def.mood) {
+      s.showToast('ถุงน้ำแข็งช่วยรักษาความเย็นให้ของในกระติก!');
+      return;
+    }
+    const next = s.coolerItems.filter((it) => it.uid !== uid);
+    set({
+      coolerItems: next,
+      hunger: Math.min(100, s.hunger + (def.hunger ?? 0)),
+      thirst: Math.min(100, s.thirst + (def.thirst ?? 0)),
+      energy: Math.min(100, s.energy + (def.energy ?? 0)),
+      mood: Math.min(100, s.mood + (def.mood ?? 0)),
+    });
+    persistCooler(next);
+    s.showToast(`หยิบ "${def.label}" จากกระติกมากิน/ดื่มแล้ว!`, 'เย็นชื่นใจสุดๆ!');
+  },
+  removeCoolerItem: (uid) => {
+    const next = get().coolerItems.filter((it) => it.uid !== uid);
+    set({ coolerItems: next });
+    persistCooler(next);
+    get().showToast('เอาของออกจากกระติกแล้ว');
   },
   setFestivalMode: (festivalMode) => {
     set({ festivalMode });

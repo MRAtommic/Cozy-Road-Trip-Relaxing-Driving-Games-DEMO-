@@ -86,6 +86,7 @@ export class TouchControls {
           <button class="t-pill t-menu-btn" id="t-menu" aria-label="เมนู">เมนู ▾</button>
         </div>
         <div class="touch-menu-drawer hidden" id="t-drawer">
+          <button class="t-pill" id="t-cooler">กระติกน้ำแข็ง</button>
           <button class="t-pill" id="t-life-hub">ชีวิต &amp; ธุรกิจ</button>
           <button class="t-pill" id="t-home-upgrade">แต่งบ้าน 2 ชั้น</button>
           <button class="t-pill" id="t-window">กระจกรถ</button>
@@ -284,6 +285,7 @@ export class TouchControls {
       this.btnMenu.textContent = this.menuOpen ? 'ปิด ▴' : 'เมนู ▾';
     });
 
+    tap('#t-cooler', () => gameStore.getState().openModal('cooler'), true);
     tap('#t-life-hub', () => gameStore.getState().openModal('life_hub'), true);
     tap('#t-window', () => gameStore.getState().toggleCarWindow(), true);
     tap('#t-home-upgrade', () => gameStore.getState().openModal('home_upgrade'), true);

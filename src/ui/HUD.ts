@@ -46,6 +46,7 @@ import {
 } from '../state/gameStore';
 import { MAP_DESTINATIONS, PhoneGPSController } from './PhoneMap';
 import { CarWashMiniGame, WashTool } from './CarWashMiniGame';
+import { COOLER_CATALOG, CoolerItemDef, getCoolerDef, mountCoolerOrganizer } from './CoolerOrganizer';
 import { OPENING_STORY_SCENES, StoryPortrait3D, StorySpeakerId } from './StoryPortrait3D';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -211,6 +212,12 @@ export class GameHUD {
   private lifeHubBodyEl!: HTMLElement;
   private lifeTab: 'pet' | 'biz' | 'date' | 'ach' = 'pet';
   private lastLifeSig = '';
+  private coolerScrim!: HTMLElement;
+  private coolerHostEl!: HTMLElement;
+  private coolerToolbarEl!: HTMLElement;
+  private coolerSelectedUid: number | null = null;
+  private coolerCleanup: (() => void) | null = null;
+  private lastCoolerSig = '';
 
   private dashCluster!: HTMLElement;
   private speedNeedle!: SVGElement;
@@ -939,6 +946,7 @@ export class GameHUD {
           <div class="cel-sub" id="cel-sub">ส่งสินค้าสมบูรณ์ 100%</div>
         </div>
         <div class="hud-top-right">
+          <button class="hud-util-btn" id="btn-hud-cooler">กระติกน้ำแข็ง</button>
           <button class="hud-util-btn" id="btn-hud-life">ชีวิต &amp; ธุรกิจ</button>
           <button class="hud-util-btn" id="btn-hud-home">บ้าน 2 ชั้น</button>
           <button class="hud-util-btn" id="btn-hud-photo">สตูดิโอภาพ</button>
@@ -1103,6 +1111,21 @@ export class GameHUD {
               <button class="pv-btn danger" id="btn-pv-delete">ลบรูป</button>
               <button class="pv-btn" id="btn-pv-close">ปิด [Esc]</button>
             </div>
+          </div>
+        </div>
+
+        <!-- Interactive Free-Drag Insulated Icebox Cooler Modal -->
+        <div class="modal-scrim hidden" id="cooler-scrim">
+          <div class="bag-layout" style="max-width:620px;">
+            <div class="modal-top">
+              <div class="modal-title">กระติกน้ำแข็ง ทล.104 · ลากจัดเรียงของอิสระ</div>
+              <button class="modal-close-btn" id="cooler-close">[Esc] ปิดฝา</button>
+            </div>
+            <div id="cooler-meta" style="font-size:12px; color:#4f5459; margin-bottom:8px;">
+              คลิกค้างเพื่อลากหมู เนื้อ น้ำดื่ม เบียร์ เหล้า ชาไทย &amp; น้ำแข็ง จัดพื้นที่ด้านในได้ตามใจ!
+            </div>
+            <div class="cooler-stage-wrap" id="cooler-host"></div>
+            <div id="cooler-toolbar" style="margin-top:10px;"></div>
           </div>
         </div>
 
@@ -1524,6 +1547,15 @@ export class GameHUD {
     });
     document.getElementById('btn-hud-life')!.addEventListener('click', () => {
       gameStore.getState().openModal('life_hub');
+    });
+    this.coolerScrim = document.getElementById('cooler-scrim')!;
+    this.coolerHostEl = document.getElementById('cooler-host')!;
+    this.coolerToolbarEl = document.getElementById('cooler-toolbar')!;
+    document.getElementById('cooler-close')!.addEventListener('click', () => {
+      gameStore.getState().closeModal();
+    });
+    document.getElementById('btn-hud-cooler')!.addEventListener('click', () => {
+      gameStore.getState().openModal('cooler');
     });
     document.getElementById('phone-life-btn')!.addEventListener('click', () => {
       gameStore.getState().openModal('life_hub');
@@ -3216,6 +3248,7 @@ export class GameHUD {
     this.homeUpgradeScrim.classList.toggle('hidden', s.activeModal !== 'home_upgrade');
     this.homeCookScrim.classList.toggle('hidden', s.activeModal !== 'home_cook');
     this.lifeHubScrim.classList.toggle('hidden', s.activeModal !== 'life_hub');
+    this.coolerScrim.classList.toggle('hidden', s.activeModal !== 'cooler');
 
     // Show sleek bottom driving control strip whenever driving (always shows [Q]/[E] gear buttons on PC!)
     this.radioPillEl.classList.toggle('hidden', !driving || modalOpen);
@@ -3380,6 +3413,14 @@ export class GameHUD {
     if (s.activeModal === 'life_hub' && (this.lastModalState !== 'life_hub' || lifeSig !== this.lastLifeSig)) {
       this.renderLifeHubModal(s);
     }
+    const coolerSig = s.money + '|' + this.coolerSelectedUid + '|' + JSON.stringify(s.coolerItems);
+    if (s.activeModal === 'cooler' && (this.lastModalState !== 'cooler' || coolerSig !== this.lastCoolerSig)) {
+      this.renderCoolerModal(s);
+    } else if (s.activeModal !== 'cooler' && this.lastModalState === 'cooler') {
+      this.coolerCleanup?.();
+      this.coolerCleanup = null;
+    }
+    this.lastCoolerSig = coolerSig;
     this.lastLifeSig = lifeSig;
     this.lastHomeSig = homeSig;
     this.lastModalState = s.activeModal;
@@ -3461,6 +3502,70 @@ export class GameHUD {
     } else {
       this.titleEl.classList.remove('hidden');
     }
+  }
+
+  private renderCoolerModal(s: GameState): void {
+    this.coolerCleanup?.();
+    const hasIce = s.coolerItems.some((c) => c.kind === 'ice');
+    const metaEl = document.getElementById('cooler-meta');
+    if (metaEl) {
+      metaEl.innerHTML = `ของในกระติก <b>${s.coolerItems.length}/24 ชิ้น</b> · ความเย็น: <b style="color:${hasIce ? '#0284c7' : '#b45309'};">${hasIce ? 'เย็นเจี๊ยบ (มีน้ำแข็ง)' : 'เริ่มอุ่น (เพิ่มถุงน้ำแข็งได้)'}</b> · เงินคงเหลือ <b>฿${s.money.toLocaleString()}</b>`;
+    }
+    this.coolerCleanup = mountCoolerOrganizer(this.coolerHostEl, s.coolerItems, this.coolerSelectedUid, {
+      onSelect: (uid) => {
+        this.coolerSelectedUid = uid;
+        this.renderCoolerModal(gameStore.getState());
+      },
+      onMove: (uid, x, y) => {
+        gameStore.getState().moveCoolerItem(uid, x, y);
+      },
+    });
+
+    const sel = s.coolerItems.find((i) => i.uid === this.coolerSelectedUid) ?? null;
+    const selDef = sel ? getCoolerDef(sel.kind) : null;
+    const selBar = sel && selDef
+      ? `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 10px; background:#eff6ff; border:1px solid #93c5fd; margin-bottom:10px;">
+           <span style="font-size:13px; font-weight:700; color:#1e3a8a;">เลือกอยู่: ${selDef.label}</span>
+           <div style="display:flex; gap:6px; flex-wrap:wrap;">
+             <button class="home-up-btn secondary" id="btn-cl-rot">หมุน 90°</button>
+             <button class="home-up-btn" id="btn-cl-use">${selDef.kind === 'ice' ? 'รักษาความเย็น' : 'หยิบกิน/ดื่ม'}</button>
+             <button class="home-up-btn secondary" id="btn-cl-del">เอาออก</button>
+           </div>
+         </div>`
+      : '';
+
+    this.coolerToolbarEl.innerHTML = `
+      ${selBar}
+      <div style="font-size:11.5px; font-weight:700; color:#4f5459; margin-bottom:6px;">ซื้อของเพิ่มยัดใส่กระติกทันที:</div>
+      <div style="display:flex; flex-wrap:wrap; gap:6px;">
+        ${COOLER_CATALOG.map(
+          (c) => `<button class="home-up-btn secondary" style="padding:5px 8px; font-size:11.5px;" data-cl-add="${c.kind}">+ ${c.label} (฿${c.price})</button>`
+        ).join('')}
+      </div>
+    `;
+
+    document.getElementById('btn-cl-rot')?.addEventListener('click', () => {
+      if (this.coolerSelectedUid !== null) gameStore.getState().rotateCoolerItem(this.coolerSelectedUid);
+    });
+    document.getElementById('btn-cl-use')?.addEventListener('click', () => {
+      if (this.coolerSelectedUid !== null) {
+        const id = this.coolerSelectedUid;
+        this.coolerSelectedUid = null;
+        gameStore.getState().consumeCoolerItem(id);
+      }
+    });
+    document.getElementById('btn-cl-del')?.addEventListener('click', () => {
+      if (this.coolerSelectedUid !== null) {
+        const id = this.coolerSelectedUid;
+        this.coolerSelectedUid = null;
+        gameStore.getState().removeCoolerItem(id);
+      }
+    });
+    this.coolerToolbarEl.querySelectorAll<HTMLButtonElement>('[data-cl-add]').forEach((b) => {
+      b.addEventListener('click', () => {
+        gameStore.getState().addCoolerItem(b.dataset.clAdd as CoolerItemDef['kind'], true);
+      });
+    });
   }
 
   private renderLifeHubModal(s: GameState): void {

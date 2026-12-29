@@ -4,11 +4,90 @@ import { spawnModel } from './ModelLibrary';
 import { buildInstancedTrees } from './Trees';
 import { buildTraditionalThaiHouse, createThaiSpiritHouse } from './ThaiLandmarks';
 import { createOverheadGantrySign } from './SignFactory';
+import { CoolerItemDef } from '../ui/CoolerOrganizer';
+
+export interface WalkInShopItem {
+  id: string;
+  coolerKind: CoolerItemDef['kind'];
+  name: string;
+  price: number;
+  position: THREE.Vector3;
+  shelfMesh: THREE.Group;
+  cooldown: number;
+}
+
+export function createShopItemMesh(kind: CoolerItemDef['kind']): THREE.Group {
+  const g = new THREE.Group();
+  if (kind === 'pork' || kind === 'beef' || kind === 'shrimp') {
+    const tray = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.08, 0.28),
+      new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.35 })
+    );
+    tray.position.y = 0.04;
+    const meatHex = kind === 'pork' ? 0xd97a72 : kind === 'beef' ? 0x8f2420 : 0xea7c42;
+    const meat = new THREE.Mesh(
+      new THREE.BoxGeometry(0.34, 0.08, 0.2),
+      new THREE.MeshStandardMaterial({ color: meatHex, roughness: 0.45 })
+    );
+    meat.position.y = 0.09;
+    const wrap = new THREE.Mesh(
+      new THREE.BoxGeometry(0.43, 0.02, 0.29),
+      new THREE.MeshStandardMaterial({ color: 0xe6f4ff, transparent: true, opacity: 0.42, roughness: 0.12 })
+    );
+    wrap.position.y = 0.14;
+    g.add(tray, meat, wrap);
+  } else if (kind === 'water') {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.85, roughness: 0.18 });
+    const capMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.3 });
+    for (const [bx, bz] of [[-0.08, -0.05], [0.08, -0.05], [-0.08, 0.05], [0.08, 0.05]]) {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.28, 10), mat);
+      b.position.set(bx, 0.14, bz);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.04, 8), capMat);
+      cap.position.set(bx, 0.3, bz);
+      g.add(b, cap);
+    }
+  } else if (kind === 'liquor' || kind === 'beer') {
+    const glassCol = kind === 'liquor' ? 0x7c3f1d : 0x166534;
+    const labelCol = kind === 'liquor' ? 0xfde68a : 0xfacc15;
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.06, 0.24, 12),
+      new THREE.MeshStandardMaterial({ color: glassCol, roughness: 0.14, metalness: 0.25 })
+    );
+    body.position.y = 0.12;
+    const neck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.02, 0.048, 0.12, 10),
+      new THREE.MeshStandardMaterial({ color: glassCol, roughness: 0.14, metalness: 0.25 })
+    );
+    neck.position.y = 0.29;
+    const lbl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.058, 0.058, 0.085, 12),
+      new THREE.MeshStandardMaterial({ color: labelCol, roughness: 0.5 })
+    );
+    lbl.position.y = 0.13;
+    g.add(body, neck, lbl);
+  } else if (kind === 'ice') {
+    const bag = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.38, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.86, roughness: 0.2 })
+    );
+    bag.position.y = 0.19;
+    g.add(bag);
+  } else {
+    const cup = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.065, 0.045, 0.2, 12),
+      new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3 })
+    );
+    cup.position.y = 0.1;
+    g.add(cup);
+  }
+  return g;
+}
 
 export interface CityZoneResult {
   group: THREE.Group;
   grassOverlay: THREE.Mesh;
   colliders: THREE.Box3[];
+  shopItems: WalkInShopItem[];
   streetLights: THREE.PointLight[];
   lampBulbs: THREE.MeshBasicMaterial[];
 }
@@ -258,7 +337,8 @@ function buildMiniMart(
   z: number,
   facing: number,
   mats: PBRMaterialSet,
-  colliders: THREE.Box3[]
+  colliders: THREE.Box3[],
+  walkInOut?: WalkInShopItem[]
 ): THREE.Group {
   const g = new THREE.Group();
   const w = 11.5;
@@ -266,11 +346,132 @@ function buildMiniMart(
   const d = 14.5;
   const frontX = facing * (w / 2);
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats.plasterWall);
-  body.position.y = h / 2;
-  body.castShadow = true;
-  body.receiveShadow = true;
-  g.add(body);
+  if (walkInOut && facing > 0) {
+    // REAL WALK-IN THAI MINI-MART (Hollow Interior + Open 3.6m Sliding Door + Shelves + Chiller + Pickable 3D Goods!)
+    const tileMat = new THREE.MeshStandardMaterial({ color: 0xebe6db, roughness: 0.35, metalness: 0.05 });
+    const shelfMat = new THREE.MeshStandardMaterial({ color: 0x2c343d, roughness: 0.55 });
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0xfff8e6 });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xd8ecf5,
+      transparent: true,
+      opacity: 0.28,
+      roughness: 0.08,
+    });
+
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, d), tileMat);
+    floor.position.y = 0.08;
+    floor.receiveShadow = true;
+    g.add(floor);
+
+    const addWall = (ww: number, wh: number, wd: number, wx: number, wy: number, wz: number, mat: THREE.Material) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(ww, wh, wd), mat);
+      m.position.set(wx, wy, wz);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      g.add(m);
+      colliders.push(
+        new THREE.Box3(
+          new THREE.Vector3(x + wx - ww / 2, wy - wh / 2, z + wz - wd / 2),
+          new THREE.Vector3(x + wx + ww / 2, wy + wh / 2, z + wz + wd / 2)
+        )
+      );
+    };
+
+    // Back wall (West), North & South walls
+    addWall(0.32, h, d, -w / 2, h / 2, 0, mats.plasterWall);
+    addWall(w, h, 0.32, 0, h / 2, -d / 2, mats.plasterWall);
+    addWall(w, h, 0.32, 0, h / 2, d / 2, mats.plasterWall);
+    // Front East glass walls leaving WIDE 3.8m OPEN DOORWAY at local z in [-1.9, +1.9]!
+    addWall(0.24, h, 5.3, w / 2, h / 2, -4.6, glassMat);
+    addWall(0.24, h, 5.3, w / 2, h / 2, 4.6, glassMat);
+    const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.35, 3.9), mats.plasterWall);
+    doorHeader.position.set(w / 2, h - 0.675, 0);
+    g.add(doorHeader);
+
+    // Bright interior ceiling LED strip panels
+    for (const lz of [-4.0, 0, 4.0]) {
+      const led = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.06, 0.42), ledMat);
+      led.position.set(0, h - 0.12, lz);
+      g.add(led);
+    }
+
+    // Back Glowing Beverage Chiller Fridge Wall (West X = -4.8)
+    const fridge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 2.55, 8.2),
+      new THREE.MeshStandardMaterial({ color: 0xd9f0ff, emissive: 0x60a5fa, emissiveIntensity: 0.25, roughness: 0.2 })
+    );
+    fridge.position.set(-4.95, 1.35, 0);
+    g.add(fridge);
+
+    // Two Convenience-Store Gondola Shelves + Cashier Counter
+    const shelfA = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.08, 0.9), shelfMat);
+    shelfA.position.set(0.1, 0.62, -3.5);
+    const shelfB = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.08, 0.9), shelfMat);
+    shelfB.position.set(0.1, 0.62, 3.5);
+    const counter = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 0.95, 3.2),
+      new THREE.MeshStandardMaterial({ color: 0x1e563b, roughness: 0.45 })
+    );
+    counter.position.set(3.4, 0.56, -4.6);
+    g.add(shelfA, shelfB, counter);
+
+    // REAL PICKABLE 3D PHYSICAL PRODUCTS on the shelves & chiller!
+    const productDefs: Array<{
+      id: string;
+      kind: CoolerItemDef['kind'];
+      name: string;
+      price: number;
+      lx: number;
+      ly: number;
+      lz: number;
+    }> = [
+      { id: 'shop_pork', kind: 'pork', name: 'หมูสามชั้นสด', price: 95, lx: -0.6, ly: 1.18, lz: -3.5 },
+      { id: 'shop_beef', kind: 'beef', name: 'เนื้อโคขุนสเต๊ก', price: 180, lx: 0.85, ly: 1.18, lz: -3.5 },
+      { id: 'shop_water', kind: 'water', name: 'แพ็คน้ำดื่มเย็น', price: 25, lx: -0.6, ly: 1.18, lz: 3.5 },
+      { id: 'shop_ice', kind: 'ice', name: 'ถุงน้ำแข็งหลอด', price: 25, lx: 0.85, ly: 1.18, lz: 3.5 },
+      { id: 'shop_beer', kind: 'beer', name: 'เบียร์แช่เย็น', price: 65, lx: -3.75, ly: 1.12, lz: -1.4 },
+      { id: 'shop_liquor', kind: 'liquor', name: 'เหล้าชิลล์เย็น', price: 160, lx: -3.75, ly: 1.12, lz: 1.4 },
+    ];
+    for (const pd of productDefs) {
+      const m = createShopItemMesh(pd.kind);
+      m.position.set(pd.lx, pd.ly, pd.lz);
+      g.add(m);
+      walkInOut.push({
+        id: pd.id,
+        coolerKind: pd.kind,
+        name: pd.name,
+        price: pd.price,
+        position: new THREE.Vector3(x + pd.lx, 0.2, z + pd.lz),
+        shelfMesh: m,
+        cooldown: 0,
+      });
+    }
+  } else {
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats.plasterWall);
+    body.position.y = h / 2;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    g.add(body);
+
+    const interiorGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 2.75, 10.6),
+      new THREE.MeshStandardMaterial({
+        color: 0xffe9c4,
+        emissive: 0xffd292,
+        emissiveIntensity: 0.65,
+        roughness: 0.3,
+      })
+    );
+    interiorGlow.position.set(frontX + facing * 0.02, 1.55, 0);
+    g.add(interiorGlow);
+
+    colliders.push(
+      new THREE.Box3(
+        new THREE.Vector3(x - w / 2 - 0.6, 0, z - d / 2),
+        new THREE.Vector3(x + w / 2 + 0.6, h, z + d / 2)
+      )
+    );
+  }
 
   // Deep green + cream roadside convenience canopy fascia
   const canopy = new THREE.Mesh(
@@ -281,28 +482,8 @@ function buildMiniMart(
   canopy.castShadow = true;
   g.add(canopy);
 
-  // Warm illuminated interior glow panel behind large shop glass
-  const interiorGlow = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 2.75, 10.6),
-    new THREE.MeshStandardMaterial({
-      color: 0xffe9c4,
-      emissive: 0xffd292,
-      emissiveIntensity: 0.65,
-      roughness: 0.3,
-    })
-  );
-  interiorGlow.position.set(frontX + facing * 0.02, 1.55, 0);
-  g.add(interiorGlow);
-
-  // Storefront aluminum vertical mullions
-  for (let mz = -5.2; mz <= 5.2; mz += 2.6) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.9, 0.1), mats.darkSteel);
-    post.position.set(frontX + facing * 0.08, 1.55, mz);
-    g.add(post);
-  }
-
   // Handcrafted Thai Mini-Mart Signboard
-  const signTex = makeSignTexture('#1e563b', '#f2ece0', 'มินิมาร์ท ชานเมือง', 'เสบียง · น้ำแข็ง · กาแฟสด');
+  const signTex = makeSignTexture('#1e563b', '#f2ece0', 'มินิมาร์ท ชานเมือง', 'เดินเข้าหยิบของใส่ท้ายกระบะ!');
   const sign = new THREE.Mesh(
     new THREE.PlaneGeometry(6.8, 2.1),
     new THREE.MeshBasicMaterial({ map: signTex })
@@ -317,12 +498,6 @@ function buildMiniMart(
   g.add(roof);
 
   g.position.set(x, 0, z);
-  colliders.push(
-    new THREE.Box3(
-      new THREE.Vector3(x - w / 2 - 0.6, 0, z - d / 2),
-      new THREE.Vector3(x + w / 2 + 0.6, h, z + d / 2)
-    )
-  );
   return g;
 }
 
@@ -534,6 +709,7 @@ function buildGarageWorkshop(
 export function buildCityZone(mats: PBRMaterialSet): CityZoneResult {
   const group = new THREE.Group();
   const colliders: THREE.Box3[] = [];
+  const shopItems: WalkInShopItem[] = [];
   const streetLights: THREE.PointLight[] = [];
   const lampBulbs: THREE.MeshBasicMaterial[] = [];
 
@@ -639,7 +815,7 @@ export function buildCityZone(mats: PBRMaterialSet): CityZoneResult {
   // 3. VARIED THAI SUBURBAN & TRADITIONAL ARCHITECTURE (บ้านทรงไทย + ตึกแถว + มินิมาร์ท + โรงคั่วกาแฟ + อู่)
   group.add(buildTraditionalThaiHouse(-18.0, -24, 1, mats, colliders));
   group.add(buildBrickCafe(-17.0, 4, 1, mats, colliders));
-  group.add(buildMiniMart(-17.5, 36, 1, mats, colliders));
+  group.add(buildMiniMart(-17.5, 36, 1, mats, colliders, shopItems));
   const martSpirit = createThaiSpiritHouse();
   martSpirit.position.set(-10.8, 0.14, 27.5);
   martSpirit.rotation.y = Math.PI / 2;
@@ -770,5 +946,5 @@ export function buildCityZone(mats: PBRMaterialSet): CityZoneResult {
   group.add(buildInstancedTrees([], shadeSpots));
 
   // OpenWorld.ts handles the real drivable Mountain Pass & Coastal Ocean beyond Z = 220!
-  return { group, grassOverlay, colliders, streetLights, lampBulbs };
+  return { group, grassOverlay, colliders, shopItems, streetLights, lampBulbs };
 }

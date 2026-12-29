@@ -4383,3 +4383,85 @@ body,
 .pv-btn:hover {
   filter: brightness(0.95);
 }
+
+
+/* === INTERACTIVE FREE-DRAG INSULATED ICEBOX COOLER === */
+.cooler-stage-wrap {
+  width: 100%;
+  overflow-x: auto;
+  display: flex;
+  justify-content: center;
+  background: #d8dee6;
+  padding: 10px;
+  border: 2px solid #3b5066;
+  border-radius: 3px;
+}
+
+.cooler-tray {
+  position: relative;
+  flex-shrink: 0;
+  max-width: 100%;
+  background: #eef6fc;
+  border: 6px solid #c85a32;
+  border-radius: 6px;
+  box-shadow: inset 0 0 28px rgba(56, 132, 184, 0.28);
+  overflow: hidden;
+  touch-action: none;
+}
+
+.cooler-ice-bed {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle at 20% 25%, rgba(255, 255, 255, 0.9) 0%, rgba(186, 230, 253, 0.35) 35%, transparent 65%),
+    radial-gradient(circle at 75% 70%, rgba(255, 255, 255, 0.85) 0%, rgba(186, 230, 253, 0.35) 30%, transparent 60%),
+    repeating-linear-gradient(45deg, rgba(148, 197, 232, 0.14) 0px, rgba(148, 197, 232, 0.14) 12px, transparent 12px, transparent 24px);
+  pointer-events: none;
+}
+
+.cooler-item {
+  position: absolute;
+  border: 2px solid #ffffff;
+  border-radius: 4px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.26);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  transition: box-shadow 0.12s ease;
+}
+
+.cooler-item.selected {
+  box-shadow: 0 0 0 3px #facc15, 0 8px 18px rgba(0, 0, 0, 0.35);
+  z-index: 4;
+}
+
+.cooler-item.dragging {
+  cursor: grabbing;
+  opacity: 0.92;
+  z-index: 10;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.42);
+}
+
+.cooler-item-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.cooler-item-lbl {
+  font-family: var(--font-sans);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+  text-align: center;
+  line-height: 1.05;
+  padding: 0 2px;
+  pointer-events: none;
+}

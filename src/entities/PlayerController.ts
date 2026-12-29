@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { InputManager } from '../core/InputManager';
 import { gameStore, VEHICLE_CATALOG } from '../state/gameStore';
 import { getStarterHomeFloorY, WorldItem } from '../world/StarterHome';
+import { createShopItemMesh, WalkInShopItem } from '../world/CityZone';
 import { VehicleController } from './VehicleController';
 import { getTerrainHeight, getZoneAt } from '../world/RoadSpline';
 import { WorldHotspot } from '../world/OpenWorld';
@@ -24,6 +25,7 @@ export class PlayerController {
   private readonly rig: CharacterInstance;
   private nearbyAction: (() => void) | null = null;
   private nearbyEnterVehicle = false;
+  private heldShopItem: { item: WalkInShopItem; mesh: THREE.Group } | null = null;
 
   constructor(scene: THREE.Scene, spawnPoint: THREE.Vector3) {
     this.position.copy(spawnPoint);
@@ -88,7 +90,8 @@ export class PlayerController {
     vehicle: VehicleController,
     hotspots: WorldHotspot[],
     npcs: NPCPedestrian[],
-    camp: CampSystem
+    camp: CampSystem,
+    shopItems: WalkInShopItem[] = []
   ): void {
     const state = gameStore.getState();
     if (state.gameMode !== 'playing' || state.controlMode !== 'foot') {
@@ -235,7 +238,7 @@ export class PlayerController {
     const zone = getZoneAt(this.position.x, this.position.z);
     state.updateTelemetry({ headingDeg, zoneName: zone.name, zoneSub: zone.sub });
 
-    this.scanInteractions(items, vehicle, hotspots, npcs, camp, input);
+    this.scanInteractions(items, vehicle, hotspots, npcs, camp, input, shopItems);
   }
 
   private pointInCollider(pt: THREE.Vector3, colliders: THREE.Box3[]): boolean {
@@ -265,7 +268,8 @@ export class PlayerController {
     hotspots: WorldHotspot[],
     npcs: NPCPedestrian[],
     camp: CampSystem,
-    input: InputManager
+    input: InputManager,
+    shopItems: WalkInShopItem[] = []
   ): void {
     const state = gameStore.getState();
     this.nearbyAction = null;
@@ -287,6 +291,30 @@ export class PlayerController {
     state.setCanBoardVehicle(nearCar);
 
     if (state.heldItemId) {
+      if (this.heldShopItem) {
+        const hs = this.heldShopItem;
+        if (distBed < 3.6 || this.position.distanceTo(vehicle.root.position) < 4.2) {
+          this.nearbyAction = () => {
+            this.rig.carryAnchor.remove(hs.mesh);
+            vehicle.attachCargoItem(`${hs.item.id}_${Date.now()}`, hs.mesh);
+            state.addCoolerItem(hs.item.coolerKind, false);
+            state.setHeldItem(null);
+            this.heldShopItem = null;
+            state.showToast(
+              `วาง "${hs.item.name}" ใส่ท้ายกระบะ & กระติกน้ำแข็งแล้ว!`,
+              'เปิดปุ่ม "กระติกน้ำแข็ง" เพื่อลากจัดเรียงของข้างในได้อิสระ'
+            );
+          };
+          state.setInteractionPrompt({
+            key: 'E',
+            label: `วาง "${hs.item.name}" ใส่ท้ายกระบะ & กระติกน้ำแข็ง`,
+          });
+          return;
+        }
+        state.setInteractionPrompt(null);
+        return;
+      }
+
       const held = items.find((i) => i.id === state.heldItemId);
       if (held && (distBed < 3.4 || this.position.distanceTo(vehicle.root.position) < 3.8)) {
         this.nearbyAction = () => {
@@ -340,6 +368,32 @@ export class PlayerController {
         label: `หยิบ ${target.name}`,
       });
       return;
+    }
+
+    // Walk-in Mini-Mart physical shelf products -> buy & CARRY exact 3D item out to truck bed / cooler!
+    for (const si of shopItems) {
+      const d = Math.hypot(this.position.x - si.position.x, this.position.z - si.position.z);
+      if (d < 2.2) {
+        this.nearbyAction = () => {
+          if (state.money < si.price) {
+            state.showToast('เงินไม่พอซื้อของชิ้นนี้', `ต้องการ ฿${si.price}`);
+            return;
+          }
+          gameStore.setState((cur) => ({ money: cur.money - si.price }));
+          const carryMesh = createShopItemMesh(si.coolerKind);
+          carryMesh.position.set(0, -0.04, 0);
+          this.rig.carryAnchor.add(carryMesh);
+          this.heldShopItem = { item: si, mesh: carryMesh };
+          state.setHeldItem(si.id);
+          state.showToast(`ซื้อ & ถือ "${si.name}" (฿${si.price})`, 'เดินออกไปที่ท้ายกระบะเพื่อวางใส่รถ & กระติกน้ำแข็ง [E]!');
+        };
+        state.setInteractionPrompt({
+          key: 'E',
+          label: `ซื้อ & ถือ ${si.name} (฿${si.price})`,
+          sublabel: 'ถือเดินออกไปใส่ท้ายกระบะหรือกระติกน้ำแข็งได้เลย',
+        });
+        return;
+      }
     }
 
     // Check pitched Campfire Cooking & Tent Sleeping interactions!
